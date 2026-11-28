@@ -145,7 +145,7 @@ export default function MegaPrintClientHistoryModal({
   }, [clientSales, clientQuotes, activeTab]);
 
   return (
-    <div className="mp-modal-overlay" onClick={onClose}>
+    <div className="mp-modal-overlay">
       <div
         className="mp-modal-card mp-client-history-modal"
         onClick={(e) => e.stopPropagation()}

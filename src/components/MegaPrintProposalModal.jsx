@@ -225,7 +225,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
   };
 
   return (
-    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+    <div className="modal-overlay rental-contract-overlay">
       <div className="rental-contract-modal" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior de Ações com Design Padronizado do Sistema */}
         <div className="rc-modal-topbar no-print">
