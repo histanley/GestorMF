@@ -57761,3 +57761,631 @@ body.light-theme .mp-cc-select optgroup {
 @media (max-width: 640px) {
   .mp-logo-img { height: 58px; }
 }
+
+/* ============================================================ */
+/* MEGA PRINT — MELHORIAS DE TIPOGRAFIA, TABELAS E STATUS        */
+/* ============================================================ */
+
+/* 1. Introdução de Seção Descomprimida e Elegante */
+.mp-section-intro {
+  margin: 1.5rem 0 1.25rem 0;
+  padding: 0.85rem 1.25rem;
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 4px solid #f97316;
+  border-radius: 0 12px 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+.mp-section-intro h3 {
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: #f8fafc;
+  margin: 0 0 6px 0;
+  letter-spacing: 0.3px;
+  line-height: 1.35;
+}
+.mp-section-intro p {
+  font-size: 0.86rem;
+  color: #94a3b8;
+  margin: 0;
+  line-height: 1.5;
+  letter-spacing: 0.2px;
+}
+body.light-theme .mp-section-intro {
+  background: #f8fafc;
+  border-left-color: #f97316;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+body.light-theme .mp-section-intro h3 {
+  color: #0f172a;
+}
+body.light-theme .mp-section-intro p {
+  color: #64748b;
+}
+
+/* 2. Células de Código e Referência com Espaçamento Correto */
+.mp-code-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.mp-code-tag {
+  color: #38bdf8 !important;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+.mp-ref-pill {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+/* 3. Cliente Clicável com Efeito e Subtítulo de Telefone */
+.mp-client-clickable {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+  border-radius: 4px;
+}
+.mp-client-clickable:hover {
+  color: #fb923c !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mp-client-phone-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.73rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+body.light-theme .mp-client-phone-sub {
+  color: #64748b;
+}
+
+/* 4. Dropdown Elegante de Etapa da Produção */
+.mp-stage-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  max-width: 220px;
+}
+.mp-status-select {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 6px 30px 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.mp-status-select:hover {
+  border-color: #fb923c;
+  background-color: rgba(15, 23, 42, 1);
+}
+.mp-status-select:focus {
+  outline: none;
+  border-color: #fb923c;
+  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.2);
+}
+
+/* Variações de cor por etapa de produção */
+.stage-aguardandoarte .mp-status-select {
+  border-color: rgba(168, 85, 247, 0.5);
+  color: #d8b4fe;
+  background-color: rgba(168, 85, 247, 0.1);
+}
+.stage-emproduo .mp-status-select,
+.stage-emproducao .mp-status-select {
+  border-color: rgba(249, 115, 22, 0.5);
+  color: #fdba74;
+  background-color: rgba(249, 115, 22, 0.1);
+}
+.stage-acabamento .mp-status-select {
+  border-color: rgba(6, 182, 212, 0.5);
+  color: #67e8f9;
+  background-color: rgba(6, 182, 212, 0.1);
+}
+.stage-prontopararetirada .mp-status-select {
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
+  background-color: rgba(16, 185, 129, 0.1);
+}
+.stage-entregue .mp-status-select,
+.stage-concluido .mp-status-select {
+  border-color: rgba(34, 197, 94, 0.6);
+  color: #86efac;
+  background-color: rgba(34, 197, 94, 0.15);
+}
+
+body.light-theme .mp-status-select {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+/* 5. Badge de Cálculo em Linha Única (Sem Quebra de Linha) */
+.mp-badge-calc {
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.76rem;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: rgba(168, 85, 247, 0.15) !important;
+  border: 1px solid rgba(168, 85, 247, 0.35) !important;
+  color: #d8b4fe !important;
+}
+body.light-theme .mp-badge-calc {
+  background: #f3e8ff !important;
+  border-color: #d8b4fe !important;
+  color: #7e22ce !important;
+}
+
+/* Célula do Item do Catálogo */
+.mp-catalog-item-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mp-catalog-item-title {
+  font-size: 0.85rem;
+  color: #f1f5f9;
+}
+body.light-theme .mp-catalog-item-title {
+  color: #0f172a;
+}
+.mp-catalog-item-desc {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+body.light-theme .mp-catalog-item-desc {
+  color: #64748b;
+}
+
+/* Botão de Histórico do Cliente */
+.mp-btn-action-outline-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 146, 60, 0.4);
+  background: rgba(251, 146, 60, 0.08);
+  color: #fb923c;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.mp-btn-action-outline-sm:hover {
+  background: #fb923c;
+  color: #1c1002;
+  box-shadow: 0 4px 12px rgba(251, 146, 60, 0.25);
+}
+
+/* ============================================================ */
+/* 6. MODAL DE HISTÓRICO COMPLETO DO CLIENTE & REORDENAÇÃO      */
+/* ============================================================ */
+.mp-client-history-modal {
+  max-width: 960px !important;
+  width: 95vw !important;
+  max-height: 90vh !important;
+  display: flex;
+  flex-direction: column;
+}
+.mp-ch-header {
+  padding: 1.25rem 1.5rem !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.mp-ch-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mp-ch-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.2), rgba(249, 115, 22, 0.05));
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fb923c;
+  flex-shrink: 0;
+}
+.mp-ch-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.mp-ch-client-tag {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.mp-ch-vip-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.mp-ch-name {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #f8fafc;
+  margin: 0 0 5px 0;
+  letter-spacing: 0.2px;
+}
+body.light-theme .mp-ch-name {
+  color: #0f172a;
+}
+.mp-ch-contacts {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mp-ch-contact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+body.light-theme .mp-ch-contact-chip {
+  background: #f1f5f9;
+  color: #334155;
+}
+.mp-ch-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* KPI Grid do Cliente */
+.mp-ch-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  padding: 1rem 1.5rem;
+  background: rgba(0, 0, 0, 0.15);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.mp-ch-kpi-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mp-ch-kpi-lbl {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.mp-ch-kpi-val {
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.mp-ch-kpi-card small {
+  font-size: 0.68rem;
+  color: #64748b;
+}
+
+/* Abas do Histórico */
+.mp-ch-tabs-bar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 1.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.mp-ch-tab {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mp-ch-tab:hover {
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.mp-ch-tab.active {
+  background: #f97316;
+  border-color: #f97316;
+  color: #ffffff;
+}
+body.light-theme .mp-ch-tab {
+  border-color: #cbd5e1;
+  color: #475569;
+}
+body.light-theme .mp-ch-tab.active {
+  background: #f97316;
+  color: #ffffff;
+}
+
+/* Lista de Pedidos & Orçamentos */
+.mp-ch-content-list {
+  padding: 1.25rem 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 55vh;
+}
+.mp-ch-empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: #64748b;
+}
+.mp-ch-empty h4 {
+  font-size: 1rem;
+  color: #cbd5e1;
+  margin: 10px 0 4px 0;
+}
+.mp-ch-order-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.16s ease;
+}
+.mp-ch-order-card:hover {
+  border-color: rgba(249, 115, 22, 0.4);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+body.light-theme .mp-ch-order-card {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+body.light-theme .mp-ch-order-card:hover {
+  border-color: #f97316;
+}
+
+/* Topo do Card de Pedido */
+.mp-ch-oc-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mp-ch-oc-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.mp-ch-oc-code {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+body.light-theme .mp-ch-oc-code {
+  color: #0f172a;
+}
+.mp-ch-oc-type-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.3px;
+}
+.mp-ch-oc-type-badge.is-sale {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+.mp-ch-oc-type-badge.is-quote {
+  background: rgba(249, 115, 22, 0.15);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.3);
+}
+.mp-ch-oc-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+.mp-ch-oc-total-box {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+}
+.mp-ch-oc-total-lbl {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.mp-ch-oc-total-val {
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+/* Tabela de Itens dentro do Histórico */
+.mp-ch-items-box {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+body.light-theme .mp-ch-items-box {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+.mp-ch-items-title {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+.mp-ch-items-table-wrap {
+  overflow-x: auto;
+}
+.mp-ch-items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+}
+.mp-ch-items-table th {
+  padding: 5px 8px;
+  color: #64748b;
+  font-weight: 700;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.mp-ch-items-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  color: #cbd5e1;
+}
+body.light-theme .mp-ch-items-table td {
+  color: #334155;
+  border-bottom-color: #f1f5f9;
+}
+.mp-ch-finish-note {
+  display: block;
+  font-size: 0.68rem;
+  color: #f59e0b;
+}
+
+/* Observações */
+.mp-ch-notes-box {
+  font-size: 0.74rem;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 3px solid #64748b;
+  padding: 6px 10px;
+  border-radius: 0 6px 6px 0;
+}
+body.light-theme .mp-ch-notes-box {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+/* Barra de Ações do Pedido no Histórico */
+.mp-ch-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+.mp-ch-btn-reorder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mp-ch-btn-reorder:hover {
+  background: #10b981;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+  transform: translateY(-1px);
+}
+.mp-ch-btn-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mp-ch-btn-view:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+.mp-ch-btn-wpp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  background: transparent;
+  color: #4ade80;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mp-ch-btn-wpp:hover {
+  background: rgba(34, 197, 94, 0.1);
+}
