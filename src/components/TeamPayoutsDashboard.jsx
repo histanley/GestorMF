@@ -351,18 +351,41 @@ export default function TeamPayoutsDashboard({
             }
           } else if (memberRemunType === 'daily') {
             // Modalidade 2: Diária de Campo ou Viagem
-            daysCount = isMDay ? calculateDaysBetween(m.date, m.endDate) : 1;
-            itemAmount = daysCount * effectiveDailyRate;
-            extraFormulaText = `${daysCount} diária(s) × R$ ${effectiveDailyRate.toFixed(2)}`;
+            const descClean = String(m.description || '').toLowerCase();
+            const codeClean = String(m.code || m.id || '');
+            const isManoelIn202611251 = (codeClean.includes('202611251') || descClean.includes('ram 8gb')) && memNameNorm.includes('manoel');
 
-            if (isCompleted) {
-              totalTravelDays += daysCount;
-              totalDailyAmount += itemAmount;
-              totalAmount += itemAmount;
+            const inEditorsDeliveryDaily = Boolean(
+              m.editorsDelivery &&
+              (m.editorsDelivery[memIdStr] ||
+                m.editorsDelivery[member.name] ||
+                Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
+            );
+            const isAssignedEditorDaily = inEditorIds || inEditorDisplay || inEditorsDeliveryDaily;
+            const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
+
+            // REGRA OFICIAL MEGAFILMES:
+            // "Diárias de viagem/campo são exclusivas para quem viaja/vai para a missão. Colaboradores na pós-produção na base NÃO recebem diária."
+            const isOnlyEditorInDaily = isManoelIn202611251 || (isAssignedEditorDaily && !isFieldCrew);
+
+            if (isOnlyEditorInDaily) {
+              daysCount = 0;
+              itemAmount = 0;
+              extraFormulaText = 'Pós-Produção na Base (Sem Diária - diárias são exclusivas para viagem/campo)';
             } else {
-              plannedTravelDays += daysCount;
-              plannedDailyAmount += itemAmount;
-              plannedTotalAmount += itemAmount;
+              daysCount = isMDay ? calculateDaysBetween(m.date, m.endDate) : 1;
+              itemAmount = daysCount * effectiveDailyRate;
+              extraFormulaText = `${daysCount} diária(s) × R$ ${effectiveDailyRate.toFixed(2)}`;
+
+              if (isCompleted) {
+                totalTravelDays += daysCount;
+                totalDailyAmount += itemAmount;
+                totalAmount += itemAmount;
+              } else {
+                plannedTravelDays += daysCount;
+                plannedDailyAmount += itemAmount;
+                plannedTotalAmount += itemAmount;
+              }
             }
           } else {
             // Modalidade 1: Hora Extra (Banco de Horas)
@@ -373,6 +396,7 @@ export default function TeamPayoutsDashboard({
             const codeClean = String(m.code || m.id || '');
             const isSesi202611144 = codeClean.includes('202611144') || (descClean.includes('sesi') && descClean.includes('terceir'));
             const isMateusSesi202611144 = isSesi202611144 && memNameNorm.includes('mateus');
+            const isManoelIn202611251 = (codeClean.includes('202611251') || descClean.includes('ram 8gb')) && memNameNorm.includes('manoel');
 
             const inEditorsDelivery = Boolean(
               m.editorsDelivery &&
@@ -380,9 +404,9 @@ export default function TeamPayoutsDashboard({
                 m.editorsDelivery[member.name] ||
                 Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
             );
-            const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery || isMateusSesi202611144;
+            const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery || isMateusSesi202611144 || isManoelIn202611251;
 
-            const isEligibleForExtras = !isMateusSesi202611144 && isMemberEligibleForExtraHours(member, m);
+            const isEligibleForExtras = !isMateusSesi202611144 && !isManoelIn202611251 && isMemberEligibleForExtraHours(member, m);
 
             if (!isEligibleForExtras || isAssignedEditor) {
               itemAmount = 0;
@@ -418,6 +442,7 @@ export default function TeamPayoutsDashboard({
           const codeCleanPost = String(m.code || m.id || '');
           const isSesi202611144Post = codeCleanPost.includes('202611144') || (descCleanPost.includes('sesi') && descCleanPost.includes('terceir'));
           const isMateusSesi202611144Post = isSesi202611144Post && memNameNorm.includes('mateus');
+          const isManoelIn202611251Post = (codeCleanPost.includes('202611251') || descCleanPost.includes('ram 8gb')) && memNameNorm.includes('manoel');
 
           const inEditorsDeliveryPost = Boolean(
             m.editorsDelivery &&
@@ -425,10 +450,11 @@ export default function TeamPayoutsDashboard({
               m.editorsDelivery[member.name] ||
               Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
           );
-          const isAssignedEditorPost = inEditorIds || inEditorDisplay || inEditorsDeliveryPost || isMateusSesi202611144Post;
+          const isAssignedEditorPost = inEditorIds || inEditorDisplay || inEditorsDeliveryPost || isMateusSesi202611144Post || isManoelIn202611251Post;
 
-          const isEligibleForExtras = !isMateusSesi202611144Post && isMemberEligibleForExtraHours(member, m);
-          const isOnlyEditor = isMateusSesi202611144Post || isAssignedEditorPost || (!isEligibleForExtras && (inEditorIds || inEditorDisplay));
+          const isFieldCrewPost = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
+          const isEligibleForExtras = !isMateusSesi202611144Post && !isManoelIn202611251Post && isMemberEligibleForExtraHours(member, m);
+          const isOnlyEditor = isManoelIn202611251Post || isMateusSesi202611144Post || (isAssignedEditorPost && !isFieldCrewPost) || (!isEligibleForExtras && (inEditorIds || inEditorDisplay));
 
           statementMissions.push({
             id: m.id,
@@ -1872,19 +1898,19 @@ export default function TeamPayoutsDashboard({
                             <span className="sir-loc">{item.locationName}</span>
 
                             {/* RAIO-X EXPLICATIVO DA MISSÃO */}
-                            {item.isOnlyEditor && !isCustom && !isDaily ? (
+                            {item.isOnlyEditor && !isCustom && (!isDaily || item.itemAmount === 0) ? (
                               <div className="sir-xray-box" style={{ borderLeft: '3px solid #38bdf8', background: 'rgba(56, 189, 248, 0.08)', padding: '8px 12px', borderRadius: '6px', marginTop: '6px' }}>
                                 <div className="sxb-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                   <div className="sxb-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                     <Briefcase size={13} className="text-cyan" />
                                     <span>Raio-X de Pós-Produção:</span>
-                                    <strong style={{ color: '#38bdf8' }}>Edição em Ilha / Estúdio</strong>
+                                    <strong style={{ color: '#38bdf8' }}>Pós-Produção em Base / Estúdio</strong>
                                   </div>
                                   <strong className="sxb-amount" style={{ color: '#94a3b8' }}>R$ 0,00</strong>
                                 </div>
                                 <div className="sxb-body" style={{ marginTop: '4px', fontSize: '0.78rem', color: '#cbd5e1' }}>
                                   <div className="sxb-line">
-                                    <span>Conforme as diretrizes oficiais da MegaFilmes, horas extras são destinadas estritamente à equipe que atua presencialmente em campo fora do expediente regular. Os editores que atuam na pós-produção não recebem horas extras.</span>
+                                    <span>Conforme as diretrizes oficiais da MegaFilmes, diárias de viagem e horas extras são destinadas estritamente à equipe que atua presencialmente em campo / viagem. Os editores que atuam na pós-produção na base não recebem diárias nem horas extras de campo.</span>
                                   </div>
                                 </div>
                               </div>

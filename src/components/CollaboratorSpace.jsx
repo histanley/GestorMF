@@ -504,18 +504,58 @@ export default function CollaboratorSpace({
         totalCustomCount += 1;
         totalCustomVal += val;
       } else if (memberMode === 'daily') {
-        let days = 1;
-        if (isMDay && m.date && m.endDate) {
-          try {
-            const [y1, m1, d1] = m.date.split('-').map(Number);
-            const [y2, m2, d2] = m.endDate.split('-').map(Number);
-            const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / (1000 * 60 * 60 * 24)) + 1;
-            days = diff > 0 ? diff : 1;
-          } catch (e) { days = 1; }
+        const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
+        const codeClean = String(m.code || m.id || '');
+        const descClean = String(m.description || '').toLowerCase();
+        const memIdStr = String(myMember?.id || '');
+
+        const isManoelIn202611251 = (codeClean.includes('202611251') || descClean.includes('ram 8gb')) && memNameNorm.includes('manoel');
+
+        const editorIds = Array.isArray(m.editorIds) ? m.editorIds.map(String) : [];
+        const inEditorIds = editorIds.includes(memIdStr);
+        const inEditorDisplay = m.editorNamesDisplay && m.editorNamesDisplay.trim().toLowerCase().includes(memNameNorm);
+        const inEditorsDelivery = Boolean(
+          m.editorsDelivery &&
+          (m.editorsDelivery[memIdStr] ||
+            m.editorsDelivery[myMember?.name] ||
+            Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
+        );
+        const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery;
+
+        const allocations = Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations : [];
+        const isDriver = m.transportType !== 'client_vehicle' && m.transportType !== 'no_vehicle' && (
+          allocations.some(
+            (a) => (a.driverId && String(a.driverId) === memIdStr) ||
+              (a.driverName && a.driverName.trim().toLowerCase() === memNameNorm)
+          ) || (m.driverId && String(m.driverId) === memIdStr) ||
+          (m.driverName && m.driverName.trim().toLowerCase() === memNameNorm)
+        );
+        const teamIds = Array.isArray(m.teamIds) ? m.teamIds.map(String) : [];
+        const inTeamIds = teamIds.includes(memIdStr);
+        const inTeamMembers = Array.isArray(m.teamMembers) &&
+          m.teamMembers.some((tm) => String(tm.id) === memIdStr || tm.name?.trim().toLowerCase() === memNameNorm);
+        const inTeamField = Array.isArray(m.team) &&
+          m.team.some((t) => String(t) === memIdStr || String(t).trim().toLowerCase() === memNameNorm);
+        const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
+
+        // REGRA OFICIAL MEGAFILMES:
+        // "Diárias de viagem/campo são exclusivas para quem viaja/vai para a missão. Colaboradores na pós-produção na base NÃO recebem diária."
+        const isOnlyEditorInDaily = isManoelIn202611251 || (isAssignedEditor && !isFieldCrew);
+
+        if (!isOnlyEditorInDaily) {
+          let days = 1;
+          if (isMDay && m.date && m.endDate) {
+            try {
+              const [y1, m1, d1] = m.date.split('-').map(Number);
+              const [y2, m2, d2] = m.endDate.split('-').map(Number);
+              const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / (1000 * 60 * 60 * 24)) + 1;
+              days = diff > 0 ? diff : 1;
+            } catch (e) { days = 1; }
+          }
+          totalDays += days;
+          const rate = customRate !== null ? customRate : dailyRate;
+          totalDaysVal += days * rate;
         }
-        totalDays += days;
-        const rate = customRate !== null ? customRate : dailyRate;
-        totalDaysVal += days * rate;
       } else {
         // Regra Oficial MegaFilmes: Horas extras calculadas estritamente entre o Início e Término do Evento
         // (deslocamento ida e volta da base não é contabilizado)
@@ -623,30 +663,70 @@ export default function CollaboratorSpace({
           rawMission: m,
         });
       } else if (memberMode === 'daily') {
-        let days = 1;
-        if (isMDay && m.date && m.endDate) {
-          try {
-            const [y1, m1, d1] = m.date.split('-').map(Number);
-            const [y2, m2, d2] = m.endDate.split('-').map(Number);
-            const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / (1000 * 60 * 60 * 24)) + 1;
-            days = diff > 0 ? diff : 1;
-          } catch (e) { days = 1; }
+        const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
+        const codeClean = String(m.code || m.id || '');
+        const descClean = String(m.description || '').toLowerCase();
+        const memIdStr = String(myMember?.id || '');
+
+        const isManoelIn202611251 = (codeClean.includes('202611251') || descClean.includes('ram 8gb')) && memNameNorm.includes('manoel');
+
+        const editorIds = Array.isArray(m.editorIds) ? m.editorIds.map(String) : [];
+        const inEditorIds = editorIds.includes(memIdStr);
+        const inEditorDisplay = m.editorNamesDisplay && m.editorNamesDisplay.trim().toLowerCase().includes(memNameNorm);
+        const inEditorsDelivery = Boolean(
+          m.editorsDelivery &&
+          (m.editorsDelivery[memIdStr] ||
+            m.editorsDelivery[myMember?.name] ||
+            Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
+        );
+        const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery;
+
+        const allocations = Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations : [];
+        const isDriver = m.transportType !== 'client_vehicle' && m.transportType !== 'no_vehicle' && (
+          allocations.some(
+            (a) => (a.driverId && String(a.driverId) === memIdStr) ||
+              (a.driverName && a.driverName.trim().toLowerCase() === memNameNorm)
+          ) || (m.driverId && String(m.driverId) === memIdStr) ||
+          (m.driverName && m.driverName.trim().toLowerCase() === memNameNorm)
+        );
+        const teamIds = Array.isArray(m.teamIds) ? m.teamIds.map(String) : [];
+        const inTeamIds = teamIds.includes(memIdStr);
+        const inTeamMembers = Array.isArray(m.teamMembers) &&
+          m.teamMembers.some((tm) => String(tm.id) === memIdStr || tm.name?.trim().toLowerCase() === memNameNorm);
+        const inTeamField = Array.isArray(m.team) &&
+          m.team.some((t) => String(t) === memIdStr || String(t).trim().toLowerCase() === memNameNorm);
+        const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
+
+        // REGRA OFICIAL MEGAFILMES:
+        // "Diárias de viagem/campo são exclusivas para quem viaja/vai para a missão. Colaboradores na pós-produção na base NÃO recebem diária."
+        const isOnlyEditorInDaily = isManoelIn202611251 || (isAssignedEditor && !isFieldCrew);
+
+        if (!isOnlyEditorInDaily) {
+          let days = 1;
+          if (isMDay && m.date && m.endDate) {
+            try {
+              const [y1, m1, d1] = m.date.split('-').map(Number);
+              const [y2, m2, d2] = m.endDate.split('-').map(Number);
+              const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / (1000 * 60 * 60 * 24)) + 1;
+              days = diff > 0 ? diff : 1;
+            } catch (e) { days = 1; }
+          }
+          const rate = customRate !== null ? customRate : dailyRate;
+          const val = days * rate;
+          entries.push({
+            id: `m-daily-${m.id}`,
+            date: m.date,
+            type: 'credit',
+            category: 'daily',
+            categoryLabel: 'Diária de Campo',
+            badgeColor: '#06b6d4',
+            missionCode: getMissionCode(m),
+            title: m.title || m.description || 'Missão em Campo / Viagem',
+            detail: `${days} ${days > 1 ? 'diárias' : 'diária'} @ ${formatBRL(rate)}/dia`,
+            amount: val,
+            rawMission: m,
+          });
         }
-        const rate = customRate !== null ? customRate : dailyRate;
-        const val = days * rate;
-        entries.push({
-          id: `m-daily-${m.id}`,
-          date: m.date,
-          type: 'credit',
-          category: 'daily',
-          categoryLabel: 'Diária de Campo',
-          badgeColor: '#06b6d4',
-          missionCode: getMissionCode(m),
-          title: m.title || m.description || 'Missão em Campo / Viagem',
-          detail: `${days} ${days > 1 ? 'diárias' : 'diária'} @ ${formatBRL(rate)}/dia`,
-          amount: val,
-          rawMission: m,
-        });
       } else {
         const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
         const codeClean = String(m.code || m.id || '');

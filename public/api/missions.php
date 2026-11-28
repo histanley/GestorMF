@@ -239,6 +239,45 @@ function ensureMissionColumnsExist($db)
             }
         }
     });
+
+    // Migração de regularização da missão 202611251 (Manoel atua estritamente na pós-produção na base, sem diária de viagem)
+    runVersionedMigration($db, 'fix_mission_202611251_manoel_editor_only', function ($pdo) {
+        $stmt = $pdo->query("SELECT id, team_ids, editor_ids, editor_names_display FROM missions WHERE code = '202611251' OR description LIKE '%ram 8gb%' OR description LIKE '%202611251%'");
+        if ($stmt) {
+            $missions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $stmtM = $pdo->query("SELECT id, name FROM members WHERE LOWER(name) LIKE '%manoel%' LIMIT 1");
+            $manoel = $stmtM ? $stmtM->fetch(PDO::FETCH_ASSOC) : null;
+            $manoelId = $manoel ? (string)$manoel['id'] : null;
+
+            foreach ($missions as $m) {
+                $teamIds = !empty($m['team_ids']) ? json_decode($m['team_ids'], true) : [];
+                if (!is_array($teamIds)) $teamIds = [];
+
+                $editorIds = !empty($m['editor_ids']) ? json_decode($m['editor_ids'], true) : [];
+                if (!is_array($editorIds)) $editorIds = [];
+
+                if ($manoelId) {
+                    // Remove da equipe de campo de viagem
+                    $teamIds = array_values(array_filter($teamIds, function($id) use ($manoelId) {
+                        return (string)$id !== $manoelId;
+                    }));
+                    // Garante na lista de editores de pós-produção
+                    if (!in_array($manoelId, $editorIds)) {
+                        $editorIds[] = $manoelId;
+                    }
+                }
+
+                $editorDisplay = $m['editor_names_display'] ?: ($manoel ? $manoel['name'] : 'Manoel');
+                $upStmt = $pdo->prepare("UPDATE missions SET team_ids = ?, editor_ids = ?, editor_names_display = ? WHERE id = ?");
+                $upStmt->execute([
+                    json_encode($teamIds, JSON_UNESCAPED_UNICODE),
+                    json_encode($editorIds, JSON_UNESCAPED_UNICODE),
+                    $editorDisplay,
+                    $m['id']
+                ]);
+            }
+        }
+    });
 }
 
 /**
