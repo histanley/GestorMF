@@ -37,6 +37,7 @@ function formatCurrency(val) {
 }
 
 export default function MegaPrintClientHistoryModal({
+  client,
   clientName,
   clients = [],
   quotes = [],
@@ -46,52 +47,99 @@ export default function MegaPrintClientHistoryModal({
   onPreviewQuote,
   onNewQuoteForClient
 }) {
-  if (!clientName) return null;
+  const targetName = (client?.name || clientName || '').trim();
+  if (!targetName) return null;
 
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'sales' | 'quotes'
 
   // Localiza dados cadastrais do cliente
   const clientInfo = useMemo(() => {
+    // 1. Busca por ID ou Nome na lista oficial de clientes
     const found = clients.find(
-      (c) => (c.name || '').trim().toLowerCase() === clientName.trim().toLowerCase()
+      (c) =>
+        (client?.id && c.id === client.id) ||
+        (c.name || '').trim().toLowerCase() === targetName.toLowerCase()
     );
     if (found) return found;
 
-    // Se não tiver na lista de clientes, busca do primeiro orçamento ou venda
+    // 2. Se já veio como objeto com dados
+    if (client && typeof client === 'object' && client.name) {
+      return {
+        id: client.id || '',
+        name: client.name,
+        phone: client.phone || '',
+        email: client.email || '',
+        cpf_cnpj: client.cpf_cnpj || client.document || '',
+        address: client.address || ''
+      };
+    }
+
+    // 3. Se não tiver na lista de clientes, busca do primeiro orçamento ou venda com esse exato nome
     const qFound = quotes.find(
-      (q) => (q.client_name || '').trim().toLowerCase() === clientName.trim().toLowerCase()
+      (q) => (q.client_name || '').trim().toLowerCase() === targetName.toLowerCase()
     );
     const sFound = sales.find(
-      (s) => (s.client_name || '').trim().toLowerCase() === clientName.trim().toLowerCase()
+      (s) => (s.client_name || '').trim().toLowerCase() === targetName.toLowerCase()
     );
 
     return {
-      name: clientName,
+      id: '',
+      name: targetName,
       phone: qFound?.client_phone || sFound?.client_phone || '',
       email: qFound?.client_email || '',
       cpf_cnpj: qFound?.client_document || '',
       address: ''
     };
-  }, [clientName, clients, quotes, sales]);
+  }, [client, targetName, clients, quotes, sales]);
 
-  // Filtra orçamentos do cliente
+  // Funções de normalização para comparação estrita
+  const cleanDoc = (doc) => (doc || '').replace(/\D/g, '');
+  const normalizeStr = (str) =>
+    (str || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+  // Regra de associação exclusiva: um orçamento ou venda pertence ao cliente se:
+  // - O client_id for igual ao ID do cliente
+  // - OU o CPF/CNPJ for estritamente igual (mínimo 11 dígitos numéricos válidos)
+  // - OU o Nome do Cliente for idêntico (normalizado sem acentos)
+  // IMPORTANTE: Jamais agrupar exclusivamente por telefone, pois múltiplos clientes podem compartilhar o mesmo contato ou número de teste.
+  const matchesRecord = (rec) => {
+    if (!rec) return false;
+
+    // 1. Vínculo direto por client_id
+    if (clientInfo?.id && rec.client_id && rec.client_id === clientInfo.id) {
+      return true;
+    }
+
+    // 2. Vínculo por CPF/CNPJ se ambos tiverem documento preenchido com ao menos 11 dígitos
+    const recDoc = cleanDoc(rec.client_document || rec.cpf_cnpj);
+    const targetDoc = cleanDoc(clientInfo?.cpf_cnpj);
+    if (recDoc && targetDoc && recDoc.length >= 11 && recDoc === targetDoc) {
+      return true;
+    }
+
+    // 3. Vínculo estrito por Nome do Cliente (normalizado sem acentos)
+    const recName = normalizeStr(rec.client_name || rec.name);
+    const targetNormalizedName = normalizeStr(clientInfo?.name || targetName);
+    if (recName && targetNormalizedName && recName === targetNormalizedName) {
+      return true;
+    }
+
+    return false;
+  };
+
+  // Filtra orçamentos exclusivos do cliente
   const clientQuotes = useMemo(() => {
-    return quotes.filter(
-      (q) =>
-        (q.client_name || '').trim().toLowerCase() === clientName.trim().toLowerCase() ||
-        (clientInfo.cpf_cnpj && q.client_document === clientInfo.cpf_cnpj) ||
-        (clientInfo.phone && q.client_phone === clientInfo.phone)
-    );
-  }, [quotes, clientName, clientInfo]);
+    return quotes.filter(matchesRecord);
+  }, [quotes, clientInfo, targetName]);
 
-  // Filtra vendas do cliente
+  // Filtra vendas exclusivas do cliente
   const clientSales = useMemo(() => {
-    return sales.filter(
-      (s) =>
-        (s.client_name || '').trim().toLowerCase() === clientName.trim().toLowerCase() ||
-        (clientInfo.phone && s.client_phone === clientInfo.phone)
-    );
-  }, [sales, clientName, clientInfo]);
+    return sales.filter(matchesRecord);
+  }, [sales, clientInfo, targetName]);
 
   // Totais e KPIs do cliente
   const clientStats = useMemo(() => {

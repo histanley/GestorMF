@@ -133,7 +133,7 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
   const [previewQuote, setPreviewQuote] = useState(null);
 
   // Modal de Histórico Completo do Cliente
-  const [selectedClientNameForHistory, setSelectedClientNameForHistory] = useState(null);
+  const [selectedClientForHistory, setSelectedClientForHistory] = useState(null);
 
   // Modal de Cadastro de Item (Produto / Serviço)
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -982,7 +982,14 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                                 <span
                                   className="mp-client-name mp-client-clickable"
                                   title="Clique para ver o histórico deste cliente na gráfica"
-                                  onClick={() => setSelectedClientNameForHistory(q.client_name)}
+                                  onClick={() =>
+                                    setSelectedClientForHistory({
+                                      id: q.client_id,
+                                      name: q.client_name,
+                                      cpf_cnpj: q.client_document,
+                                      phone: q.client_phone
+                                    })
+                                  }
                                 >
                                   <User size={13} className="text-orange" /> {q.client_name}
                                 </span>
@@ -1291,7 +1298,13 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                           <span
                             className="mp-client-name mp-client-clickable"
                             title="Clique para ver o histórico deste cliente na gráfica"
-                            onClick={() => setSelectedClientNameForHistory(s.client_name)}
+                            onClick={() =>
+                              setSelectedClientForHistory({
+                                id: s.client_id,
+                                name: s.client_name,
+                                phone: s.client_phone
+                              })
+                            }
                           >
                             <User size={13} className="text-orange" /> {s.client_name}
                           </span>
@@ -1517,7 +1530,7 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                       <span
                         className="mp-client-name mp-client-clickable"
                         title="Ver histórico e pedidos deste cliente na Mega Print"
-                        onClick={() => setSelectedClientNameForHistory(c.name)}
+                        onClick={() => setSelectedClientForHistory(c)}
                       >
                         <User size={13} className="text-orange" /> <strong>{c.name}</strong>
                       </span>
@@ -1530,7 +1543,7 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                       <button
                         type="button"
                         className="mp-btn-action-outline-sm"
-                        onClick={() => setSelectedClientNameForHistory(c.name)}
+                        onClick={() => setSelectedClientForHistory(c)}
                         title="Ver histórico detalhado e pedidos"
                       >
                         <History size={13} /> Histórico &amp; Pedidos
@@ -2082,13 +2095,18 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
       {/* ============================================================== */}
       {/* MODAL 4: HISTÓRICO COMPLETO DO CLIENTE NA MEGA PRINT           */}
       {/* ============================================================== */}
-      {selectedClientNameForHistory && (
+      {selectedClientForHistory && (
         <MegaPrintClientHistoryModal
-          clientName={selectedClientNameForHistory}
+          client={selectedClientForHistory}
+          clientName={
+            typeof selectedClientForHistory === 'string'
+              ? selectedClientForHistory
+              : selectedClientForHistory.name
+          }
           clients={clients}
           quotes={quotes}
           sales={sales}
-          onClose={() => setSelectedClientNameForHistory(null)}
+          onClose={() => setSelectedClientForHistory(null)}
           onCloneToNewQuote={handleCloneToNewQuote}
           onPreviewQuote={(q) => setPreviewQuote(q)}
           onNewQuoteForClient={handleNewQuoteForClient}
