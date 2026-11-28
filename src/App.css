@@ -57832,8 +57832,9 @@ body.light-theme .mp-logo-img.mp-logo-dark {
 body.light-theme .mp-logo-img.mp-logo-light {
   display: block !important;
   background: #ffffff !important;
-  padding: 4px 10px;
+  padding: 6px 14px;
   box-sizing: border-box;
+  image-rendering: -webkit-optimize-contrast;
 }
 body.light-theme .mp-logo-frame {
   background: linear-gradient(135deg, #00b4ff, #ec1c8c 55%, #ffc61a);
