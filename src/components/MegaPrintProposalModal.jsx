@@ -296,12 +296,13 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           <div className="rc-doc-header-official">
             <div className="rc-header-logo-col">
               <img
-                src="/assets/megaprint-logo.jpg"
+                src="/assets/megaprint-logo-light.png"
                 alt="Mega Print Comunicação Visual"
-                className="rc-header-logo-img" style={{ maxHeight: 112, maxWidth: 112, borderRadius: 8 }}
+                className="rc-header-logo-img"
+                style={{ maxHeight: 90, maxWidth: 170, objectFit: 'contain' }}
                 onError={(e) => {
                   e.currentTarget.onerror = null;
-                  e.currentTarget.src = '/logo.png';
+                  e.currentTarget.src = '/assets/megaprint-logo.jpg';
                 }}
               />
             </div>

@@ -41,7 +41,8 @@ import {
   QrCode,
   Banknote,
   Landmark,
-  Handshake
+  Handshake,
+  History
 } from 'lucide-react';
 import {
   apiGetMegaPrintData,
@@ -57,6 +58,7 @@ import {
 import { alertDialog, confirmDialog } from '../utils/dialog';
 import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
 import MegaPrintProposalModal from './MegaPrintProposalModal';
+import MegaPrintClientHistoryModal from './MegaPrintClientHistoryModal';
 
 const PAYMENT_OPTIONS = [
   { label: 'Pix à Vista', desc: 'Pagamento integral na aprovação', icon: QrCode },
@@ -126,6 +128,9 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
 
   // Modal de Visualização & Impressão do Orçamento
   const [previewQuote, setPreviewQuote] = useState(null);
+
+  // Modal de Histórico Completo do Cliente
+  const [selectedClientNameForHistory, setSelectedClientNameForHistory] = useState(null);
 
   // Modal de Cadastro de Item (Produto / Serviço)
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -331,6 +336,71 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
       total: 0
     });
 
+    setDiscountMode('value');
+    setDiscountInput('');
+    setIsQuoteModalOpen(true);
+  };
+
+  // Clona um pedido ou orçamento para gerar um Novo Orçamento (Refazer / Copiar)
+  const handleCloneToNewQuote = (record) => {
+    const clonedItems = (record.items || []).map((it, idx) => ({
+      ...it,
+      id: 'clone-' + Date.now() + '-' + idx
+    }));
+
+    setEditingQuote(null);
+    setQuoteForm({
+      id: '',
+      code: '',
+      client_name: record.client_name || '',
+      client_phone: formatPhoneBR(record.client_phone || ''),
+      client_email: record.client_email || '',
+      client_document: formatCpfCnpj(record.client_document || ''),
+      seller_name: currentUser?.name || record.seller_name || 'Mega Print',
+      issue_date: new Date().toISOString().split('T')[0],
+      expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      payment_method: record.payment_method || '50% de Entrada + 50% na Entrega',
+      delivery_deadline: record.delivery_deadline || '2 a 3 dias úteis',
+      notes: record.notes ? `[Copiado do pedido #${record.code}] ${record.notes}` : `[Copiado do pedido #${record.code}]`,
+      discount: Number(record.discount || 0),
+      items: clonedItems
+    });
+
+    setIsCustomPayment(!PAYMENT_PRESETS.includes(record.payment_method));
+    setIsCustomDeadline(!DEADLINE_PRESETS.includes(record.delivery_deadline));
+    setDiscountMode('value');
+    setDiscountInput('');
+    setIsQuoteModalOpen(true);
+
+    alertDialog({
+      title: 'Pedido Copiado com Sucesso!',
+      message: `Os itens e dados do pedido #${record.code} foram carregados em um Novo Orçamento. Você pode ajustar quantidades, acabamentos, valores ou salvar diretamente!`,
+      variant: 'success'
+    });
+  };
+
+  // Abre novo orçamento já pré-preenchido com os dados do cliente
+  const handleNewQuoteForClient = (client) => {
+    setEditingQuote(null);
+    setQuoteForm({
+      id: '',
+      code: '',
+      client_name: client.name || '',
+      client_phone: formatPhoneBR(client.phone || ''),
+      client_email: client.email || '',
+      client_document: formatCpfCnpj(client.cpf_cnpj || ''),
+      seller_name: currentUser?.name || 'Mega Print',
+      issue_date: new Date().toISOString().split('T')[0],
+      expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+      payment_method: '50% de Entrada + 50% na Entrega',
+      delivery_deadline: '2 a 3 dias úteis',
+      notes: '',
+      discount: 0,
+      items: []
+    });
+
+    setIsCustomPayment(false);
+    setIsCustomDeadline(false);
     setDiscountMode('value');
     setDiscountInput('');
     setIsQuoteModalOpen(true);
@@ -624,7 +694,12 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
               <img
                 src="/assets/megaprint-logo-dark.png"
                 alt="Mega Print — Sua Gráfica Rápida"
-                className="mp-logo-img"
+                className="mp-logo-img mp-logo-dark"
+              />
+              <img
+                src="/assets/megaprint-logo-light.png"
+                alt="Mega Print — Sua Gráfica Rápida"
+                className="mp-logo-img mp-logo-light"
               />
             </div>
           </div>
@@ -859,7 +934,13 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                             </td>
                             <td>
                               <div className="mp-client-info">
-                                <span className="mp-client-name">{q.client_name}</span>
+                                <span
+                                  className="mp-client-name mp-client-clickable"
+                                  title="Clique para ver o histórico deste cliente na gráfica"
+                                  onClick={() => setSelectedClientNameForHistory(q.client_name)}
+                                >
+                                  <User size={13} className="text-orange" /> {q.client_name}
+                                </span>
                                 {q.client_document && <small className="mp-client-doc">{q.client_document}</small>}
                               </div>
                             </td>
@@ -1140,12 +1221,26 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                   {sales.map((s) => (
                     <tr key={s.id}>
                       <td className="mp-td-code">
-                        <strong>#{s.code}</strong>
-                        {s.quote_id && <small className="mp-sale-ref">Ref. Orçamento</small>}
+                        <div className="mp-code-stack">
+                          <strong className="mp-code-tag">#{s.code}</strong>
+                          {s.quote_id && <span className="mp-ref-pill">Ref. Orçamento</span>}
+                        </div>
                       </td>
                       <td>
-                        <strong>{s.client_name}</strong>
-                        {s.client_phone && <small className="mp-client-doc">{s.client_phone}</small>}
+                        <div className="mp-client-info">
+                          <span
+                            className="mp-client-name mp-client-clickable"
+                            title="Clique para ver o histórico deste cliente na gráfica"
+                            onClick={() => setSelectedClientNameForHistory(s.client_name)}
+                          >
+                            <User size={13} className="text-orange" /> {s.client_name}
+                          </span>
+                          {s.client_phone && (
+                            <span className="mp-client-phone-sub">
+                              <Phone size={11} /> {s.client_phone}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td>{formatDateBR(s.sale_date)}</td>
                       <td>{formatDateBR(s.delivery_date)}</td>
@@ -1158,21 +1253,23 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                         </span>
                       </td>
                       <td>
-                        <select
-                          className="mp-status-select"
-                          value={s.production_status || 'Em Produção'}
-                          onChange={async (e) => {
-                            const newStatus = e.target.value;
-                            await apiUpdateSaleStatus(s.id, { production_status: newStatus });
-                            loadData();
-                          }}
-                        >
-                          <option value="Aguardando Arte">🎨 Aguardando Arte / Arquivo</option>
-                          <option value="Em Produção">🖨️ Em Produção / Impressão</option>
-                          <option value="Acabamento">✂️ Acabamento / Refile / Ilhós</option>
-                          <option value="Pronto para Retirada">📦 Pronto para Retirada</option>
-                          <option value="Entregue">✅ Entregue / Concluído</option>
-                        </select>
+                        <div className={`mp-stage-select-wrap stage-${(s.production_status || 'Em Produção').toLowerCase().replace(/[^a-z]/g, '')}`}>
+                          <select
+                            className="mp-status-select"
+                            value={s.production_status || 'Em Produção'}
+                            onChange={async (e) => {
+                              const newStatus = e.target.value;
+                              await apiUpdateSaleStatus(s.id, { production_status: newStatus });
+                              loadData();
+                            }}
+                          >
+                            <option value="Aguardando Arte">🎨 Aguardando Arte / Arquivo</option>
+                            <option value="Em Produção">🖨️ Em Produção / Impressão</option>
+                            <option value="Acabamento">✂️ Acabamento / Refile / Ilhós</option>
+                            <option value="Pronto para Retirada">📦 Pronto para Retirada</option>
+                            <option value="Entregue">✅ Entregue / Concluído</option>
+                          </select>
+                        </div>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <button
@@ -1257,15 +1354,17 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                 {items.map((it) => (
                   <tr key={it.id}>
                     <td>
-                      <strong>{it.name}</strong>
-                      {it.description && <small className="mp-client-doc">{it.description}</small>}
+                      <div className="mp-catalog-item-cell">
+                        <strong className="mp-catalog-item-title">{it.name}</strong>
+                        {it.description && <span className="mp-catalog-item-desc">{it.description}</span>}
+                      </div>
                     </td>
                     <td>
                       <span className={`mp-badge ${it.type === 'service' ? 'mp-badge-pending' : 'mp-badge-approved'}`}>
                         {it.type === 'service' ? 'Serviço' : 'Produto'}
                       </span>
                     </td>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap', minWidth: '175px' }}>
                       <span className="mp-badge mp-badge-calc">
                         {it.calc_type === 'm2' ? '📐 Metro Quadrado (m²)' : '📦 Unidade / Quantidade'}
                       </span>
@@ -1338,16 +1437,35 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                   <th>E-mail</th>
                   <th>CPF / CNPJ</th>
                   <th>Endereço</th>
+                  <th style={{ textAlign: 'right' }}>Histórico</th>
                 </tr>
               </thead>
               <tbody>
                 {clients.map((c) => (
                   <tr key={c.id}>
-                    <td><strong>{c.name}</strong></td>
+                    <td>
+                      <span
+                        className="mp-client-name mp-client-clickable"
+                        title="Ver histórico e pedidos deste cliente na Mega Print"
+                        onClick={() => setSelectedClientNameForHistory(c.name)}
+                      >
+                        <User size={13} className="text-orange" /> <strong>{c.name}</strong>
+                      </span>
+                    </td>
                     <td>{c.phone || '—'}</td>
                     <td>{c.email || '—'}</td>
                     <td>{c.cpf_cnpj || '—'}</td>
                     <td>{c.address || '—'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        className="mp-btn-action-outline-sm"
+                        onClick={() => setSelectedClientNameForHistory(c.name)}
+                        title="Ver histórico detalhado e pedidos"
+                      >
+                        <History size={13} /> Histórico &amp; Pedidos
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1888,6 +2006,22 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
           quote={previewQuote}
           currentUser={currentUser}
           onClose={() => setPreviewQuote(null)}
+        />
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL 4: HISTÓRICO COMPLETO DO CLIENTE NA MEGA PRINT           */}
+      {/* ============================================================== */}
+      {selectedClientNameForHistory && (
+        <MegaPrintClientHistoryModal
+          clientName={selectedClientNameForHistory}
+          clients={clients}
+          quotes={quotes}
+          sales={sales}
+          onClose={() => setSelectedClientNameForHistory(null)}
+          onCloneToNewQuote={handleCloneToNewQuote}
+          onPreviewQuote={(q) => setPreviewQuote(q)}
+          onNewQuoteForClient={handleNewQuoteForClient}
         />
       )}
 

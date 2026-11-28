@@ -57745,7 +57745,32 @@ body.light-theme .mp-cc-select optgroup {
   height: 78px;
   width: auto;
   border-radius: 13px;
-  background: #111;
+  object-fit: contain;
+}
+.mp-logo-img.mp-logo-dark {
+  display: block;
+  background: #111111;
+}
+.mp-logo-img.mp-logo-light {
+  display: none;
+  background: #ffffff;
+}
+
+body.light-theme .mp-logo-img.mp-logo-dark {
+  display: none !important;
+}
+body.light-theme .mp-logo-img.mp-logo-light {
+  display: block !important;
+  background: #ffffff !important;
+  padding: 4px 10px;
+  box-sizing: border-box;
+}
+body.light-theme .mp-logo-frame {
+  background: linear-gradient(135deg, #00b4ff, #ec1c8c 55%, #ffc61a);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+}
+body.light-theme .mp-logo-glow {
+  opacity: 0.25;
 }
 .mp-cmyk-bar {
   display: flex;
