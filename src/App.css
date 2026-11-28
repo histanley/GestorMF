@@ -56066,27 +56066,97 @@ body.light-theme .mdm-lunch-info-text {
    MÓDULO COMERCIAL MEGA PRINT (ORÇAMENTOS, VENDAS, PRODUTOS & CLIENTES)
    ========================================================================== */
 .tab-btn-megaprint {
-  border-color: rgba(249, 115, 22, 0.3) !important;
-}
-.tab-btn-megaprint:hover {
-  border-color: rgba(249, 115, 22, 0.6) !important;
-  color: #fb923c !important;
-}
-.tab-btn-megaprint.active {
-  background: rgba(249, 115, 22, 0.15) !important;
-  border-color: #f97316 !important;
-  color: #fdba74 !important;
+  border-color: rgba(249, 115, 22, 0.45) !important;
+  color: #ffedd5 !important;
+  font-weight: 700 !important;
+  transition: all 0.2s ease !important;
 }
 .tab-btn-megaprint .tab-icon-box {
-  color: #fb923c;
+  background: rgba(249, 115, 22, 0.22) !important;
+  color: #fb923c !important;
+  border: 1px solid rgba(249, 115, 22, 0.35) !important;
+}
+.tab-btn-megaprint:hover {
+  border-color: rgba(249, 115, 22, 0.8) !important;
+  color: #ffffff !important;
+}
+.tab-btn-megaprint:hover .tab-icon-box {
+  background: rgba(249, 115, 22, 0.4) !important;
+  color: #ffffff !important;
+}
+.tab-btn-megaprint.active {
+  background: rgba(249, 115, 22, 0.22) !important;
+  border-color: #f97316 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.32) !important;
+}
+.tab-btn-megaprint.active .tab-icon-box {
+  background: #f97316 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.5) !important;
+}
+.tab-btn-megaprint.active .tab-icon-box svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 .tab-badge-orange {
-  background: #f97316;
-  color: #fff;
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 10px;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
+  color: #ffffff !important;
+  font-size: 0.72rem !important;
+  font-weight: 800 !important;
+  padding: 1px 7px !important;
+  border-radius: 10px !important;
+  letter-spacing: 0.3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+/* MODO CLARO - VISIBILIDADE PERFEITA & ALTO CONTRASTE */
+body.light-theme .tab-btn-megaprint {
+  background: #ffffff !important;
+  border-color: #ea580c !important;
+  color: #9a3412 !important;
+  font-weight: 800 !important;
+}
+body.light-theme .tab-btn-megaprint .tab-label {
+  color: #9a3412 !important;
+  font-weight: 800 !important;
+}
+body.light-theme .tab-btn-megaprint .tab-icon-box {
+  background: #ffedd5 !important;
+  color: #c2410c !important;
+  border: 1px solid rgba(234, 88, 12, 0.35) !important;
+}
+body.light-theme .tab-btn-megaprint .tab-icon-box svg {
+  color: #c2410c !important;
+  stroke: #c2410c !important;
+}
+body.light-theme .tab-btn-megaprint:hover {
+  background: #fff7ed !important;
+  border-color: #c2410c !important;
+  color: #7c2d12 !important;
+}
+body.light-theme .tab-btn-megaprint.active {
+  background: #ffedd5 !important;
+  border-color: #ea580c !important;
+  color: #7c2d12 !important;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25) !important;
+}
+body.light-theme .tab-btn-megaprint.active .tab-label {
+  color: #7c2d12 !important;
+  font-weight: 800 !important;
+}
+body.light-theme .tab-btn-megaprint.active .tab-icon-box {
+  background: #ea580c !important;
+  color: #ffffff !important;
+}
+body.light-theme .tab-btn-megaprint.active .tab-icon-box svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+body.light-theme .tab-badge-orange {
+  background: #ea580c !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
 }
 
 .megaprint-container {

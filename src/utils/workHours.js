@@ -200,18 +200,6 @@ export function isMemberEligibleForExtraHours(member, mission) {
 
   const isOnlyEditorRole = roleArray.length > 0 && !hasFieldRole;
 
-  // REGRA OFICIAL MEGAFILMES:
-  // "Os editores que ficam na pós-produção não devem receber horas extras."
-  // Se o colaborador está designado como editor de pós-produção ou sua função atribuída for de editor:
-  // Ele NUNCA recebe horas extras a menos que tenha ido a campo comprovadamente como motorista com papel de campo.
-  if (isAssignedEditor || isOnlyEditorRole) {
-    if (!isDriver || !hasFieldRole) {
-      return false; // É editor de estúdio/ilha de edição, NÃO recebe horas extras!
-    }
-  }
-
-  if (isDriver && !isAssignedEditor && !isOnlyEditorRole) return true;
-
   // 4. Checa se esteve escalado na equipe presencial de campo
   const teamIds = Array.isArray(mission.teamIds) ? mission.teamIds.map(String) : [];
   const inTeamIds = teamIds.includes(memIdStr);
@@ -220,11 +208,22 @@ export function isMemberEligibleForExtraHours(member, mission) {
   const inTeamField = Array.isArray(mission.team) &&
     mission.team.some((t) => String(t) === memIdStr || String(t).trim().toLowerCase() === memNameNorm);
 
-  if ((inTeamIds || inTeamMembers || inTeamField || hasFieldRole) && !isAssignedEditor && !isOnlyEditorRole) {
+  const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField || hasFieldRole);
+
+  // REGRA OFICIAL MEGAFILMES:
+  // "Os editores que ficam na pós-produção na base não devem receber horas extras."
+  // Se o colaborador foi presencialmente a campo (escalado na equipe de campo como fotógrafo, cinegrafista, operador, motorista):
+  // Ele RECEBE as horas extras geradas pela sua atuação presencial fora do expediente normal!
+  // O fato de também realizar a edição ou entrega das fotos/vídeos na base em horário de expediente NÃO cancela suas horas extras de campo.
+  if (isFieldCrew && !isOnlyEditorRole) {
     return true;
   }
 
-  // Se o colaborador atuou apenas como editor de pós-produção (sem ir a campo), NÃO é elegível a horas extras
+  // Se o colaborador atuou APENAS como editor de pós-produção (sem ter ido a campo presencialmente), NÃO recebe horas extras de campo:
+  if (isAssignedEditor || isOnlyEditorRole) {
+    return false;
+  }
+
   return false;
 }
 

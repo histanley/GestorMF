@@ -405,10 +405,11 @@ export default function TeamPayoutsDashboard({
                 Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
             );
             const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery || isMateusSesi202611144 || isManoelIn202611251;
+            const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
 
             const isEligibleForExtras = !isMateusSesi202611144 && !isManoelIn202611251 && isMemberEligibleForExtraHours(member, m);
 
-            if (!isEligibleForExtras || isAssignedEditor) {
+            if (!isEligibleForExtras || (isAssignedEditor && !isFieldCrew)) {
               itemAmount = 0;
               extraFormulaText = 'Editor na Pós-Produção (Sem Horas Extras - exclusivo para campo)';
             } else {
