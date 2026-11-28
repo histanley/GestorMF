@@ -57844,18 +57844,49 @@ body.light-theme .mp-section-intro p {
   font-weight: 800;
   letter-spacing: 0.3px;
 }
+.mp-code-clickable {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+  border-radius: 6px;
+  padding: 2px 5px;
+  margin-left: -5px;
+}
+.mp-code-clickable:hover {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  transform: translateY(-1px);
+}
+.mp-code-clickable strong {
+  color: #38bdf8 !important;
+  font-weight: 800;
+}
 .mp-ref-pill {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   background: rgba(56, 189, 248, 0.12);
   color: #7dd3fc;
   border: 1px solid rgba(56, 189, 248, 0.25);
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
   font-size: 0.65rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.3px;
+}
+.mp-ref-pill-clickable {
+  cursor: pointer;
+  transition: all 0.16s ease;
+  border: 1px solid rgba(56, 189, 248, 0.4) !important;
+}
+.mp-ref-pill-clickable:hover {
+  background: #38bdf8 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
+  transform: translateY(-1px);
 }
 
 /* 3. Cliente Clicável com Efeito e Subtítulo de Telefone */

@@ -406,6 +406,42 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
     setIsQuoteModalOpen(true);
   };
 
+  // Visualiza o orçamento vinculado a uma venda
+  const handleViewSaleQuote = (sale) => {
+    let q = quotes.find(
+      (x) =>
+        (sale.quote_id && (x.id === sale.quote_id || x.code === sale.quote_id)) ||
+        (x.sale_id && x.sale_id === sale.id)
+    );
+
+    if (q) {
+      setPreviewQuote(q);
+      return;
+    }
+
+    const syntheticQuote = {
+      id: sale.id,
+      code: sale.quote_id || sale.code,
+      client_name: sale.client_name,
+      client_phone: sale.client_phone || '',
+      client_email: sale.client_email || '',
+      client_document: sale.client_document || '',
+      seller_name: sale.seller_name || currentUser?.name || 'Mega Print',
+      issue_date: sale.sale_date,
+      expiry_date: sale.delivery_date || sale.sale_date,
+      payment_method: sale.payment_method || (sale.payment_status === 'Pago' ? 'Quitação Integral' : '50% de Entrada + 50% na Entrega'),
+      delivery_deadline: sale.delivery_deadline || '2 a 3 dias úteis',
+      notes: sale.notes || '',
+      items: sale.items || [],
+      subtotal: Number(sale.total || 0),
+      discount: 0,
+      total: Number(sale.total || 0),
+      status: 'Aprovado'
+    };
+
+    setPreviewQuote(syntheticQuote);
+  };
+
   // Ao selecionar um produto/serviço no dropdown rápido
   const handleSelectCatalogItem = (itemId) => {
     const it = items.find((x) => x.id === itemId);
@@ -930,7 +966,13 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                         return (
                           <tr key={q.id}>
                             <td className="mp-td-code">
-                              <strong>#{q.code}</strong>
+                              <span
+                                className="mp-code-clickable"
+                                title="Visualizar Proposta / Orçamento Oficial"
+                                onClick={() => setPreviewQuote(q)}
+                              >
+                                <Eye size={13} className="text-blue" /> <strong>#{q.code}</strong>
+                              </span>
                             </td>
                             <td>
                               <div className="mp-client-info">
@@ -1222,8 +1264,23 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                     <tr key={s.id}>
                       <td className="mp-td-code">
                         <div className="mp-code-stack">
-                          <strong className="mp-code-tag">#{s.code}</strong>
-                          {s.quote_id && <span className="mp-ref-pill">Ref. Orçamento</span>}
+                          <span
+                            className="mp-code-clickable"
+                            title="Visualizar Proposta / Orçamento desta Venda"
+                            onClick={() => handleViewSaleQuote(s)}
+                          >
+                            <Eye size={13} className="text-blue" /> <strong className="mp-code-tag">#{s.code}</strong>
+                          </span>
+                          {s.quote_id && (
+                            <button
+                              type="button"
+                              className="mp-ref-pill mp-ref-pill-clickable"
+                              title="Visualizar o orçamento original vinculado a esta venda"
+                              onClick={() => handleViewSaleQuote(s)}
+                            >
+                              <FileText size={10} /> Ref. Orçamento
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td>
@@ -1272,25 +1329,35 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                         </div>
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="mp-btn-icon text-danger"
-                          title="Excluir Venda"
-                          onClick={async () => {
-                            const ok = await confirmDialog({
-                              title: 'Excluir Venda',
-                              message: `Deseja excluir a venda #${s.code}?`,
-                              confirmText: 'Excluir',
-                              variant: 'danger'
-                            });
-                            if (ok) {
-                              await apiDeleteMegaPrintSale(s.id);
-                              loadData();
-                            }
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        <div className="mp-actions-cluster">
+                          <button
+                            type="button"
+                            className="mp-btn-icon"
+                            title="Visualizar Proposta / Orçamento desta Venda"
+                            onClick={() => handleViewSaleQuote(s)}
+                          >
+                            <Eye size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="mp-btn-icon text-danger"
+                            title="Excluir Venda"
+                            onClick={async () => {
+                              const ok = await confirmDialog({
+                                title: 'Excluir Venda',
+                                message: `Deseja excluir a venda #${s.code}?`,
+                                confirmText: 'Excluir',
+                                variant: 'danger'
+                              });
+                              if (ok) {
+                                await apiDeleteMegaPrintSale(s.id);
+                                loadData();
+                              }
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
