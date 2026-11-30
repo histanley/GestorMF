@@ -42057,6 +42057,36 @@ body.light-theme .kpi-card.kpi-red {
   margin-bottom: 6px;
 }
 
+.rc-terms-box {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.rc-terms-title {
+  font-size: 0.70rem;
+  font-weight: 800;
+  color: #1e293b;
+  margin: 0 0 5px 0;
+  letter-spacing: 0.02em;
+}
+
+.rc-terms-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.64rem;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.rc-terms-list li {
+  margin-bottom: 3px;
+}
+
+.rc-terms-list li strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
 /* Assinatura Sistêmica com QR Code */
 .rc-signatures-grid-v2 {
   display: grid;
@@ -42686,6 +42716,28 @@ body.light-theme .kpi-card.kpi-red {
   .rc-clauses-list li {
     margin-bottom: 2px !important;
     font-size: 8.5px !important;
+    line-height: 1.15 !important;
+  }
+
+  .rc-terms-box {
+    margin-top: 5px !important;
+    margin-bottom: 5px !important;
+  }
+
+  .rc-terms-title {
+    font-size: 9px !important;
+    margin-bottom: 2px !important;
+  }
+
+  .rc-terms-list {
+    padding-left: 14px !important;
+    font-size: 8px !important;
+    line-height: 1.15 !important;
+  }
+
+  .rc-terms-list li {
+    margin-bottom: 2px !important;
+    font-size: 8px !important;
     line-height: 1.15 !important;
   }
 

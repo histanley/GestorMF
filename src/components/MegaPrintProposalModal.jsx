@@ -477,7 +477,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           </div>
 
           {/* Cláusulas e Condições Comerciais */}
-          <div className="rc-terms-box" style={{ marginTop: '12px' }}>
+          <div className="rc-terms-box">
             <h4 className="rc-terms-title">CONDIÇÕES GERAIS DE FORNECIMENTO &amp; PRODUÇÃO GRÁFICA</h4>
             <ol className="rc-terms-list">
               <li><strong>APROVAÇÃO DA ARTE:</strong> A produção somente será iniciada após aprovação formal do layout/arte digital pelo cliente e confirmação do pagamento do sinal/entrada acordado.</li>
