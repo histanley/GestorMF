@@ -107,6 +107,14 @@ const DEADLINE_OPTIONS = [
 const PAYMENT_PRESETS = PAYMENT_OPTIONS.map((o) => o.label);
 const DEADLINE_PRESETS = DEADLINE_OPTIONS.map((o) => o.label);
 
+const PRODUCTION_PIPELINE_STAGES = [
+  { id: 'Aguardando Arte', num: 1, label: 'Arte', sub: 'Pré-impressão', pct: 20, icon: Sparkles },
+  { id: 'Em Produção', num: 2, label: 'Impressão', sub: 'Em Máquina', pct: 40, icon: Printer },
+  { id: 'Acabamento', num: 3, label: 'Acabamento', sub: 'Corte & Refile', pct: 65, icon: Scissors },
+  { id: 'Pronto para Retirada', num: 4, label: 'Pronto', sub: 'Expedição', pct: 90, icon: PackageCheck },
+  { id: 'Entregue', num: 5, label: 'Entregue', sub: 'Concluído', pct: 100, icon: CheckCheck }
+];
+
 const formatBRL = (v) =>
   (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -1590,36 +1598,78 @@ export default function MegaPrintManager({
                       )}
                     </div>
 
-                    {/* Rodapé do Card: Stepper Visual de Produção & Avanço Rápido */}
+                    {/* Rodapé do Card: Barra de Progresso Elaborada da Esteira & Ações */}
                     <div className="mp-qcard-footer">
-                      {/* Stepper Informativo Visual - Blindado contra cliques regressivos */}
-                      <div className="mp-qcard-stepper" aria-label="Progresso da Produção">
-                        {[
-                          { id: 'Aguardando Arte', label: '1. Arte', icon: Clock },
-                          { id: 'Em Produção', label: '2. Impressão', icon: Play },
-                          { id: 'Acabamento', label: '3. Acabamento', icon: Scissors },
-                          { id: 'Pronto para Retirada', label: '4. Pronto', icon: PackageCheck },
-                          { id: 'Entregue', label: '5. Entregue', icon: CheckCheck }
-                        ].map((step, sIdx) => {
-                          const stepOrder = ['Aguardando Arte', 'Em Produção', 'Acabamento', 'Pronto para Retirada', 'Entregue'];
-                          const currentIdx = stepOrder.indexOf(currentStatus);
-                          const isDone = sIdx <= currentIdx;
-                          const isCurrent = sIdx === currentIdx;
+                      {/* Esteira de Produção Elaborada com Barra de Progresso Real */}
+                      {(() => {
+                        const stageIdx = PRODUCTION_PIPELINE_STAGES.findIndex(s => s.id === currentStatus);
+                        const activeStageIdx = stageIdx >= 0 ? stageIdx : 0;
+                        const activeStage = PRODUCTION_PIPELINE_STAGES[activeStageIdx];
+                        const progressPercent = activeStage.pct;
 
-                          return (
-                            <div
-                              key={step.id}
-                              className={`mp-step-dot ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
-                              title={`Status: ${step.label} ${isCurrent ? '(Etapa Atual)' : isDone ? '(Concluída)' : '(Pendente)'}`}
-                            >
-                              <div className="mp-step-circle">
-                                {isDone && !isCurrent ? <Check size={11} /> : sIdx + 1}
+                        return (
+                          <div className="mp-pipeline-wrapper">
+                            {/* Cabeçalho da Esteira com Status Atual e % de Conclusão */}
+                            <div className="mp-pipeline-header">
+                              <div className="mp-pipeline-status-info">
+                                <span className={`mp-pipeline-pulse-dot stage-${activeStage.num}`} />
+                                <span className="mp-pipeline-kicker">ESTEIRA DE PRODUÇÃO:</span>
+                                <strong className="mp-pipeline-stage-name">
+                                  {activeStage.num}. {activeStage.label}
+                                </strong>
+                                <span className="mp-pipeline-stage-sub">— {activeStage.sub}</span>
                               </div>
-                              <span className="mp-step-label">{step.label}</span>
+
+                              <div className="mp-pipeline-badge-pct">
+                                <span className="mp-pipeline-pct-val">{progressPercent}%</span>
+                                <span className="mp-pipeline-pct-lbl">Concluído</span>
+                              </div>
                             </div>
-                          );
-                        })}
-                      </div>
+
+                            {/* Trilha da Barra de Progresso com Preenchimento Dinâmico */}
+                            <div className="mp-pipeline-track-container">
+                              <div className="mp-pipeline-track-bg">
+                                <div
+                                  className="mp-pipeline-track-fill"
+                                  style={{ width: `${progressPercent}%` }}
+                                >
+                                  <div className="mp-pipeline-shimmer" />
+                                </div>
+                              </div>
+
+                              {/* 5 Nós Interconectados sobre a Trilha */}
+                              <div className="mp-pipeline-steps-row">
+                                {PRODUCTION_PIPELINE_STAGES.map((step, sIdx) => {
+                                  const isDone = sIdx < activeStageIdx;
+                                  const isCurrent = sIdx === activeStageIdx;
+                                  const isFuture = sIdx > activeStageIdx;
+                                  const StepIcon = step.icon;
+
+                                  return (
+                                    <div
+                                      key={step.id}
+                                      className={`mp-pipe-step ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''} ${isFuture ? 'is-future' : ''}`}
+                                      title={`Etapa ${step.num}: ${step.label} (${step.sub})`}
+                                    >
+                                      <div className="mp-pipe-node">
+                                        {isDone ? (
+                                          <Check size={11} className="mp-pipe-node-check" />
+                                        ) : (
+                                          <StepIcon size={11} className="mp-pipe-node-icon" />
+                                        )}
+                                      </div>
+                                      <div className="mp-pipe-text-wrap">
+                                        <span className="mp-pipe-step-title">{step.num}. {step.label}</span>
+                                        <span className="mp-pipe-step-sub">{step.sub}</span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Botão Único Contextual por Nível de Produção */}
                       <div className="mp-qcard-actions">
@@ -3255,7 +3305,7 @@ export default function MegaPrintManager({
       {/* ============================================================== */}
       {isArtModalOpen && selectedSaleForArt && (
         <div className="mp-modal-overlay">
-          <div className="mp-modal-container mp-art-modal-container">
+          <div className="mp-modal-card mp-art-modal-card">
             <div className="mp-modal-header">
               <div className="mp-modal-header-info">
                 <div className="mp-modal-badge">
@@ -3268,11 +3318,12 @@ export default function MegaPrintManager({
               </div>
               <button
                 type="button"
-                className="mp-modal-close"
+                className="mp-btn-close"
                 onClick={() => {
                   setIsArtModalOpen(false);
                   setSelectedSaleForArt(null);
                 }}
+                title="Fechar janela"
               >
                 <X size={18} />
               </button>

@@ -59775,89 +59775,266 @@ body.light-theme .mp-filter-chip.active {
   transform: translateY(-1px);
 }
 
-/* Stepper Visual e Informativo (Não Clicável) */
-.mp-qcard-stepper {
+/* ========================================================================== */
+/* ESTEIRA DE PRODUÇÃO MEGA PRINT: BARRA DE PROGRESSO ELABORADA              */
+/* ========================================================================== */
+
+.mp-qcard-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  width: 100%;
+}
+
+.mp-pipeline-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  width: 100%;
+  background: rgba(11, 17, 32, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 0.85rem 1.15rem;
+  user-select: none;
+}
+
+.mp-pipeline-header {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  justify-content: space-between;
+  gap: 0.75rem;
   flex-wrap: wrap;
-  user-select: none;
-  pointer-events: none; /* Blindado contra cliques regressivos */
 }
 
-.mp-step-dot {
+.mp-pipeline-status-info {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.mp-pipeline-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  background: #38bdf8;
+  box-shadow: 0 0 10px #38bdf8;
+  animation: mpPulsePipeline 1.6s infinite ease-in-out;
+}
+
+.mp-pipeline-pulse-dot.stage-1 { background: #ff6600; box-shadow: 0 0 10px #ff6600; }
+.mp-pipeline-pulse-dot.stage-2 { background: #0284c7; box-shadow: 0 0 10px #0284c7; }
+.mp-pipeline-pulse-dot.stage-3 { background: #d97706; box-shadow: 0 0 10px #d97706; }
+.mp-pipeline-pulse-dot.stage-4 { background: #059669; box-shadow: 0 0 10px #059669; }
+.mp-pipeline-pulse-dot.stage-5 { background: #10b981; box-shadow: 0 0 10px #10b981; }
+
+@keyframes mpPulsePipeline {
+  0%, 100% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.35); opacity: 1; }
+}
+
+.mp-pipeline-kicker {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+.mp-pipeline-stage-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mp-pipeline-stage-sub {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+.mp-pipeline-badge-pct {
   display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.mp-pipeline-pct-val {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #38bdf8;
+  letter-spacing: 0.3px;
+}
+
+.mp-pipeline-pct-lbl {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+  text-transform: uppercase;
+}
+
+/* Container da Trilha e Nós */
+.mp-pipeline-track-container {
+  position: relative;
+  width: 100%;
+  padding: 0.85rem 0.5rem 0.25rem 0.5rem;
+}
+
+.mp-pipeline-track-bg {
+  width: calc(100% - 40px);
+  margin: 12px auto;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.mp-pipeline-track-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #ff6600 0%, #0284c7 35%, #d97706 65%, #10b981 100%);
+  background-size: 200% 100%;
+  position: relative;
+  overflow: hidden;
+  transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+}
+
+.mp-pipeline-shimmer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+  animation: mpShimmer 2.2s infinite;
+}
+
+@keyframes mpShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.mp-pipeline-steps-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.mp-pipe-step {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.26rem 0.65rem;
-  border-radius: 9999px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.45);
-  cursor: default;
-  transition: all 0.2s ease;
+  width: 80px;
+  text-align: center;
 }
 
-.mp-step-circle {
-  width: 17px;
-  height: 17px;
+.mp-pipe-node {
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.65rem;
-  font-weight: 700;
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.6);
+  background: #0f172a;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.45);
+  transition: all 0.25s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  z-index: 2;
 }
 
-.mp-step-dot.is-done {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.3);
+.mp-pipe-step.is-done .mp-pipe-node {
+  background: #10b981;
+  border-color: #34d399;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45);
+}
+
+.mp-pipe-step.is-current .mp-pipe-node {
+  background: #ff6600;
+  border-color: #ff9944;
+  color: #ffffff;
+  transform: scale(1.15);
+  box-shadow: 0 0 14px rgba(255, 102, 0, 0.65);
+  animation: mpNodePulse 1.8s infinite ease-in-out;
+}
+
+@keyframes mpNodePulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(255, 102, 0, 0.4); }
+  50% { box-shadow: 0 0 20px rgba(255, 102, 0, 0.8); }
+}
+
+.mp-pipe-step.is-future .mp-pipe-node {
+  background: #0b1120;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.mp-pipe-text-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.15rem;
+}
+
+.mp-pipe-step-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.mp-pipe-step.is-done .mp-pipe-step-title {
   color: #6ee7b7;
 }
 
-.mp-step-dot.is-done .mp-step-circle {
-  background: #10b981;
-  color: #ffffff;
-}
-
-.mp-step-dot.is-current {
-  background: rgba(255, 102, 0, 0.18);
-  border-color: #ff6600;
+.mp-pipe-step.is-current .mp-pipe-step-title {
   color: #ff9944;
-  font-weight: 700;
-  box-shadow: 0 0 12px rgba(255, 102, 0, 0.35);
-  animation: mpCurrentPulse 2s infinite ease-in-out;
+  font-weight: 800;
 }
 
-@keyframes mpCurrentPulse {
-  0%, 100% { box-shadow: 0 0 10px rgba(255, 102, 0, 0.25); }
-  50% { box-shadow: 0 0 18px rgba(255, 102, 0, 0.5); }
+.mp-pipe-step-sub {
+  font-size: 0.65rem;
+  color: rgba(255, 255, 255, 0.35);
 }
 
-.mp-step-dot.is-current .mp-step-circle {
-  background: #ff6600;
-  color: #ffffff;
+.mp-pipe-step.is-current .mp-pipe-step-sub {
+  color: #fed7aa;
 }
 
-/* Cluster de Ações da Fila */
+/* Cluster de Ações da Fila Alinhado à Direita */
 .mp-qcard-actions {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  justify-content: flex-end;
+  gap: 0.75rem;
   flex-wrap: wrap;
+  width: 100%;
 }
 
 .mp-btn-queue-advance {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.45rem 0.95rem;
+  padding: 0.5rem 1.05rem;
   border-radius: 8px;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
   border: none;
@@ -59912,7 +60089,7 @@ body.light-theme .mp-filter-chip.active {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 600;
@@ -59933,7 +60110,7 @@ body.light-theme .mp-filter-chip.active {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.45rem 0.8rem;
+  padding: 0.5rem 0.85rem;
   border-radius: 8px;
   font-size: 0.8rem;
   font-weight: 600;
@@ -59952,7 +60129,7 @@ body.light-theme .mp-filter-chip.active {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 700;
@@ -59996,19 +60173,93 @@ body.light-theme .mp-filter-chip.active {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.4rem 0.8rem;
+  padding: 0.45rem 0.85rem;
   border-radius: 8px;
   background: rgba(16, 185, 129, 0.15);
   border: 1px solid rgba(16, 185, 129, 0.3);
   color: #34d399;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
 }
 
-/* Modais de Arte e Lightbox */
-.mp-art-modal-container {
+/* ========================================================================== */
+/* MODAL DE ANEXO DE ARTE COM BORDAS DEFINIDAS, GLOW E CABEÇALHO MEGA PRINT   */
+/* ========================================================================== */
+
+.mp-art-modal-card {
   max-width: 620px !important;
   width: 95% !important;
+  background: #0f172a !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 35px rgba(56, 189, 248, 0.18) !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+/* Borda Luminosa Decorativa Superior Estilo Mega Print CMYK Wave */
+.mp-art-modal-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #00adef, #ec008c, #fff100, #ff6600, #00adef);
+  background-size: 200% 100%;
+  animation: mpWaveFlow 4s linear infinite;
+  z-index: 10;
+}
+
+.mp-art-modal-card .mp-modal-header {
+  background: rgba(18, 24, 38, 0.95);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 1.35rem 1.65rem 1.15rem 1.65rem;
+}
+
+.mp-art-modal-card .mp-modal-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.mp-art-modal-card .mp-modal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #38bdf8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  width: fit-content;
+}
+
+.mp-art-modal-card .mp-modal-header h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mp-art-modal-card .mp-modal-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+}
+
+.mp-art-modal-card .mp-modal-desc strong {
+  color: #f1f5f9;
+}
+
+.mp-art-modal-card .mp-modal-form {
+  padding: 1.5rem 1.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
 .mp-art-upload-zone {
@@ -60307,6 +60558,68 @@ body.light-theme .mp-btn-queue-art-action {
 
 body.light-theme .mp-btn-queue-art-action:hover {
   background: #e2e8f0;
+  color: #0f172a;
+}
+
+body.light-theme .mp-pipeline-wrapper {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .mp-pipeline-stage-name {
+  color: #0f172a;
+}
+
+body.light-theme .mp-pipeline-track-bg {
+  background: #e2e8f0;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+body.light-theme .mp-pipe-node {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #64748b;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+}
+
+body.light-theme .mp-pipe-step.is-future .mp-pipe-node {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #94a3b8;
+}
+
+body.light-theme .mp-pipe-step-title {
+  color: #64748b;
+}
+
+body.light-theme .mp-pipe-step.is-done .mp-pipe-step-title {
+  color: #059669;
+}
+
+body.light-theme .mp-pipe-step.is-current .mp-pipe-step-title {
+  color: #ea580c;
+}
+
+body.light-theme .mp-pipe-step-sub {
+  color: #94a3b8;
+}
+
+body.light-theme .mp-pipe-step.is-current .mp-pipe-step-sub {
+  color: #c2410c;
+}
+
+body.light-theme .mp-art-modal-card {
+  background: #ffffff !important;
+  border: 1.5px solid #cbd5e1 !important;
+  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.18), 0 0 0 1px #e2e8f0 !important;
+}
+
+body.light-theme .mp-art-modal-card .mp-modal-header {
+  background: #f8fafc;
+  border-bottom-color: #e2e8f0;
+}
+
+body.light-theme .mp-art-modal-card .mp-modal-header h3 {
   color: #0f172a;
 }
 
