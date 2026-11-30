@@ -117,6 +117,19 @@ function ensureMegaPrintTables($db)
     runVersionedMigration($db, 'schema_megaprint_v2_comprehensive_catalog', function ($db) {
         seedDefaultMegaPrintItems($db, true);
     });
+
+    // Migração V3 para suporte a anexos de arte e observações técnicas da produção
+    runVersionedMigration($db, 'schema_megaprint_v3_art_attachments', function ($db) {
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN art_url LONGTEXT NULL");
+        } catch (Exception $e) {}
+        try {
+            $db->exec("ALTER TABLE megaprint_quotes ADD COLUMN art_url LONGTEXT NULL");
+        } catch (Exception $e) {}
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN production_notes TEXT NULL");
+        } catch (Exception $e) {}
+    });
 }
 
 // Catálogo padrão profissional de produtos e serviços gráficos da Mega Print
@@ -847,15 +860,17 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
         INSERT INTO megaprint_sales (
             id, code, quote_id, client_id, client_name, client_phone, seller_name,
             sale_date, delivery_date, items_json, total, paid_amount, payment_status,
-            production_status, sale_type, notes
+            production_status, sale_type, notes, art_url
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     ");
 
     $deliveryDate = !empty($data['delivery_date']) ? $data['delivery_date'] : date('Y-m-d', strtotime('+3 days'));
     $paidAmount = isset($data['paid_amount']) ? (float)$data['paid_amount'] : (float)$quote['total'];
     $paymentStatus = $paidAmount >= (float)$quote['total'] ? 'Pago' : ($paidAmount > 0 ? 'Parcial' : 'Pendente');
+    $productionStatus = !empty($data['production_status']) ? $data['production_status'] : 'Aguardando Arte';
+    $artUrl = !empty($data['art_url']) ? $data['art_url'] : ($quote['art_url'] ?? null);
 
     $stmtInsS->execute([
         $saleId,
@@ -871,9 +886,10 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
         (float)$quote['total'],
         $paidAmount,
         $paymentStatus,
-        'Em Produção',
+        $productionStatus,
         'Sob Encomenda',
-        "Gerado a partir do Orçamento #{$quote['code']}. " . ($quote['notes'] ?? '')
+        "Gerado a partir do Orçamento #{$quote['code']}. " . ($quote['notes'] ?? ''),
+        $artUrl
     ]);
 
     // Atualizar Orçamento para Aprovado e linkar com a venda
@@ -922,6 +938,22 @@ if ($method === 'POST' && $action === 'update_sale_status') {
     if (isset($data['paid_amount'])) {
         $updates[] = "paid_amount = ?";
         $params[] = (float)$data['paid_amount'];
+    }
+    if (isset($data['art_url'])) {
+        $updates[] = "art_url = ?";
+        $params[] = $data['art_url'];
+    }
+    if (isset($data['notes'])) {
+        $updates[] = "notes = ?";
+        $params[] = $data['notes'];
+    }
+    if (isset($data['production_notes'])) {
+        $updates[] = "production_notes = ?";
+        $params[] = $data['production_notes'];
+    }
+    if (isset($data['delivery_date'])) {
+        $updates[] = "delivery_date = ?";
+        $params[] = $data['delivery_date'];
     }
 
     if (!empty($updates)) {

@@ -53,7 +53,13 @@ import {
   AlertTriangle,
   CheckCheck,
   PackageCheck,
-  Check
+  Check,
+  Image as ImageIcon,
+  ImagePlus,
+  UploadCloud,
+  ExternalLink,
+  Link2,
+  ZoomIn
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -172,6 +178,14 @@ export default function MegaPrintManager({
 
   // Modal de Histórico Completo do Cliente
   const [selectedClientForHistory, setSelectedClientForHistory] = useState(null);
+
+  // Modal de Anexo de Arte e Detalhes Técnicos da Fila de Produção
+  const [isArtModalOpen, setIsArtModalOpen] = useState(false);
+  const [selectedSaleForArt, setSelectedSaleForArt] = useState(null);
+  const [artModalData, setArtModalData] = useState({ art_url: '', production_notes: '' });
+  const [artLightboxUrl, setArtLightboxUrl] = useState(null);
+  const [isSavingArt, setIsSavingArt] = useState(false);
+  const artFileInputRef = useRef(null);
 
   // Modal de Cadastro de Item (Produto / Serviço)
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -517,6 +531,78 @@ export default function MegaPrintManager({
       console.warn('Erro ao atualizar status da produção:', err);
       loadData();
     }
+  };
+
+  const handleOpenArtModal = (sale) => {
+    setSelectedSaleForArt(sale);
+    setArtModalData({
+      art_url: sale.art_url || '',
+      production_notes: sale.production_notes || sale.notes || ''
+    });
+    setIsArtModalOpen(true);
+  };
+
+  const handleFilePickArt = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 8 * 1024 * 1024) {
+      alert('A imagem selecionada é maior que 8MB. Recomendamos comprimir ou usar link externo do Drive/Canva.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (loadEvt) => {
+      setArtModalData(prev => ({ ...prev, art_url: loadEvt.target.result }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveArtAndNotes = async (e) => {
+    if (e) e.preventDefault();
+    if (!selectedSaleForArt) return;
+
+    setIsSavingArt(true);
+    try {
+      const res = await apiUpdateSaleStatus(selectedSaleForArt.id, {
+        art_url: artModalData.art_url,
+        production_notes: artModalData.production_notes
+      });
+
+      if (res && res.success) {
+        setSales(prev => prev.map(s => s.id === selectedSaleForArt.id ? {
+          ...s,
+          art_url: artModalData.art_url,
+          production_notes: artModalData.production_notes
+        } : s));
+        setIsArtModalOpen(false);
+        setSelectedSaleForArt(null);
+      } else {
+        alert('Não foi possível salvar os anexos da arte.');
+      }
+    } catch (err) {
+      console.error('Erro ao salvar arte:', err);
+      alert('Erro ao salvar arte.');
+    } finally {
+      setIsSavingArt(false);
+    }
+  };
+
+  const handleWhatsAppReadyNotification = (item) => {
+    const cleanPhone = String(item.client_phone || '').replace(/\D/g, '');
+    if (!cleanPhone) {
+      alert('Telefone do cliente não cadastrado.');
+      return;
+    }
+    const msg = encodeURIComponent(
+      `Olá, *${item.client_name}*! 👋\n\n` +
+      `Aqui é da equipe de produção da *Mega Print Comunicação Visual*.\n` +
+      `Informamos que o seu pedido *#${item.code}* está concluído e pronto para retirada! 📦✨\n\n` +
+      `📍 *Endereço:* Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR\n` +
+      `📞 *Telefone / WhatsApp:* (95) 98121-3537\n\n` +
+      `Ficamos à disposição para a entrega!`
+    );
+    window.open(`https://wa.me/55${cleanPhone}?text=${msg}`, '_blank');
   };
 
   // -------------------------------------------------------------
@@ -1359,6 +1445,97 @@ export default function MegaPrintManager({
 
                     {/* Corpo do Card: Materiais, Dimensões e Acabamentos */}
                     <div className="mp-qcard-body">
+                      {/* Seção Visual de Anexo de Arte e Especificações da Produção */}
+                      <div className="mp-qcard-art-section">
+                        {item.art_url ? (
+                          <div className="mp-qcard-art-box has-art">
+                            <div
+                              className="mp-qcard-art-thumb-wrap"
+                              onClick={() => {
+                                if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                  window.open(item.art_url, '_blank');
+                                } else {
+                                  setArtLightboxUrl(item.art_url);
+                                }
+                              }}
+                              title="Clique para visualizar a arte gráfica da produção"
+                            >
+                              {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
+                                <div className="mp-qcard-art-link-thumb">
+                                  <Link2 size={22} className="text-cyan" />
+                                  <span>Link Nuvem</span>
+                                </div>
+                              ) : (
+                                <img src={item.art_url} alt="Arte da Produção" className="mp-qcard-art-thumb" />
+                              )}
+                              <div className="mp-qcard-art-overlay">
+                                <ZoomIn size={13} />
+                                <span>Ver Arte</span>
+                              </div>
+                            </div>
+
+                            <div className="mp-qcard-art-details">
+                              <div className="mp-qcard-art-header">
+                                <span className="mp-art-badge-ok">
+                                  <CheckCircle size={12} /> Arte Pronta &amp; Anexada
+                                </span>
+                                <div className="mp-art-action-btns">
+                                  <button
+                                    type="button"
+                                    className="mp-btn-art-zoom"
+                                    onClick={() => {
+                                      if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                        window.open(item.art_url, '_blank');
+                                      } else {
+                                        setArtLightboxUrl(item.art_url);
+                                      }
+                                    }}
+                                    title="Visualizar arte da produção"
+                                  >
+                                    <Eye size={12} /> Ver em Alta
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mp-btn-art-edit"
+                                    onClick={() => handleOpenArtModal(item)}
+                                    title="Modificar arte ou detalhes técnicos"
+                                  >
+                                    <Edit size={12} /> Alterar Arte
+                                  </button>
+                                </div>
+                              </div>
+
+                              {item.production_notes ? (
+                                <div className="mp-qcard-art-tech-notes">
+                                  <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
+                                </div>
+                              ) : (
+                                <small className="mp-qcard-art-no-notes">Nenhuma nota técnica complementar registrada.</small>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className="mp-qcard-art-box no-art"
+                            onClick={() => handleOpenArtModal(item)}
+                            role="button"
+                            tabIndex={0}
+                            title="Clique para anexar arquivo da arte ou link do drive/canva"
+                          >
+                            <div className="mp-qcard-art-placeholder-icon">
+                              <ImagePlus size={22} className="mp-art-icon-pulse" />
+                            </div>
+                            <div className="mp-qcard-art-placeholder-info">
+                              <strong>Aguardando Anexo da Arte Gráfica</strong>
+                              <span>Clique aqui para anexar a imagem da arte (JPG/PNG) ou link do Drive/Canva com detalhes do corte e acabamento.</span>
+                            </div>
+                            <button type="button" className="mp-btn-attach-art-cta">
+                              <UploadCloud size={14} /> Anexar Arte
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
                       <div className="mp-qcard-materials-header">
                         <Package size={14} />
                         <span>Materiais, Dimensões e Acabamentos Requisitados:</span>
@@ -1407,7 +1584,7 @@ export default function MegaPrintManager({
                         <div className="mp-qcard-notes">
                           <FileText size={13} />
                           <div>
-                            <strong>Observações da Produção:</strong> {item.notes}
+                            <strong>Observações Gerais do Pedido:</strong> {item.notes}
                           </div>
                         </div>
                       )}
@@ -1415,7 +1592,8 @@ export default function MegaPrintManager({
 
                     {/* Rodapé do Card: Stepper Visual de Produção & Avanço Rápido */}
                     <div className="mp-qcard-footer">
-                      <div className="mp-qcard-stepper">
+                      {/* Stepper Informativo Visual - Blindado contra cliques regressivos */}
+                      <div className="mp-qcard-stepper" aria-label="Progresso da Produção">
                         {[
                           { id: 'Aguardando Arte', label: '1. Arte', icon: Clock },
                           { id: 'Em Produção', label: '2. Impressão', icon: Play },
@@ -1432,8 +1610,7 @@ export default function MegaPrintManager({
                             <div
                               key={step.id}
                               className={`mp-step-dot ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
-                              title={`Etapa: ${step.label}`}
-                              onClick={() => handleAdvanceProductionStatus(item, step.id)}
+                              title={`Status: ${step.label} ${isCurrent ? '(Etapa Atual)' : isDone ? '(Concluída)' : '(Pendente)'}`}
                             >
                               <div className="mp-step-circle">
                                 {isDone && !isCurrent ? <Check size={11} /> : sIdx + 1}
@@ -1444,60 +1621,108 @@ export default function MegaPrintManager({
                         })}
                       </div>
 
+                      {/* Botão Único Contextual por Nível de Produção */}
                       <div className="mp-qcard-actions">
                         {currentStatus === 'Aguardando Arte' && (
-                          <button
-                            type="button"
-                            className="mp-btn-queue-advance step-prod"
-                            onClick={() => handleAdvanceProductionStatus(item, 'Em Produção')}
-                          >
-                            <Play size={14} /> Iniciar Impressão
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="mp-btn-queue-art-action"
+                              onClick={() => handleOpenArtModal(item)}
+                            >
+                              <ImagePlus size={14} /> {item.art_url ? 'Ajustar Arte' : 'Anexar Arte'}
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn-queue-advance step-prod"
+                              onClick={() => handleAdvanceProductionStatus(item, 'Em Produção')}
+                              title="Iniciar impressão deste pedido"
+                            >
+                              <Play size={14} /> Iniciar Impressão
+                            </button>
+                          </>
                         )}
+
                         {currentStatus === 'Em Produção' && (
-                          <button
-                            type="button"
-                            className="mp-btn-queue-advance step-finish"
-                            onClick={() => handleAdvanceProductionStatus(item, 'Acabamento')}
-                          >
-                            <Scissors size={14} /> Enviar p/ Acabamento
-                          </button>
+                          <>
+                            {item.art_url && (
+                              <button
+                                type="button"
+                                className="mp-btn-queue-art-view"
+                                onClick={() => {
+                                  if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                    window.open(item.art_url, '_blank');
+                                  } else {
+                                    setArtLightboxUrl(item.art_url);
+                                  }
+                                }}
+                                title="Conferir layout/arte gráfica"
+                              >
+                                <Eye size={13} /> Ver Arte
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="mp-btn-queue-advance step-finish"
+                              onClick={() => handleAdvanceProductionStatus(item, 'Acabamento')}
+                              title="Impressão concluída: avançar para refile e acabamento"
+                            >
+                              <Scissors size={14} /> Enviar p/ Acabamento
+                            </button>
+                          </>
                         )}
+
                         {currentStatus === 'Acabamento' && (
                           <button
                             type="button"
                             className="mp-btn-queue-advance step-ready"
                             onClick={() => handleAdvanceProductionStatus(item, 'Pronto para Retirada')}
+                            title="Acabamento finalizado: marcar pedido pronto para retirada"
                           >
                             <PackageCheck size={14} /> Marcar Pronto p/ Retirada
                           </button>
                         )}
+
                         {currentStatus === 'Pronto para Retirada' && (
-                          <button
-                            type="button"
-                            className="mp-btn-queue-advance step-deliver"
-                            onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
-                          >
-                            <CheckCheck size={14} /> Marcar como Entregue
-                          </button>
-                        )}
-                        {currentStatus === 'Entregue' && (
-                          <span className="mp-queue-done-tag">
-                            <CheckCircle size={14} /> Concluído &amp; Entregue
-                          </span>
+                          <>
+                            {cleanPhone && (
+                              <button
+                                type="button"
+                                className="mp-btn-queue-whatsapp-notify"
+                                onClick={() => handleWhatsAppReadyNotification(item)}
+                                title="Avisar cliente no WhatsApp que o material já está pronto"
+                              >
+                                <Phone size={13} /> Avisar no WhatsApp
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="mp-btn-queue-advance step-deliver"
+                              onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
+                              title="Finalizar e confirmar entrega ao cliente"
+                            >
+                              <CheckCheck size={14} /> Marcar como Entregue
+                            </button>
+                          </>
                         )}
 
-                        <select
-                          className="mp-qcard-status-select"
-                          value={currentStatus}
-                          onChange={(e) => handleAdvanceProductionStatus(item, e.target.value)}
-                        >
-                          <option value="Aguardando Arte">🎨 Aguardando Arte</option>
-                          <option value="Em Produção">🖨️ Em Produção / Impressão</option>
-                          <option value="Acabamento">✂️ Acabamento / Refile</option>
-                          <option value="Pronto para Retirada">📦 Pronto para Retirada</option>
-                          <option value="Entregue">✅ Entregue ao Cliente</option>
-                        </select>
+                        {currentStatus === 'Entregue' && (
+                          <div className="mp-queue-delivered-box">
+                            <span className="mp-queue-done-tag">
+                              <CheckCircle size={14} /> Concluído &amp; Entregue
+                            </span>
+                            {isManagerOrAdmin && (
+                              <button
+                                type="button"
+                                className="mp-btn-reopen-status"
+                                onClick={() => handleAdvanceProductionStatus(item, 'Aguardando Arte')}
+                                title="Apenas Gestor/Admin: Retornar para retrabalho"
+                              >
+                                Retrabalho
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -3021,6 +3246,192 @@ export default function MegaPrintManager({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL: ANEXAR ARTE & ESPECIFICAÇÕES TÉCNICAS DA PRODUÇÃO       */}
+      {/* ============================================================== */}
+      {isArtModalOpen && selectedSaleForArt && (
+        <div className="mp-modal-overlay">
+          <div className="mp-modal-container mp-art-modal-container">
+            <div className="mp-modal-header">
+              <div className="mp-modal-header-info">
+                <div className="mp-modal-badge">
+                  <ImageIcon size={14} /> ANEXO DE ARTE &amp; DETALHES TÉCNICOS
+                </div>
+                <h3>Ordem de Serviço #{selectedSaleForArt.code}</h3>
+                <p className="mp-modal-desc">
+                  Cliente: <strong>{selectedSaleForArt.client_name}</strong> • Entrega: {formatDateBR(selectedSaleForArt.delivery_date)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="mp-modal-close"
+                onClick={() => {
+                  setIsArtModalOpen(false);
+                  setSelectedSaleForArt(null);
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveArtAndNotes} className="mp-modal-form">
+              {/* Opções de Upload: Arquivo ou Link */}
+              <div className="mp-art-upload-zone">
+                <input
+                  type="file"
+                  ref={artFileInputRef}
+                  style={{ display: 'none' }}
+                  accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                  onChange={handleFilePickArt}
+                />
+
+                {artModalData.art_url ? (
+                  <div className="mp-art-preview-card">
+                    <div className="mp-art-preview-img-wrap">
+                      {artModalData.art_url.startsWith('http') && !artModalData.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
+                        <div className="mp-art-preview-link-box">
+                          <ExternalLink size={36} className="text-cyan" />
+                          <span>Link em Nuvem Configurado</span>
+                          <a href={artModalData.art_url} target="_blank" rel="noreferrer" className="mp-art-preview-url">
+                            {artModalData.art_url}
+                          </a>
+                        </div>
+                      ) : (
+                        <img src={artModalData.art_url} alt="Prévia da Arte" className="mp-art-preview-img" />
+                      )}
+                    </div>
+                    <div className="mp-art-preview-actions">
+                      <button
+                        type="button"
+                        className="mp-btn-art-choose-file"
+                        onClick={() => artFileInputRef.current?.click()}
+                      >
+                        <UploadCloud size={14} /> Substituir Imagem
+                      </button>
+                      <button
+                        type="button"
+                        className="mp-btn-art-remove"
+                        onClick={() => setArtModalData(prev => ({ ...prev, art_url: '' }))}
+                      >
+                        <Trash2 size={14} /> Remover Arte
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="mp-art-dropzone"
+                    onClick={() => artFileInputRef.current?.click()}
+                  >
+                    <UploadCloud size={38} className="mp-dropzone-icon" />
+                    <h4>Clique para enviar imagem da Arte</h4>
+                    <p>Formatos suportados: PNG, JPG, JPEG, WEBP ou SVG (até 8MB)</p>
+                    <span className="mp-btn-dropzone-pick">
+                      <ImagePlus size={14} /> Selecionar do Computador
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Input Alternativo para Link do Google Drive, Canva ou Servidor */}
+              <div className="mp-form-group" style={{ marginTop: '0.75rem' }}>
+                <label>
+                  <Link2 size={13} className="text-cyan" />
+                  <span>Ou cole o Link da Arte (Google Drive, Canva, Dropbox, WeTransfer ou URL Direta)</span>
+                </label>
+                <input
+                  type="url"
+                  className="mp-input-styled"
+                  placeholder="https://drive.google.com/... ou https://canva.com/..."
+                  value={artModalData.art_url}
+                  onChange={(e) => setArtModalData(prev => ({ ...prev, art_url: e.target.value }))}
+                />
+              </div>
+
+              {/* Campo para Observações Técnicas da Produção */}
+              <div className="mp-form-group" style={{ marginTop: '0.75rem' }}>
+                <label>
+                  <FileText size={13} className="text-amber" />
+                  <span>Instruções Técnicas da Produção / Detalhes de Acabamento</span>
+                </label>
+                <textarea
+                  rows={4}
+                  className="mp-textarea-styled"
+                  placeholder="Ex: Refilar com margem de 1cm; aplicar ilhós a cada 20cm; usar verniz fosco; conferir cor azul conforme pantone 286C..."
+                  value={artModalData.production_notes}
+                  onChange={(e) => setArtModalData(prev => ({ ...prev, production_notes: e.target.value }))}
+                />
+              </div>
+
+              <div className="mp-modal-actions mp-art-modal-actions">
+                <button
+                  type="button"
+                  className="mp-btn-cancel-modern"
+                  onClick={() => {
+                    setIsArtModalOpen(false);
+                    setSelectedSaleForArt(null);
+                  }}
+                  disabled={isSavingArt}
+                >
+                  <X size={15} /> Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="mp-btn-action-primary-modern"
+                  disabled={isSavingArt}
+                >
+                  {isSavingArt ? (
+                    <>
+                      <RefreshCw size={15} className="spin" /> Salvando...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle size={15} /> Salvar Arte &amp; Detalhes
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* LIGHTBOX: VISUALIZADOR EM TELA CHEIA DA ARTE GRÁFICA           */}
+      {/* ============================================================== */}
+      {artLightboxUrl && (
+        <div className="mp-lightbox-overlay" onClick={() => setArtLightboxUrl(null)}>
+          <div className="mp-lightbox-content" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-lightbox-bar">
+              <span className="mp-lightbox-title">
+                <ImageIcon size={16} /> Arte Gráfica de Produção
+              </span>
+              <div className="mp-lightbox-btns">
+                <a
+                  href={artLightboxUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mp-btn-lightbox-action"
+                  title="Abrir imagem original em nova aba"
+                >
+                  <ExternalLink size={14} /> Abrir Original
+                </a>
+                <button
+                  type="button"
+                  className="mp-btn-lightbox-close"
+                  onClick={() => setArtLightboxUrl(null)}
+                  title="Fechar visualizador"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <div className="mp-lightbox-img-wrap">
+              <img src={artLightboxUrl} alt="Arte em Alta Resolução" className="mp-lightbox-img" />
+            </div>
           </div>
         </div>
       )}
