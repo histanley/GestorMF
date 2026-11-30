@@ -293,13 +293,12 @@ _WhatsApp Comercial: (95) 98121-3537_`;
         {/* Folha do Documento A4 Timbrada & Autenticada */}
         <div className="rc-document-sheet" ref={sheetRef}>
           {/* Cabeçalho Corporativo Oficial Timbrado com Logo Mega Print */}
-          <div className="rc-doc-header-official">
-            <div className="rc-header-logo-col">
+          <div className="rc-doc-header-official rc-doc-header-megaprint">
+            <div className="rc-header-logo-col rc-header-logo-col-megaprint">
               <img
-                src="/assets/megaprint-logo-light.png?v=20261130_2"
+                src="/assets/megaprint-logo-light.png?v=20261130_3"
                 alt="Mega Print Comunicação Visual"
-                className="rc-header-logo-img"
-                style={{ maxHeight: 90, maxWidth: 170, objectFit: 'contain' }}
+                className="rc-header-logo-img rc-header-logo-img-megaprint"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
                   e.currentTarget.src = '/assets/megaprint-logo.jpg';
