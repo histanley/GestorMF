@@ -73,7 +73,7 @@ export default function MegaPrintProposalModal({ quote, currentUser, onClose }) 
     if (!quote) return;
 
     // URL pública direta para conferência ou dados de autenticidade
-    const verifyUrl = `https://gestormf.shop/validar.php?code=${encodeURIComponent(quote.code || 'MP')}&type=quote`;
+    const verifyUrl = `https://gestormf.shop/validar.php?code=${encodeURIComponent(quote.code || 'MP')}&type=quote&auth=${encodeURIComponent(quoteHash)}`;
 
     QRCode.toDataURL(verifyUrl, {
       width: 200,

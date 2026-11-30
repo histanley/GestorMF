@@ -974,12 +974,73 @@ if ($method === 'GET' && $action === 'verify') {
     $rental = $stmt->fetch();
 
     if (!$rental) {
+        // Tenta buscar em megaprint_quotes
+        try {
+            $stmtQ = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
+            $stmtQ->execute([$code, $code]);
+            $quote = $stmtQ->fetch();
+
+            if ($quote) {
+                $authorizer = !empty($quote['seller_name']) ? $quote['seller_name'] : 'Rodrigo Guedes (Diretor Comercial & Produção)';
+                $rawAmount = (float) $quote['total'];
+                $amtStr = ($rawAmount == (int) $rawAmount) ? (string) ((int) $rawAmount) : number_format($rawAmount, 2, '.', '');
+                $quoteSignature = calculateSystemicHash($quote['code'] . '-' . $amtStr . '-' . $quote['issue_date'] . '-' . $authorizer);
+                $quoteSignature = str_replace('AUTH-MF-', 'AUTH-MP-', $quoteSignature);
+
+                $rawDoc = $quote['client_document'] ?? '';
+                $digits = preg_replace('/\D/', '', $rawDoc);
+                $maskedDoc = $rawDoc;
+                if (strlen($digits) === 11) {
+                    $maskedDoc = '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-**';
+                } elseif (strlen($digits) === 14) {
+                    $maskedDoc = substr($digits, 0, 2) . '.***.***/' . substr($digits, 8, 4) . '-**';
+                }
+
+                $items = !empty($quote['items_json']) ? json_decode($quote['items_json'], true) : [];
+                $safeItems = array_map(function ($it) {
+                    return [
+                        'name' => $it['name'] ?? 'Item Gráfico',
+                        'quantity' => (int) ($it['quantity'] ?? 1),
+                        'dimensions' => ($it['calc_type'] ?? '') === 'm2' && !empty($it['width']) ? "{$it['width']}m × {$it['height']}m ({$it['m2']}m²)" : '',
+                        'finishing' => $it['finishing'] ?? '',
+                        'total' => (float)($it['total'] ?? 0)
+                    ];
+                }, is_array($items) ? $items : []);
+
+                logAudit('VERIFY_DOCUMENT_SUCCESS', 'MEGAPRINT', $quote['code'], "Autenticidade do orçamento {$quote['code']} verificada publicamente.", 'public', 'Verificador Público');
+
+                jsonResponse([
+                    'success' => true,
+                    'valid' => true,
+                    'document' => [
+                        'code' => $quote['code'],
+                        'type' => 'Proposta Comercial & Orçamento Gráfico',
+                        'brand' => 'Mega Print Comunicação Visual',
+                        'status' => $quote['status'],
+                        'clientName' => $quote['client_name'],
+                        'clientDocument' => $maskedDoc,
+                        'issueDate' => $quote['issue_date'],
+                        'expiryDate' => $quote['expiry_date'],
+                        'totalAmount' => (float)$quote['total'],
+                        'paymentMethod' => $quote['payment_method'],
+                        'deliveryDeadline' => $quote['delivery_deadline'],
+                        'authorizer' => $authorizer,
+                        'authSignature' => $quoteSignature,
+                        'items' => $safeItems,
+                        'notes' => $quote['notes']
+                    ]
+                ]);
+            }
+        } catch (Exception $e) {
+            // Ignora erro se tabela não existir
+        }
+
         recordRateLimitAttempt($db, 'verify_doc_' . md5($ip), $ip);
         logAudit('VERIFY_DOCUMENT_INVALID', 'RENTALS', $code, "Consulta pública de documento não encontrado ({$code}).", 'public', 'Verificador Público');
         jsonResponse([
             'success' => true,
             'valid' => false,
-            'message' => 'Documento não localizado na base oficial de locações da MegaFilmes.'
+            'message' => 'Documento não localizado na base oficial de locações ou orçamentos do sistema.'
         ], 200);
     }
 

@@ -2,14 +2,14 @@
 // ==============================================================================
 // GestorMF - Página Pública de Validação e Autenticidade de Documentos
 // Acessível publicamente por qualquer pessoa através do QR Code do documento
+// Suporta: Contratos de Locação (MegaFilmes) e Propostas Comerciais (Mega Print)
 // ==============================================================================
 require_once __DIR__ . '/api/config.php';
 
 header('Content-Type: text/html; charset=utf-8');
 
 /**
- * Calcula a assinatura sistêmica determinística idêntica ao JavaScript:
- * Simula int32 signed com Math.abs(hash) para garantir paridade absoluta.
+ * Calcula a assinatura sistêmica determinística para MegaFilmes (AUTH-MF-)
  */
 function calculateSystemicHash($str)
 {
@@ -23,22 +23,84 @@ function calculateSystemicHash($str)
     return 'AUTH-MF-' . strtoupper(str_pad(dechex($absHash), 8, '0', STR_PAD_LEFT));
 }
 
+/**
+ * Calcula a assinatura sistêmica determinística para Mega Print (AUTH-MP-)
+ */
+function calculateMegaPrintHash($str)
+{
+    $hash = 0;
+    $len = strlen($str);
+    for ($i = 0; $i < $len; $i++) {
+        $hash = ($hash * 31 + ord($str[$i]));
+        $hash = ((($hash + 2147483648) % 4294967296) + 4294967296) % 4294967296 - 2147483648;
+    }
+    $absHash = abs((int)$hash);
+    return 'AUTH-MP-' . strtoupper(str_pad(dechex($absHash), 8, '0', STR_PAD_LEFT));
+}
+
 $code = trim($_GET['code'] ?? $_GET['id'] ?? $_GET['auth'] ?? $_GET['hash'] ?? '');
+$type = trim($_GET['type'] ?? '');
 $db = getDB();
 
 $rental = null;
+$quote = null;
+$sale = null;
+$docCategory = 'rental'; // 'rental' | 'megaprint_quote' | 'megaprint_sale'
 $isValid = false;
 $errorMessage = '';
 
 if (!empty($code)) {
     try {
-        $stmt = $db->prepare("SELECT * FROM rentals WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(auth_signature)) = UPPER(TRIM(?)) LIMIT 1");
-        $stmt->execute([$code, $code]);
-        $rental = $stmt->fetch();
-        if ($rental) {
-            $isValid = true;
-        } else {
-            $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da MegaFilmes.';
+        // 1. Se for explicitamente quote/megaprint ou se o código começar com MP- ou AUTH-MP-
+        if ($type === 'quote' || stripos($code, 'MP-') !== false || stripos($code, 'AUTH-MP-') !== false) {
+            $stmt = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
+            $stmt->execute([$code, $code]);
+            $quote = $stmt->fetch();
+            if ($quote) {
+                $isValid = true;
+                $docCategory = 'megaprint_quote';
+            }
+        }
+
+        // 2. Se for sale da Mega Print
+        if (!$isValid && ($type === 'sale' || stripos($code, 'MP-') !== false)) {
+            $stmt = $db->prepare("SELECT * FROM megaprint_sales WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) OR UPPER(TRIM(quote_id)) = UPPER(TRIM(?)) LIMIT 1");
+            $stmt->execute([$code, $code, $code]);
+            $sale = $stmt->fetch();
+            if ($sale) {
+                $isValid = true;
+                $docCategory = 'megaprint_sale';
+            }
+        }
+
+        // 3. Tenta localizar na tabela de rentals da MegaFilmes
+        if (!$isValid) {
+            $stmt = $db->prepare("SELECT * FROM rentals WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(auth_signature)) = UPPER(TRIM(?)) LIMIT 1");
+            $stmt->execute([$code, $code]);
+            $rental = $stmt->fetch();
+            if ($rental) {
+                $isValid = true;
+                $docCategory = 'rental';
+            }
+        }
+
+        // 4. Fallback: se ainda não encontrou e não tinha verificado megaprint_quotes
+        if (!$isValid) {
+            $stmt = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
+            $stmt->execute([$code, $code]);
+            $quote = $stmt->fetch();
+            if ($quote) {
+                $isValid = true;
+                $docCategory = 'megaprint_quote';
+            }
+        }
+
+        if (!$isValid) {
+            if (stripos($code, 'MP-') !== false || $type === 'quote') {
+                $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhuma proposta comercial registrada no acervo oficial da Mega Print.';
+            } else {
+                $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da MegaFilmes.';
+            }
         }
     } catch (Exception $e) {
         $errorMessage = 'Erro ao consultar a base de dados de autenticidade.';
@@ -49,44 +111,88 @@ if (!empty($code)) {
 
 $items = [];
 $maskedDoc = '';
-$authorizer = 'Gestão MegaFilmes';
-$authHash = 'AUTH-MF-00000000';
+$maskedPhone = '';
+$authorizer = 'Gestão Oficial';
+$authHash = 'AUTH-00000000';
+$docTitle = 'Documento Oficial';
 
-if ($isValid && $rental) {
-    $rawItems = !empty($rental['items_json']) ? json_decode($rental['items_json'], true) : [];
-    $items = is_array($rawItems) ? $rawItems : [];
+if ($isValid) {
+    if ($docCategory === 'megaprint_quote') {
+        $rawItems = !empty($quote['items_json']) ? json_decode($quote['items_json'], true) : [];
+        $items = is_array($rawItems) ? $rawItems : [];
 
-    $rawDoc = $rental['client_document'] ?? '';
-    $digits = preg_replace('/\D/', '', $rawDoc);
-    if (strlen($digits) === 11) {
-        $maskedDoc = '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-**';
-    } elseif (strlen($digits) === 14) {
-        $maskedDoc = substr($digits, 0, 2) . '.***.***/' . substr($digits, 8, 4) . '-**';
-    } else {
-        $maskedDoc = $rawDoc;
-    }
+        $rawDoc = $quote['client_document'] ?? '';
+        $digits = preg_replace('/\D/', '', $rawDoc);
+        if (strlen($digits) === 11) {
+            $maskedDoc = '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-**';
+        } elseif (strlen($digits) === 14) {
+            $maskedDoc = substr($digits, 0, 2) . '.***.***/' . substr($digits, 8, 4) . '-**';
+        } else {
+            $maskedDoc = $rawDoc;
+        }
 
-    $authorizer = !empty($rental['created_by']) ? $rental['created_by'] : 'Gestão MegaFilmes';
+        $rawPhone = $quote['client_phone'] ?? '';
+        $phoneDigits = preg_replace('/\D/', '', $rawPhone);
+        if (strlen($phoneDigits) >= 10) {
+            $maskedPhone = '(' . substr($phoneDigits, 0, 2) . ') *****-' . substr($phoneDigits, -4);
+        } else {
+            $maskedPhone = $rawPhone;
+        }
 
-    if (!empty($rental['auth_signature'])) {
-        $authHash = $rental['auth_signature'];
-    } else {
-        $rawAmount = (float)$rental['total_amount'];
+        $authorizer = !empty($quote['seller_name']) ? $quote['seller_name'] : 'Rodrigo Guedes (Diretor Comercial & Produção)';
+        $rawAmount = (float)$quote['total'];
         $amtStr = ($rawAmount == (int)$rawAmount) ? (string)((int)$rawAmount) : number_format($rawAmount, 2, '.', '');
-        $strForHash = $rental['code'] . '-' . $amtStr . '-' . $rental['start_date'] . '-' . $authorizer;
-        $authHash = calculateSystemicHash($strForHash);
+        $strForHash = ($quote['code'] ?? 'MP') . '-' . number_format($rawAmount, 2, '.', '') . '-' . ($quote['issue_date'] ?? '') . '-' . $authorizer;
+        $authHash = calculateMegaPrintHash($strForHash);
+
+        $docTitle = 'Proposta Comercial & Orçamento Gráfico';
+    } elseif ($docCategory === 'megaprint_sale') {
+        $rawItems = !empty($sale['items_json']) ? json_decode($sale['items_json'], true) : [];
+        $items = is_array($rawItems) ? $rawItems : [];
+
+        $authorizer = !empty($sale['seller_name']) ? $sale['seller_name'] : 'Mega Print Produção';
+        $rawAmount = (float)$sale['total'];
+        $amtStr = ($rawAmount == (int)$rawAmount) ? (string)((int)$rawAmount) : number_format($rawAmount, 2, '.', '');
+        $authHash = calculateMegaPrintHash(($sale['code'] ?? 'MP') . '-' . $amtStr . '-' . ($sale['sale_date'] ?? '') . '-' . $authorizer);
+
+        $docTitle = 'Ordem de Venda & Produção Gráfica';
+    } else {
+        // Rental MegaFilmes
+        $rawItems = !empty($rental['items_json']) ? json_decode($rental['items_json'], true) : [];
+        $items = is_array($rawItems) ? $rawItems : [];
+
+        $rawDoc = $rental['client_document'] ?? '';
+        $digits = preg_replace('/\D/', '', $rawDoc);
+        if (strlen($digits) === 11) {
+            $maskedDoc = '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-**';
+        } elseif (strlen($digits) === 14) {
+            $maskedDoc = substr($digits, 0, 2) . '.***.***/' . substr($digits, 8, 4) . '-**';
+        } else {
+            $maskedDoc = $rawDoc;
+        }
+
+        $authorizer = !empty($rental['created_by']) ? $rental['created_by'] : 'Gestão MegaFilmes';
+
+        if (!empty($rental['auth_signature'])) {
+            $authHash = $rental['auth_signature'];
+        } else {
+            $rawAmount = (float)$rental['total_amount'];
+            $amtStr = ($rawAmount == (int)$rawAmount) ? (string)((int)$rawAmount) : number_format($rawAmount, 2, '.', '');
+            $strForHash = $rental['code'] . '-' . $amtStr . '-' . $rental['start_date'] . '-' . $authorizer;
+            $authHash = calculateSystemicHash($strForHash);
+        }
+
+        $isReserved = ($rental['status'] === 'reserved');
+        $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de Locação & Termo de Responsabilidade';
     }
 }
-
-$isReserved = $isValid && ($rental['status'] === 'reserved');
-$docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de Locação & Termo de Responsabilidade';
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?= $isValid ? 'Autenticidade Confirmada • ' . htmlspecialchars($rental['code']) : 'Validação de Documento • MegaFilmes' ?></title>
+  <title><?= $isValid ? 'Autenticidade Confirmada • ' . htmlspecialchars($quote['code'] ?? $sale['code'] ?? $rental['code']) : 'Validação de Documento • GestorMF' ?></title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <meta name="theme-color" content="#0b1120">
   <style>
@@ -218,12 +324,9 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
     .cert-title {
       font-size: 1.45rem;
       font-weight: 900;
-      letter-spacing: -0.02em;
-      margin-bottom: 6px;
-    }
-
-    .valid .cert-title {
       color: #ffffff;
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
     }
 
     .invalid .cert-title {
@@ -362,46 +465,47 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
     .seal-text {
       font-size: 0.78rem;
       color: #cbd5e1;
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
     .seal-text strong {
       color: #ffffff;
     }
 
-    /* Rodapé Institucional */
+    /* Botão de Retorno */
+    .btn-return {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      background: #1e293b;
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 700;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.2s ease;
+      margin-top: 10px;
+    }
+
+    .btn-return:hover {
+      background: #334155;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Rodapé da Página */
     .verifier-footer {
       text-align: center;
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       color: #64748b;
-      margin-top: 12px;
-      line-height: 1.5;
+      line-height: 1.6;
+      padding-top: 10px;
     }
 
     .verifier-footer strong {
       color: #94a3b8;
-    }
-
-    .btn-return {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #f1f5f9;
-      padding: 9px 18px;
-      border-radius: 10px;
-      font-size: 0.85rem;
-      font-weight: 700;
-      text-decoration: none;
-      margin-top: 16px;
-      transition: all 0.2s ease;
-    }
-
-    .btn-return:hover {
-      background: rgba(255, 255, 255, 0.12);
-      color: #ffffff;
-      transform: translateY(-1px);
     }
   </style>
 </head>
@@ -409,14 +513,176 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
 
   <div class="verifier-wrap">
     
-    <!-- Cabeçalho com Logo Oficial do Sistema (Mega Gestão) -->
+    <!-- Cabeçalho com Logo Oficial do Sistema -->
     <header class="verifier-header">
-      <img src="/images/logo-megagestao.png" alt="Mega Gestão" class="brand-logo" onerror="this.onerror=null;this.src='/logo.png';">
-      <span class="brand-system">Mega Gestão • Certificação Digital de Documentos</span>
+      <?php if ($docCategory === 'megaprint_quote' || $docCategory === 'megaprint_sale' || stripos($code, 'MP-') !== false): ?>
+        <img src="/assets/megaprint-logo-dark.png" alt="Mega Print" class="brand-logo" onerror="this.onerror=null;this.src='/images/logo-megagestao.png';">
+        <span class="brand-system" style="color: #ff8533;">Mega Print • Comunicação Visual &amp; Gráfica Rápida</span>
+      <?php else: ?>
+        <img src="/images/logo-megagestao.png" alt="Mega Gestão" class="brand-logo" onerror="this.onerror=null;this.src='/logo.png';">
+        <span class="brand-system">Mega Gestão • Certificação Digital de Documentos</span>
+      <?php endif; ?>
     </header>
 
-    <?php if ($isValid && $rental): ?>
-      <!-- Cartão quando o documento é AUTÊNTICO e VÁLIDO -->
+    <?php if ($isValid && $docCategory === 'megaprint_quote'): ?>
+      <!-- Cartão quando é ORÇAMENTO / PROPOSTA COMERCIAL MEGA PRINT -->
+      <main class="cert-card">
+        <div class="cert-status-hero valid">
+          <div class="status-icon-bubble">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <span class="status-badge-pill" style="background: rgba(255, 102, 0, 0.2); color: #ff8533; border: 1px solid rgba(255, 102, 0, 0.4);">
+            Autenticidade Confirmada • Mega Print
+          </span>
+          <h1 class="cert-title">Proposta Comercial Autêntica &amp; Válida</h1>
+          <p class="cert-subtitle">Registro eletrônico confirmado na base de dados oficial da Mega Print Comunicação Visual &amp; Gráfica Rápida.</p>
+        </div>
+
+        <div class="cert-body">
+          <div class="cert-grid">
+            <div class="cert-field">
+              <span class="field-lbl">Tipo de Instrumento</span>
+              <span class="field-val"><?= htmlspecialchars($docTitle) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Código do Orçamento</span>
+              <span class="field-val highlight" style="color: #ff8533;">#<?= htmlspecialchars($quote['code']) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Cliente / Contratante</span>
+              <span class="field-val"><?= htmlspecialchars($quote['client_name']) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">CPF / CNPJ (Proteção LGPD)</span>
+              <span class="field-val code"><?= htmlspecialchars($maskedDoc ?: 'Não informado') ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Data de Emissão</span>
+              <span class="field-val"><?= date('d/m/Y', strtotime($quote['issue_date'])) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Validade da Proposta</span>
+              <span class="field-val">Até <?= date('d/m/Y', strtotime($quote['expiry_date'])) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Forma de Pagamento</span>
+              <span class="field-val"><?= htmlspecialchars($quote['payment_method'] ?: '50% Entrada + 50% na Entrega') ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Prazo de Produção / Entrega</span>
+              <span class="field-val"><?= htmlspecialchars($quote['delivery_deadline'] ?: '2 a 3 dias úteis') ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Situação do Orçamento</span>
+              <span class="field-val">
+                <?php
+                  $st = $quote['status'] ?? 'Pendente';
+                  if ($st === 'Aprovado') echo '🟢 Aprovado / Venda Gerada';
+                  elseif ($st === 'Vencido') echo '🔴 Proposta Vencida';
+                  elseif ($st === 'Cancelado' || $st === 'Recusado') echo '⚫ Cancelado';
+                  else echo '🟡 Proposta Ativa / Aguardando Aprovação';
+                ?>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Valor Total da Proposta</span>
+              <span class="field-val" style="color: #34d399; font-size: 1.15rem; font-weight: 900;">
+                R$ <?= number_format((float)$quote['total'], 2, ',', '.') ?>
+                <?php if (!empty($quote['discount']) && (float)$quote['discount'] > 0): ?>
+                  <small style="display: block; font-size: 0.72rem; color: #94a3b8; font-weight: 500;">
+                    (Subtotal: R$ <?= number_format((float)$quote['subtotal'], 2, ',', '.') ?> | Desconto: - R$ <?= number_format((float)$quote['discount'], 2, ',', '.') ?>)
+                  </small>
+                <?php endif; ?>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Responsável / Consultor Comercial</span>
+              <span class="field-val"><?= htmlspecialchars($authorizer) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Chave de Autenticação Digital</span>
+              <span class="field-val code" style="color: #ff8533;"><?= htmlspecialchars($authHash) ?></span>
+            </div>
+          </div>
+
+          <!-- Relação de Itens / Materiais da Proposta -->
+          <?php if (!empty($items)): ?>
+            <div class="items-card">
+              <div class="items-card-title" style="color: #ff8533;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m7.5 4.27 9 5.15"/>
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                  <path d="m3.3 7 8.7 5 8.7-5"/>
+                  <path d="M12 22V12"/>
+                </svg>
+                Produtos, Medidas e Acabamentos Constantes na Proposta (<?= count($items) ?> <?= count($items) === 1 ? 'item' : 'itens' ?>)
+              </div>
+              <?php foreach ($items as $it): ?>
+                <div class="item-row" style="flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 0;">
+                  <div style="display: flex; justify-content: space-between; width: 100%; align-items: center; flex-wrap: wrap; gap: 6px;">
+                    <span class="item-name" style="font-size: 0.95rem;"><?= htmlspecialchars($it['name'] ?? 'Produto Gráfico') ?></span>
+                    <span class="item-qty" style="background: rgba(255, 102, 0, 0.15); color: #ff8533; border-color: rgba(255, 102, 0, 0.35);">
+                      <?= (int)($it['quantity'] ?? 1) ?> <?= ($it['calc_type'] ?? '') === 'm2' ? 'peça(s)' : 'un.' ?>
+                    </span>
+                  </div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; width: 100%; align-items: center;">
+                    <?php if (($it['calc_type'] ?? '') === 'm2' && !empty($it['width']) && !empty($it['height'])): ?>
+                      <span style="color: #38bdf8; background: rgba(56, 189, 248, 0.12); padding: 2px 7px; border-radius: 4px; font-weight: 600;">
+                        📐 <?= htmlspecialchars($it['width']) ?>m × <?= htmlspecialchars($it['height']) ?>m (<?= htmlspecialchars($it['m2'] ?? '') ?> m²)
+                      </span>
+                    <?php endif; ?>
+                    <?php if (!empty($it['finishing'])): ?>
+                      <span style="color: #fbbf24; background: rgba(251, 191, 36, 0.12); padding: 2px 7px; border-radius: 4px; font-weight: 600;">
+                        ✂️ Acabamento: <?= htmlspecialchars($it['finishing']) ?>
+                      </span>
+                    <?php endif; ?>
+                    <?php if (!empty($it['total'])): ?>
+                      <span style="color: #34d399; margin-left: auto; font-weight: 800; font-size: 0.88rem;">
+                        R$ <?= number_format((float)$it['total'], 2, ',', '.') ?>
+                      </span>
+                    <?php endif; ?>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
+          <?php if (!empty($quote['notes'])): ?>
+            <div style="margin-bottom: 20px; padding: 12px 14px; background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.12); border-radius: 12px; font-size: 0.85rem; color: #cbd5e1;">
+              <strong style="color: #ff8533;">📝 Observações da Proposta Comercial:</strong><br>
+              <?= nl2br(htmlspecialchars($quote['notes'])) ?>
+            </div>
+          <?php endif; ?>
+
+          <!-- Selo de Validade Jurídica Gráfica -->
+          <div class="legal-seal">
+            <span class="seal-icon">⚖️</span>
+            <div class="seal-text">
+              <strong>Validade Jurídica &amp; Certificação Sistêmica:</strong><br>
+              Esta Proposta Comercial e Orçamento Técnico possui plena eficácia probatória em todo o território nacional, fundamentada na 
+              <strong>Lei Federal nº 10.406/2002 (Código Civil Brasileiro)</strong> e na 
+              <strong>Lei Federal nº 14.063/2020</strong> (Padrões de Assinaturas Eletrônicas Avançadas).
+            </div>
+          </div>
+        </div>
+      </main>
+
+    <?php elseif ($isValid && $rental): ?>
+      <!-- Cartão quando o documento é AUTÊNTICO e VÁLIDO (MEGAFILMES) -->
       <main class="cert-card">
         
         <div class="cert-status-hero valid">
@@ -427,7 +693,7 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
             </svg>
           </div>
           <span class="status-badge-pill">Verificação Concluída</span>
-          <h1 class="cert-title">Documento Autêntico & Válido</h1>
+          <h1 class="cert-title">Documento Autêntico &amp; Válido</h1>
           <p class="cert-subtitle">Registro eletrônico confirmado na base de dados oficial da MegaFilmes Produções Audiovisuais.</p>
         </div>
 
@@ -528,7 +794,7 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
           <div class="legal-seal">
             <span class="seal-icon">⚖️</span>
             <div class="seal-text">
-              <strong>Validade Jurídica & Certificação Sistêmica:</strong><br>
+              <strong>Validade Jurídica &amp; Certificação Sistêmica:</strong><br>
               Este documento possui plena eficácia probatória em todo o território nacional, fundamentado nos 
               <strong>Arts. 565 a 578 da Lei Federal nº 10.406/2002 (Código Civil Brasileiro)</strong> e 
               <strong>Lei Federal nº 14.063/2020</strong> (Assinaturas Eletrônicas Avançadas).
@@ -558,7 +824,11 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
 
         <div class="cert-body" style="text-align: center;">
           <p style="font-size: 0.9rem; color: #94a3b8; margin-bottom: 16px;">
-            Se você está com um documento impresso ou digital da MegaFilmes em mãos, verifique se o QR Code foi lido corretamente ou entre em contato com a nossa administração para suporte.
+            <?php if (stripos($code, 'MP-') !== false || $type === 'quote'): ?>
+              Se você está com um documento impresso ou digital da <strong>Mega Print</strong> em mãos, verifique se o QR Code foi lido corretamente ou entre em contato com a nossa administração para suporte.
+            <?php else: ?>
+              Se você está com um documento impresso ou digital da <strong>MegaFilmes</strong> em mãos, verifique se o QR Code foi lido corretamente ou entre em contato com a nossa administração para suporte.
+            <?php endif; ?>
           </p>
 
           <a href="/" class="btn-return">
@@ -569,15 +839,23 @@ $docTitle = $isReserved ? 'Comprovante de Agendamento & Reserva' : 'Contrato de 
 
     <?php endif; ?>
 
-    <!-- Rodapé -->
-    <footer class="verifier-footer">
-      <strong>Mega Filmes e Fotografia (RG DA SILVA - ME)</strong><br>
-      CNPJ: 21.973.641/0001-00 • Alameda dos Tatus, 155 - Dr. Silvio Leite, Boa Vista - RR<br>
-      Sistema de Gestão & Locações GestorMF
-    </footer>
+    <!-- Rodapé Oficial -->
+    <?php if ($docCategory === 'megaprint_quote' || $docCategory === 'megaprint_sale' || stripos($code, 'MP-') !== false): ?>
+      <footer class="verifier-footer">
+        <strong>MEGA PRINT COMUNICAÇÃO VISUAL (S. O. DO NASCIMENTO)</strong><br>
+        CNPJ: 54.901.981/0001-77 • Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR<br>
+        Fone / WhatsApp: (95) 98121-3537 • megaprintrr@gmail.com<br>
+        Sistema Integrado de Gestão Empresarial GestorMF
+      </footer>
+    <?php else: ?>
+      <footer class="verifier-footer">
+        <strong>Mega Filmes e Fotografia (RG DA SILVA - ME)</strong><br>
+        CNPJ: 21.973.641/0001-00 • Alameda dos Tatus, 155 - Dr. Silvio Leite, Boa Vista - RR<br>
+        Sistema de Gestão &amp; Locações GestorMF
+      </footer>
+    <?php endif; ?>
 
   </div>
 
 </body>
 </html>
-
