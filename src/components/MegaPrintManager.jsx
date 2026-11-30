@@ -1458,55 +1458,29 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
               <h3>Catálogo de Produtos &amp; Serviços Gráficos</h3>
               <p>Cadastre materiais com precificação por metro quadrado (m²) ou unidade para agilizar seus orçamentos.</p>
             </div>
-            <div className="mp-catalog-header-actions" style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="mp-btn-action-secondary"
-                title="Grava ou atualiza os mais de 30 produtos e serviços gráficos típicos no banco de dados"
-                onClick={handleSeedDefaultCatalog}
-                disabled={isSeedingItems}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.65rem 1rem',
-                  borderRadius: '10px',
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                <RefreshCw size={14} className={isSeedingItems ? 'spin' : ''} />
-                <span>{isSeedingItems ? 'Gravando no Banco...' : 'Restaurar Catálogo Padrão'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="mp-btn-action-primary"
-                onClick={() => {
-                  setEditingItem(null);
-                  setItemForm({
-                    id: '',
-                    name: '',
-                    type: 'product',
-                    calc_type: 'm2',
-                    category: 'Lonas & Banners',
-                    price: 0,
-                    cost: 0,
-                    unit_label: 'm²',
-                    min_m2: 0,
-                    description: '',
-                    stock_qty: 0
-                  });
-                  setIsItemModalOpen(true);
-                }}
-              >
-                <Plus size={16} /> Cadastrar Produto / Serviço
-              </button>
-            </div>
+            <button
+              type="button"
+              className="mp-btn-action-primary"
+              onClick={() => {
+                setEditingItem(null);
+                setItemForm({
+                  id: '',
+                  name: '',
+                  type: 'product',
+                  calc_type: 'm2',
+                  category: 'Lonas & Banners',
+                  price: 0,
+                  cost: 0,
+                  unit_label: 'm²',
+                  min_m2: 0,
+                  description: '',
+                  stock_qty: 0
+                });
+                setIsItemModalOpen(true);
+              }}
+            >
+              <Plus size={16} /> Cadastrar Produto / Serviço
+            </button>
           </div>
 
           {/* BARRA DE PESQUISA E FILTROS DE CATEGORIA */}
