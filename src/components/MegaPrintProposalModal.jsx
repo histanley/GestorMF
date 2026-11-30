@@ -119,6 +119,10 @@ export default function MegaPrintProposalModal({ quote, currentUser, onClose }) 
         })
       );
 
+      const prevMinHeight = element.style.minHeight;
+      const targetMinHeight = Math.max(element.offsetHeight, Math.round(element.offsetWidth * 1.4142));
+      element.style.minHeight = `${targetMinHeight}px`;
+
       const canvas = await html2canvas(element, {
         scale: 2.2,
         useCORS: true,
@@ -126,6 +130,8 @@ export default function MegaPrintProposalModal({ quote, currentUser, onClose }) 
         logging: false,
         backgroundColor: '#ffffff',
       });
+
+      element.style.minHeight = prevMinHeight;
 
       const imgData = canvas.toDataURL('image/jpeg', 0.98);
       const pdf = new jsPDF({
@@ -291,7 +297,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
         </div>
 
         {/* Folha do Documento A4 Timbrada & Autenticada */}
-        <div className="rc-document-sheet" ref={sheetRef}>
+        <div className="rc-document-sheet rc-document-sheet-megaprint" ref={sheetRef}>
           {/* Cabeçalho Corporativo Oficial Timbrado com Logo Mega Print */}
           <div className="rc-doc-header-official rc-doc-header-megaprint">
             <div className="rc-header-logo-col rc-header-logo-col-megaprint">
@@ -488,7 +494,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           </div>
 
           {/* Campo de Assinaturas com Autenticação Digital Sistêmica e QR Code */}
-          <div className="rc-signatures-grid-v2" style={{ marginTop: '14px' }}>
+          <div className="rc-signatures-grid-v2 rc-signatures-megaprint">
             <div className="rc-sig-client-box">
               <div className="rc-sig-line"></div>
               <span className="rc-sig-name">{quote.client_name}</span>

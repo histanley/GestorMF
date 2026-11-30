@@ -3577,7 +3577,12 @@ export default function App() {
 
         {/* ABA 8: MEGA PRINT COMERCIAL (VENDAS, ORÇAMENTOS E PRODUÇÃO) */}
         {activeTab === 'megaprint' && canAccessMegaPrint && (
-          <MegaPrintManager currentUser={currentUser} members={members} />
+          <MegaPrintManager
+            currentUser={currentUser}
+            members={members}
+            userRole={userRole}
+            isAdminUser={isAdminUser}
+          />
         )}
       </main>
 

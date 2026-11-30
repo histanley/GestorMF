@@ -45,8 +45,17 @@ import {
   History,
   Tag,
   Ruler,
-  Save
+  Save,
+  Play,
+  Scissors,
+  Flame,
+  Hammer,
+  AlertTriangle,
+  CheckCheck,
+  PackageCheck,
+  Check
 } from 'lucide-react';
+import { ROLES, normalizeRole } from '../utils/auth';
 import {
   apiGetMegaPrintData,
   apiSaveMegaPrintQuote,
@@ -104,9 +113,33 @@ function formatDateBR(dateStr) {
   return dateStr;
 }
 
-export default function MegaPrintManager({ currentUser, members = [] }) {
+export default function MegaPrintManager({
+  currentUser,
+  members = [],
+  userRole: propUserRole,
+  isAdminUser: propIsAdmin
+}) {
+  // Controle de Permissões: Gestor/Admin vs Colaborador da Produção
+  const normalizedRole = propUserRole || normalizeRole(currentUser?.role);
+  const isManagerOrAdmin = Boolean(
+    propIsAdmin ||
+    normalizedRole === ROLES.ADMIN ||
+    normalizedRole === ROLES.MANAGER ||
+    String(currentUser?.role || '').toLowerCase() === 'admin' ||
+    String(currentUser?.role || '').toLowerCase() === 'gestor'
+  );
+  const isCollaborator = !isManagerOrAdmin;
+
   // Sub-abas do Módulo Comercial
-  const [activeSubTab, setActiveSubTab] = useState('quotes'); // 'quotes' | 'sales' | 'items' | 'clients'
+  // Colaborador é direcionado por padrão à Fila de Produção ('queue')
+  const [activeSubTab, setActiveSubTab] = useState(() => (isCollaborator ? 'queue' : 'quotes'));
+
+  // Redirecionamento de segurança para colaboradores se tentarem acessar abas restritas
+  useEffect(() => {
+    if (isCollaborator && (activeSubTab === 'quotes' || activeSubTab === 'sales' || activeSubTab === 'clients')) {
+      setActiveSubTab('queue');
+    }
+  }, [isCollaborator, activeSubTab]);
 
   // Modos de visualização para Orçamentos: 'table' | 'cards' | 'list'
   const [viewMode, setViewMode] = useState('table');
@@ -117,6 +150,10 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
   const [items, setItems] = useState([]);
   const [clients, setClients] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Fila de Produção para Colaboradores e Gestão
+  const [queueFilter, setQueueFilter] = useState('ACTIVE'); // 'ACTIVE' | 'ALL' | 'URGENT' | 'PROD' | 'FINISHING' | 'READY' | 'DELIVERED'
+  const [queueSearch, setQueueSearch] = useState('');
 
   // Filtros e busca
   const [searchQuery, setSearchQuery] = useState('');
@@ -340,6 +377,147 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
 
     return { last7, thisMonth, older };
   }, [filteredQuotes]);
+
+  // -------------------------------------------------------------
+  // Fila de Produção Gráfica: Priorização e Demandas para Colaboradores
+  // -------------------------------------------------------------
+  const queueItems = useMemo(() => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+    const afterTomorrow = new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0];
+
+    return sales.map((sale) => {
+      const pStatus = sale.production_status || 'Em Produção';
+      const isDelivered = pStatus === 'Entregue';
+      const isReady = pStatus === 'Pronto para Retirada';
+      const dDate = sale.delivery_date ? String(sale.delivery_date).split('T')[0] : '';
+      const isExpress =
+        String(sale.delivery_deadline || '').toLowerCase().includes('express') ||
+        String(sale.delivery_deadline || '').toLowerCase().includes('mesmo dia') ||
+        String(sale.notes || '').toLowerCase().includes('urgente');
+
+      let priorityLevel = 3; // 1: Urgente / Na Vez, 2: Alta (1 a 2 dias), 3: Normal, 4: Pronto, 5: Entregue
+      let priorityLabel = 'Fila Normal';
+      let priorityClass = 'prio-normal';
+
+      if (isDelivered) {
+        priorityLevel = 5;
+        priorityLabel = 'Entregue / Concluído';
+        priorityClass = 'prio-delivered';
+      } else if (isReady) {
+        priorityLevel = 4;
+        priorityLabel = 'Pronto p/ Retirada';
+        priorityClass = 'prio-ready';
+      } else if (isExpress || (dDate && dDate <= todayStr)) {
+        priorityLevel = 1;
+        priorityLabel = dDate && dDate < todayStr ? '🚨 Atrasado / Na Vez!' : '🚨 Urgente / Entrega Hoje';
+        priorityClass = 'prio-urgent';
+      } else if (dDate && (dDate === tomorrow || dDate <= afterTomorrow)) {
+        priorityLevel = 2;
+        priorityLabel = '🔥 Alta Prioridade (1 a 2 dias)';
+        priorityClass = 'prio-high';
+      } else {
+        priorityLevel = 3;
+        priorityLabel = '⏳ Fila Padrão';
+        priorityClass = 'prio-normal';
+      }
+
+      const parsedItems = Array.isArray(sale.items)
+        ? sale.items
+        : typeof sale.items_json === 'string'
+        ? (() => {
+            try {
+              return JSON.parse(sale.items_json);
+            } catch {
+              return [];
+            }
+          })()
+        : [];
+
+      return {
+        ...sale,
+        parsedItems,
+        priorityLevel,
+        priorityLabel,
+        priorityClass
+      };
+    }).sort((a, b) => {
+      if (a.priorityLevel !== b.priorityLevel) {
+        return a.priorityLevel - b.priorityLevel;
+      }
+      const dateA = a.delivery_date || '9999-99-99';
+      const dateB = b.delivery_date || '9999-99-99';
+      return dateA.localeCompare(dateB);
+    });
+  }, [sales]);
+
+  const queueStats = useMemo(() => {
+    let activeInQueue = 0;
+    let urgentCount = 0;
+    let inProdCount = 0;
+    let finishingCount = 0;
+    let readyCount = 0;
+    let deliveredCount = 0;
+
+    queueItems.forEach((q) => {
+      const st = q.production_status || 'Em Produção';
+      if (st !== 'Entregue') activeInQueue++;
+      if (q.priorityLevel === 1 && st !== 'Entregue') urgentCount++;
+      if (st === 'Em Produção') inProdCount++;
+      if (st === 'Acabamento') finishingCount++;
+      if (st === 'Pronto para Retirada') readyCount++;
+      if (st === 'Entregue') deliveredCount++;
+    });
+
+    return {
+      activeInQueue,
+      urgentCount,
+      inProdCount,
+      finishingCount,
+      readyCount,
+      deliveredCount
+    };
+  }, [queueItems]);
+
+  const filteredQueueItems = useMemo(() => {
+    return queueItems.filter((item) => {
+      const st = item.production_status || 'Em Produção';
+      if (queueFilter === 'ACTIVE' && st === 'Entregue') return false;
+      if (queueFilter === 'URGENT' && (item.priorityLevel !== 1 || st === 'Entregue')) return false;
+      if (queueFilter === 'PROD' && st !== 'Em Produção') return false;
+      if (queueFilter === 'FINISHING' && st !== 'Acabamento') return false;
+      if (queueFilter === 'READY' && st !== 'Pronto para Retirada') return false;
+      if (queueFilter === 'DELIVERED' && st !== 'Entregue') return false;
+
+      if (!queueSearch) return true;
+      const term = queueSearch.toLowerCase();
+      const codeMatch = String(item.code || '').toLowerCase().includes(term);
+      const clientMatch = String(item.client_name || '').toLowerCase().includes(term);
+      const phoneMatch = String(item.client_phone || '').includes(term);
+      const notesMatch = String(item.notes || '').toLowerCase().includes(term);
+      const itemsMatch = Array.isArray(item.parsedItems) && item.parsedItems.some(it =>
+        String(it.name || '').toLowerCase().includes(term) ||
+        String(it.category || '').toLowerCase().includes(term) ||
+        String(it.finishing || '').toLowerCase().includes(term)
+      );
+
+      return codeMatch || clientMatch || phoneMatch || notesMatch || itemsMatch;
+    });
+  }, [queueItems, queueFilter, queueSearch]);
+
+  const handleAdvanceProductionStatus = async (sale, nextStatus) => {
+    try {
+      const res = await apiUpdateSaleStatus(sale.id, { production_status: nextStatus });
+      if (res && res.success) {
+        setSales(prev => prev.map(s => s.id === sale.id ? { ...s, production_status: nextStatus } : s));
+      } else {
+        loadData();
+      }
+    } catch (err) {
+      console.warn('Erro ao atualizar status da produção:', err);
+      loadData();
+    }
+  };
 
   // -------------------------------------------------------------
   // Handlers do Formulário de Orçamento & Itens
@@ -822,67 +1000,119 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
         </div>
 
         <div className="mp-header-right">
-          <button
-            type="button"
-            className="mp-btn-action-primary"
-            onClick={() => handleOpenNewQuote()}
-          >
-            <Plus size={16} />
-            <span>Novo Orçamento</span>
-          </button>
+          {isManagerOrAdmin ? (
+            <button
+              type="button"
+              className="mp-btn-action-primary"
+              onClick={() => handleOpenNewQuote()}
+            >
+              <Plus size={16} />
+              <span>Novo Orçamento</span>
+            </button>
+          ) : (
+            <div className="mp-collab-badge">
+              <Flame size={15} className="text-orange" />
+              <span>Painel da Equipe de Produção</span>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* KPI STATS CARDS (Inspirados nos prints do usuário) */}
-      <div className="mp-kpi-grid">
-        <div className="mp-kpi-card mp-kpi-active" onClick={() => setStatusFilter('ALL')}>
-          <div className="mp-kpi-num">{metrics.totalQuotes}</div>
-          <div className="mp-kpi-lbl">
-            <CheckCircle size={15} /> Total Emitidos
+      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial) */}
+      {activeSubTab === 'queue' ? (
+        <div className="mp-kpi-grid">
+          <div className="mp-kpi-card mp-kpi-active" onClick={() => setQueueFilter('ACTIVE')}>
+            <div className="mp-kpi-num">{queueStats.activeInQueue}</div>
+            <div className="mp-kpi-lbl">
+              <Package size={15} /> Em Produção na Gráfica
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-expired" onClick={() => setQueueFilter('URGENT')}>
+            <div className="mp-kpi-num">{queueStats.urgentCount}</div>
+            <div className="mp-kpi-lbl">
+              <Flame size={15} /> 🚨 Urgentes / Hoje
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-pending" onClick={() => setQueueFilter('PROD')}>
+            <div className="mp-kpi-num">{queueStats.inProdCount}</div>
+            <div className="mp-kpi-lbl">
+              <Play size={15} /> 🖨️ Na Máquina / Impressão
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-finalized" onClick={() => setQueueFilter('READY')}>
+            <div className="mp-kpi-num">{queueStats.readyCount}</div>
+            <div className="mp-kpi-lbl">
+              <PackageCheck size={15} /> 📦 Prontos p/ Retirada
+            </div>
           </div>
         </div>
-        <div className="mp-kpi-card mp-kpi-pending" onClick={() => setStatusFilter('Pendente')}>
-          <div className="mp-kpi-num">{metrics.pendingCount}</div>
-          <div className="mp-kpi-lbl">
-            <Clock size={15} /> Pendentes
+      ) : (
+        <div className="mp-kpi-grid">
+          <div className="mp-kpi-card mp-kpi-active" onClick={() => setStatusFilter('ALL')}>
+            <div className="mp-kpi-num">{metrics.totalQuotes}</div>
+            <div className="mp-kpi-lbl">
+              <CheckCircle size={15} /> Total Emitidos
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-pending" onClick={() => setStatusFilter('Pendente')}>
+            <div className="mp-kpi-num">{metrics.pendingCount}</div>
+            <div className="mp-kpi-lbl">
+              <Clock size={15} /> Pendentes
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-expired" onClick={() => setStatusFilter('Vencido')}>
+            <div className="mp-kpi-num">{metrics.expiredCount}</div>
+            <div className="mp-kpi-lbl">
+              <XCircle size={15} /> Vencidos
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-finalized" onClick={() => setStatusFilter('Aprovado')}>
+            <div className="mp-kpi-num">{metrics.approvedCount}</div>
+            <div className="mp-kpi-lbl">
+              <ShoppingBag size={15} /> Aprovados (Vendas)
+            </div>
           </div>
         </div>
-        <div className="mp-kpi-card mp-kpi-expired" onClick={() => setStatusFilter('Vencido')}>
-          <div className="mp-kpi-num">{metrics.expiredCount}</div>
-          <div className="mp-kpi-lbl">
-            <XCircle size={15} /> Vencidos
-          </div>
-        </div>
-        <div className="mp-kpi-card mp-kpi-finalized" onClick={() => setStatusFilter('Aprovado')}>
-          <div className="mp-kpi-num">{metrics.approvedCount}</div>
-          <div className="mp-kpi-lbl">
-            <ShoppingBag size={15} /> Aprovados (Vendas)
-          </div>
-        </div>
-      </div>
+      )}
 
-      {/* NAVEGAÇÃO ENTRE SUB-ABAS (ORÇAMENTOS, VENDAS, PRODUTOS, CLIENTES) */}
+      {/* NAVEGAÇÃO ENTRE SUB-ABAS (FILA DE PRODUÇÃO, ORÇAMENTOS, VENDAS, PRODUTOS, CLIENTES) */}
       <div className="mp-nav-toolbar">
         <div className="mp-nav-tabs">
           <button
             type="button"
-            className={`mp-nav-tab ${activeSubTab === 'quotes' ? 'is-active' : ''}`}
-            onClick={() => setActiveSubTab('quotes')}
+            className={`mp-nav-tab ${activeSubTab === 'queue' ? 'is-active' : ''}`}
+            onClick={() => setActiveSubTab('queue')}
           >
-            <FileText size={15} />
-            <span>Orçamentos</span>
-            <span className="mp-tab-pill">{quotes.length}</span>
+            <Flame size={15} className="text-orange" />
+            <span>Fila de Produção</span>
+            <span className={`mp-tab-pill ${queueStats.urgentCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
+              {queueStats.activeInQueue}
+            </span>
           </button>
 
-          <button
-            type="button"
-            className={`mp-nav-tab ${activeSubTab === 'sales' ? 'is-active' : ''}`}
-            onClick={() => setActiveSubTab('sales')}
-          >
-            <ShoppingBag size={15} />
-            <span>Vendas &amp; Produção</span>
-            <span className="mp-tab-pill">{sales.length}</span>
-          </button>
+          {isManagerOrAdmin && (
+            <>
+              <button
+                type="button"
+                className={`mp-nav-tab ${activeSubTab === 'quotes' ? 'is-active' : ''}`}
+                onClick={() => setActiveSubTab('quotes')}
+              >
+                <FileText size={15} />
+                <span>Orçamentos</span>
+                <span className="mp-tab-pill">{quotes.length}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`mp-nav-tab ${activeSubTab === 'sales' ? 'is-active' : ''}`}
+                onClick={() => setActiveSubTab('sales')}
+              >
+                <ShoppingBag size={15} />
+                <span>Vendas &amp; Produção</span>
+                <span className="mp-tab-pill">{sales.length}</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -894,19 +1124,21 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
             <span className="mp-tab-pill">{items.length}</span>
           </button>
 
-          <button
-            type="button"
-            className={`mp-nav-tab ${activeSubTab === 'clients' ? 'is-active' : ''}`}
-            onClick={() => setActiveSubTab('clients')}
-          >
-            <User size={15} />
-            <span>Clientes</span>
-            <span className="mp-tab-pill">{clients.length}</span>
-          </button>
+          {isManagerOrAdmin && (
+            <button
+              type="button"
+              className={`mp-nav-tab ${activeSubTab === 'clients' ? 'is-active' : ''}`}
+              onClick={() => setActiveSubTab('clients')}
+            >
+              <User size={15} />
+              <span>Clientes</span>
+              <span className="mp-tab-pill">{clients.length}</span>
+            </button>
+          )}
         </div>
 
         {/* CONTROLES DE VISUALIZAÇÃO (TABELA, CARDS, LISTA) - APENAS NA ABA ORÇAMENTOS */}
-        {activeSubTab === 'quotes' && (
+        {activeSubTab === 'quotes' && isManagerOrAdmin && (
           <div className="mp-view-toggles">
             <button
               type="button"
@@ -936,59 +1168,350 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
         )}
       </div>
 
-      {/* BARRA DE FILTRO & BUSCA RÁPIDA */}
-      <div className="mp-filter-bar">
-        <div className="mp-search-box">
-          <Search size={16} />
-          <input
-            type="text"
-            placeholder="Buscar por cliente, código (#MP...), telefone ou detalhes..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button type="button" onClick={() => setSearchQuery('')} className="mp-clear-search">
-              <X size={14} />
+      {/* BARRA DE FILTRO & BUSCA RÁPIDA - ORÇAMENTOS */}
+      {activeSubTab === 'quotes' && isManagerOrAdmin && (
+        <div className="mp-filter-bar">
+          <div className="mp-search-box">
+            <Search size={16} />
+            <input
+              type="text"
+              placeholder="Buscar por cliente, código (#MP...), telefone ou detalhes..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => setSearchQuery('')} className="mp-clear-search">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="mp-filter-chips">
+            <button
+              type="button"
+              className={`mp-chip ${statusFilter === 'ALL' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('ALL')}
+            >
+              Todos ({quotes.length})
             </button>
+            <button
+              type="button"
+              className={`mp-chip ${statusFilter === 'Pendente' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('Pendente')}
+            >
+              Pendentes ({metrics.pendingCount})
+            </button>
+            <button
+              type="button"
+              className={`mp-chip ${statusFilter === 'Aprovado' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('Aprovado')}
+            >
+              Aprovados ({metrics.approvedCount})
+            </button>
+            <button
+              type="button"
+              className={`mp-chip ${statusFilter === 'Vencido' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('Vencido')}
+            >
+              Vencidos ({metrics.expiredCount})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* ABA FILA DE PRODUÇÃO: DEMANDAS GRÁFICAS & LINHA DE PRODUÇÃO   */}
+      {/* ============================================================== */}
+      {activeSubTab === 'queue' && (
+        <div className="mp-queue-section">
+          {/* Barra de Filtros da Fila */}
+          <div className="mp-queue-filter-bar">
+            <div className="mp-search-box">
+              <Search size={16} />
+              <input
+                type="text"
+                placeholder="Buscar por OS (#MP...), cliente, material, medidas ou acabamento..."
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+              />
+              {queueSearch && (
+                <button type="button" onClick={() => setQueueSearch('')} className="mp-clear-search">
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="mp-queue-chips">
+              <button
+                type="button"
+                className={`mp-chip ${queueFilter === 'ACTIVE' ? 'active' : ''}`}
+                onClick={() => setQueueFilter('ACTIVE')}
+              >
+                Na Fila ({queueStats.activeInQueue})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip mp-chip-urgent ${queueFilter === 'URGENT' ? 'active' : ''}`}
+                onClick={() => setQueueFilter('URGENT')}
+              >
+                🚨 Urgentes / Hoje ({queueStats.urgentCount})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip ${queueFilter === 'PROD' ? 'active' : ''}`}
+                onClick={() => setQueueFilter('PROD')}
+              >
+                🖨️ Na Máquina ({queueStats.inProdCount})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip ${queueFilter === 'FINISHING' ? 'active' : ''}`}
+                onClick={() => setQueueFilter('FINISHING')}
+              >
+                ✂️ Acabamento ({queueStats.finishingCount})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip ${queueFilter === 'READY' ? 'active' : ''}`}
+                onClick={() => setQueueFilter('READY')}
+              >
+                📦 Pronto p/ Retirada ({queueStats.readyCount})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip ${queueFilter === 'ALL' ? 'active' : ''}`}
+                onClick={() => setQueueFilter('ALL')}
+              >
+                Histórico Todos ({queueItems.length})
+              </button>
+            </div>
+          </div>
+
+          {/* Lista de Ordens na Fila */}
+          {isLoading ? (
+            <div className="mp-loading-state">
+              <RefreshCw size={24} className="spin" />
+              <span>Carregando fila de produção da Mega Print...</span>
+            </div>
+          ) : filteredQueueItems.length === 0 ? (
+            <div className="mp-empty-state">
+              <Hammer size={48} className="text-muted" />
+              <h3>Nenhum pedido na fila com os filtros selecionados</h3>
+              <p>Quando um orçamento for aprovado pela gerência, as ordens de serviço aparecerão automaticamente aqui com prioridade, medidas e materiais.</p>
+            </div>
+          ) : (
+            <div className="mp-queue-list">
+              {filteredQueueItems.map((item) => {
+                const cleanPhone = String(item.client_phone || '').replace(/\D/g, '');
+                const currentStatus = item.production_status || 'Em Produção';
+
+                return (
+                  <div key={item.id} className={`mp-queue-card card-${item.priorityClass}`}>
+                    {/* Topo do Card: OS, Cliente, Prioridade e Prazo */}
+                    <div className="mp-qcard-header">
+                      <div className="mp-qcard-header-left">
+                        <div className="mp-qcard-code-stack">
+                          <span className="mp-qcard-code">#{item.code}</span>
+                          {isManagerOrAdmin && (
+                            <button
+                              type="button"
+                              className="mp-qcard-view-btn"
+                              title="Visualizar Proposta / Orçamento"
+                              onClick={() => handleViewSaleQuote(item)}
+                            >
+                              <Eye size={12} /> Ver Orçamento
+                            </button>
+                          )}
+                        </div>
+                        <div className="mp-qcard-client-wrap">
+                          <strong className="mp-qcard-client">{item.client_name}</strong>
+                          {item.client_phone && (
+                            <a
+                              href={`https://wa.me/55${cleanPhone}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mp-qcard-phone"
+                              title="Falar com o cliente no WhatsApp"
+                            >
+                              <Phone size={11} /> {item.client_phone}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mp-qcard-header-right">
+                        <div className={`mp-prio-badge ${item.priorityClass}`}>
+                          {item.priorityLevel === 1 && <Flame size={14} className="mp-fire-icon" />}
+                          {item.priorityLevel === 2 && <AlertTriangle size={14} />}
+                          {item.priorityLevel === 3 && <Clock size={14} />}
+                          {(item.priorityLevel === 4 || item.priorityLevel === 5) && <CheckCircle size={14} />}
+                          <span>{item.priorityLabel}</span>
+                        </div>
+                        <div className="mp-qcard-deadline">
+                          <Calendar size={13} />
+                          <span>Entrega: <strong>{formatDateBR(item.delivery_date) || 'A combinar'}</strong></span>
+                          {item.delivery_deadline && (
+                            <small className="mp-qcard-deadline-sub">({item.delivery_deadline})</small>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Corpo do Card: Materiais, Dimensões e Acabamentos */}
+                    <div className="mp-qcard-body">
+                      <div className="mp-qcard-materials-header">
+                        <Package size={14} />
+                        <span>Materiais, Dimensões e Acabamentos Requisitados:</span>
+                      </div>
+
+                      {item.parsedItems && item.parsedItems.length > 0 ? (
+                        <div className="mp-qcard-items-grid">
+                          {item.parsedItems.map((prod, idx) => (
+                            <div key={idx} className="mp-qcard-item-box">
+                              <div className="mp-qcard-item-title">
+                                <strong>{prod.name || 'Material Gráfico'}</strong>
+                                {prod.category && <span className="mp-qcard-cat-badge">{prod.category}</span>}
+                              </div>
+                              <div className="mp-qcard-item-specs">
+                                {prod.calc_type === 'm2' && prod.width && prod.height ? (
+                                  <span className="mp-qcard-dim-badge">
+                                    <Ruler size={13} /> {prod.width}m × {prod.height}m{' '}
+                                    <strong>({prod.m2 || (Number(prod.width) * Number(prod.height)).toFixed(2)} m²)</strong>
+                                  </span>
+                                ) : (
+                                  <span className="mp-qcard-dim-badge">
+                                    <Package size={13} /> <strong>{prod.quantity || 1} un</strong>
+                                  </span>
+                                )}
+                                {prod.quantity && prod.calc_type === 'm2' && (
+                                  <span className="mp-qcard-qty-badge">
+                                    Qtd: <strong>{prod.quantity} peça(s)</strong>
+                                  </span>
+                                )}
+                                {prod.finishing && (
+                                  <span className="mp-qcard-finishing">
+                                    <Scissors size={13} /> Acabamento: <strong>{prod.finishing}</strong>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="mp-qcard-item-fallback">
+                          <span>Pedido sem detalhes de itens individuais decodificados.</span>
+                        </div>
+                      )}
+
+                      {item.notes && (
+                        <div className="mp-qcard-notes">
+                          <FileText size={13} />
+                          <div>
+                            <strong>Observações da Produção:</strong> {item.notes}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Rodapé do Card: Stepper Visual de Produção & Avanço Rápido */}
+                    <div className="mp-qcard-footer">
+                      <div className="mp-qcard-stepper">
+                        {[
+                          { id: 'Aguardando Arte', label: '1. Arte', icon: Clock },
+                          { id: 'Em Produção', label: '2. Impressão', icon: Play },
+                          { id: 'Acabamento', label: '3. Acabamento', icon: Scissors },
+                          { id: 'Pronto para Retirada', label: '4. Pronto', icon: PackageCheck },
+                          { id: 'Entregue', label: '5. Entregue', icon: CheckCheck }
+                        ].map((step, sIdx) => {
+                          const stepOrder = ['Aguardando Arte', 'Em Produção', 'Acabamento', 'Pronto para Retirada', 'Entregue'];
+                          const currentIdx = stepOrder.indexOf(currentStatus);
+                          const isDone = sIdx <= currentIdx;
+                          const isCurrent = sIdx === currentIdx;
+
+                          return (
+                            <div
+                              key={step.id}
+                              className={`mp-step-dot ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
+                              title={`Etapa: ${step.label}`}
+                              onClick={() => handleAdvanceProductionStatus(item, step.id)}
+                            >
+                              <div className="mp-step-circle">
+                                {isDone && !isCurrent ? <Check size={11} /> : sIdx + 1}
+                              </div>
+                              <span className="mp-step-label">{step.label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mp-qcard-actions">
+                        {currentStatus === 'Aguardando Arte' && (
+                          <button
+                            type="button"
+                            className="mp-btn-queue-advance step-prod"
+                            onClick={() => handleAdvanceProductionStatus(item, 'Em Produção')}
+                          >
+                            <Play size={14} /> Iniciar Impressão
+                          </button>
+                        )}
+                        {currentStatus === 'Em Produção' && (
+                          <button
+                            type="button"
+                            className="mp-btn-queue-advance step-finish"
+                            onClick={() => handleAdvanceProductionStatus(item, 'Acabamento')}
+                          >
+                            <Scissors size={14} /> Enviar p/ Acabamento
+                          </button>
+                        )}
+                        {currentStatus === 'Acabamento' && (
+                          <button
+                            type="button"
+                            className="mp-btn-queue-advance step-ready"
+                            onClick={() => handleAdvanceProductionStatus(item, 'Pronto para Retirada')}
+                          >
+                            <PackageCheck size={14} /> Marcar Pronto p/ Retirada
+                          </button>
+                        )}
+                        {currentStatus === 'Pronto para Retirada' && (
+                          <button
+                            type="button"
+                            className="mp-btn-queue-advance step-deliver"
+                            onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
+                          >
+                            <CheckCheck size={14} /> Marcar como Entregue
+                          </button>
+                        )}
+                        {currentStatus === 'Entregue' && (
+                          <span className="mp-queue-done-tag">
+                            <CheckCircle size={14} /> Concluído &amp; Entregue
+                          </span>
+                        )}
+
+                        <select
+                          className="mp-qcard-status-select"
+                          value={currentStatus}
+                          onChange={(e) => handleAdvanceProductionStatus(item, e.target.value)}
+                        >
+                          <option value="Aguardando Arte">🎨 Aguardando Arte</option>
+                          <option value="Em Produção">🖨️ Em Produção / Impressão</option>
+                          <option value="Acabamento">✂️ Acabamento / Refile</option>
+                          <option value="Pronto para Retirada">📦 Pronto para Retirada</option>
+                          <option value="Entregue">✅ Entregue ao Cliente</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
-
-        <div className="mp-filter-chips">
-          <button
-            type="button"
-            className={`mp-chip ${statusFilter === 'ALL' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('ALL')}
-          >
-            Todos ({quotes.length})
-          </button>
-          <button
-            type="button"
-            className={`mp-chip ${statusFilter === 'Pendente' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('Pendente')}
-          >
-            Pendentes ({metrics.pendingCount})
-          </button>
-          <button
-            type="button"
-            className={`mp-chip ${statusFilter === 'Aprovado' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('Aprovado')}
-          >
-            Aprovados ({metrics.approvedCount})
-          </button>
-          <button
-            type="button"
-            className={`mp-chip ${statusFilter === 'Vencido' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('Vencido')}
-          >
-            Vencidos ({metrics.expiredCount})
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* ============================================================== */}
-      {/* CONTEÚDO PRINCIPAL: ORÇAMENTOS                                  */}
+      {/* CONTEÚDO PRINCIPAL: ORÇAMENTOS (GESTOR / ADMIN)                 */}
       {/* ============================================================== */}
-      {activeSubTab === 'quotes' && (
+      {activeSubTab === 'quotes' && isManagerOrAdmin && (
         <div className="mp-quotes-section">
           {isLoading ? (
             <div className="mp-loading-state">
@@ -1301,9 +1824,9 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
       )}
 
       {/* ============================================================== */}
-      {/* CONTEÚDO: VENDAS & PEDIDOS EM PRODUÇÃO                          */}
+      {/* CONTEÚDO: VENDAS & PEDIDOS EM PRODUÇÃO (GESTOR / ADMIN)         */}
       {/* ============================================================== */}
-      {activeSubTab === 'sales' && (
+      {activeSubTab === 'sales' && isManagerOrAdmin && (
         <div className="mp-sales-section">
           <div className="mp-section-intro">
             <div>
@@ -1458,29 +1981,35 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
               <h3>Catálogo de Produtos &amp; Serviços Gráficos</h3>
               <p>Cadastre materiais com precificação por metro quadrado (m²) ou unidade para agilizar seus orçamentos.</p>
             </div>
-            <button
-              type="button"
-              className="mp-btn-action-primary"
-              onClick={() => {
-                setEditingItem(null);
-                setItemForm({
-                  id: '',
-                  name: '',
-                  type: 'product',
-                  calc_type: 'm2',
-                  category: 'Lonas & Banners',
-                  price: 0,
-                  cost: 0,
-                  unit_label: 'm²',
-                  min_m2: 0,
-                  description: '',
-                  stock_qty: 0
-                });
-                setIsItemModalOpen(true);
-              }}
-            >
-              <Plus size={16} /> Cadastrar Produto / Serviço
-            </button>
+            {isManagerOrAdmin ? (
+              <button
+                type="button"
+                className="mp-btn-action-primary"
+                onClick={() => {
+                  setEditingItem(null);
+                  setItemForm({
+                    id: '',
+                    name: '',
+                    type: 'product',
+                    calc_type: 'm2',
+                    category: 'Lonas & Banners',
+                    price: 0,
+                    cost: 0,
+                    unit_label: 'm²',
+                    min_m2: 0,
+                    description: '',
+                    stock_qty: 0
+                  });
+                  setIsItemModalOpen(true);
+                }}
+              >
+                <Plus size={16} /> Cadastrar Produto / Serviço
+              </button>
+            ) : (
+              <span className="mp-collab-readonly-badge">
+                <Layers size={14} /> Consulta de Materiais &amp; Medidas
+              </span>
+            )}
           </div>
 
           {/* BARRA DE PESQUISA E FILTROS DE CATEGORIA */}
@@ -1577,7 +2106,7 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                     <th>Preço de Venda</th>
                     <th>Custo Estimado</th>
                     <th>Mínimo (m²)</th>
-                    <th style={{ textAlign: 'right' }}>Ações</th>
+                    <th style={{ textAlign: 'right' }}>{isManagerOrAdmin ? 'Ações' : 'Status'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1612,39 +2141,47 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                         </td>
                         <td>R$ {Number(it.cost).toFixed(2)}</td>
                         <td>{it.calc_type === 'm2' && it.min_m2 > 0 ? `${it.min_m2} m²` : '—'}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div className="mp-actions-cluster">
-                            <button
-                              type="button"
-                              className="mp-btn-icon"
-                              onClick={() => {
-                                setEditingItem(it);
-                                setItemForm({ ...it });
-                                setIsItemModalOpen(true);
-                              }}
-                            >
-                              <Edit size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="mp-btn-icon text-danger"
-                              onClick={async () => {
-                                const ok = await confirmDialog({
-                                  title: 'Desativar Item',
-                                  message: `Deseja desativar o item "${it.name}"?`,
-                                  confirmText: 'Desativar',
-                                  variant: 'danger'
-                                });
-                                if (ok) {
-                                  await apiDeleteMegaPrintItem(it.id);
-                                  loadData();
-                                }
-                              }}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        </td>
+                        {isManagerOrAdmin ? (
+                          <td style={{ textAlign: 'right' }}>
+                            <div className="mp-actions-cluster">
+                              <button
+                                type="button"
+                                className="mp-btn-icon"
+                                onClick={() => {
+                                  setEditingItem(it);
+                                  setItemForm({ ...it });
+                                  setIsItemModalOpen(true);
+                                }}
+                              >
+                                <Edit size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-btn-icon text-danger"
+                                onClick={async () => {
+                                  const ok = await confirmDialog({
+                                    title: 'Desativar Item',
+                                    message: `Deseja desativar o item "${it.name}"?`,
+                                    confirmText: 'Desativar',
+                                    variant: 'danger'
+                                  });
+                                  if (ok) {
+                                    await apiDeleteMegaPrintItem(it.id);
+                                    loadData();
+                                  }
+                                }}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        ) : (
+                          <td style={{ textAlign: 'right' }}>
+                            <span className="mp-badge mp-badge-approved" style={{ fontSize: '0.72rem' }}>
+                              Ativo
+                            </span>
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}
@@ -1659,9 +2196,9 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
       )}
 
       {/* ============================================================== */}
-      {/* CONTEÚDO: CADASTRO DE CLIENTES                                  */}
+      {/* CONTEÚDO: CADASTRO DE CLIENTES (GESTOR / ADMIN)                 */}
       {/* ============================================================== */}
-      {activeSubTab === 'clients' && (
+      {activeSubTab === 'clients' && isManagerOrAdmin && (
         <div className="mp-clients-section">
           <div className="mp-section-intro">
             <div>
