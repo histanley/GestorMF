@@ -296,7 +296,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           <div className="rc-doc-header-official">
             <div className="rc-header-logo-col">
               <img
-                src="/assets/megaprint-logo-light.png"
+                src="/assets/megaprint-logo-light.png?v=20261130_2"
                 alt="Mega Print Comunicação Visual"
                 className="rc-header-logo-img"
                 style={{ maxHeight: 90, maxWidth: 170, objectFit: 'contain' }}

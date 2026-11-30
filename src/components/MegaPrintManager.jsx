@@ -800,7 +800,7 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
                 className="mp-logo-img mp-logo-dark"
               />
               <img
-                src="/assets/megaprint-logo-light.png"
+                src="/assets/megaprint-logo-light.png?v=20261130_2"
                 alt="Mega Print — Sua Gráfica Rápida"
                 className="mp-logo-img mp-logo-light"
               />
