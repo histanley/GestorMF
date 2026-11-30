@@ -195,7 +195,7 @@ ${quote.notes ? `\n📝 *Observações:* ${quote.notes}` : ''}
 • *QR Code:* Integrado ao documento PDF
 
 _Mega Print Comunicação Visual & Gráfica Rápida_
-_Alameda dos Tatus 155 Dr. Silvio Leite - Boa Vista / RR_
+_Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR_
 _WhatsApp Comercial: (95) 98121-3537_`;
 
     try {
@@ -296,7 +296,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           <div className="rc-doc-header-official rc-doc-header-megaprint">
             <div className="rc-header-logo-col rc-header-logo-col-megaprint">
               <img
-                src="/assets/megaprint-logo-light.png?v=20261130_3"
+                src="/assets/megaprint-logo-light.png?v=20261130_4"
                 alt="Mega Print Comunicação Visual"
                 className="rc-header-logo-img rc-header-logo-img-megaprint"
                 onError={(e) => {
@@ -309,10 +309,10 @@ _WhatsApp Comercial: (95) 98121-3537_`;
             <div className="rc-header-center-info">
               <div className="rc-header-company-text">
                 <div className="rc-ci-row rc-ci-main">MEGA PRINT COMUNICAÇÃO VISUAL</div>
-                <div className="rc-ci-row">RG DA SILVA - ME : CNPJ: 21.973.641/0001-00</div>
-                <div className="rc-ci-row">Alameda dos Tatus 155 Dr. Silvio Leite - Boa Vista / RR</div>
-                <div className="rc-ci-row">Fone / WhatsApp: (95) 98121-3537</div>
-                <div className="rc-ci-row rc-ci-email">megaprint.bv@gmail.com • megafilmesefotografia@gmail.com</div>
+                <div className="rc-ci-row">S. O. DO NASCIMENTO: CNPJ: 54.901.981/0001-77</div>
+                <div className="rc-ci-row">Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR</div>
+                <div className="rc-ci-row">Fone / Whatsapp: (95) 98121-3537</div>
+                <div className="rc-ci-row rc-ci-email">megaprintrr@gmail.com</div>
               </div>
             </div>
 
@@ -341,8 +341,8 @@ _WhatsApp Comercial: (95) 98121-3537_`;
               <h3 className="rc-card-title">
                 <Building size={13} /> EMPRESA FORNECEDORA
               </h3>
-              <p><strong>Razão:</strong> RG DA SILVA - ME (Mega Print Comunicação Visual)</p>
-              <p><strong>Sede:</strong> Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR</p>
+              <p><strong>Razão:</strong> S. O. DO NASCIMENTO (Mega Print Comunicação Visual)</p>
+              <p><strong>Sede:</strong> Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR</p>
               <p><strong>Vendedor / Consultor:</strong> {authorizerName} ({authorizerRole})</p>
             </div>
 
@@ -457,8 +457,8 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           }}>
             <div style={{ fontSize: '0.76rem', color: '#334155' }}>
               <strong style={{ color: '#0f172a' }}>Dados para Pagamento / Sinal via Pix:</strong>
-              <div>Chave Pix: <strong>95998151738</strong> (Telefone) ou <strong>21.973.641/0001-00</strong> (CNPJ)</div>
-              <div>Beneficiário: RG DA SILVA - ME (Mega Print)</div>
+              <div>Chave Pix: <strong>95998151738</strong> (Telefone) ou <strong>54.901.981/0001-77</strong> (CNPJ)</div>
+              <div>Beneficiário: S. O. DO NASCIMENTO (Mega Print)</div>
             </div>
 
             <div style={{ textAlign: 'right', minWidth: '220px' }}>
