@@ -133,7 +133,7 @@ export function isMissionEligibleForPayout(mission, referenceNow = new Date()) {
       if (missionEnd <= referenceNow) {
         return true;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   return false;
@@ -176,8 +176,8 @@ export function isMemberEligibleForExtraHours(member, mission) {
   const inEditorsDelivery = Boolean(
     mission.editorsDelivery &&
     (mission.editorsDelivery[memIdStr] ||
-     mission.editorsDelivery[member.name] ||
-     (memNameNorm && Object.keys(mission.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm))))
+      mission.editorsDelivery[member.name] ||
+      (memNameNorm && Object.keys(mission.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm))))
   );
   const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorName || inEditorsDelivery;
 
@@ -185,9 +185,9 @@ export function isMemberEligibleForExtraHours(member, mission) {
   const allocations = Array.isArray(mission.vehicleAllocations) ? mission.vehicleAllocations : [];
   const isDriver = allocations.some(
     (a) => (a.driverId && String(a.driverId) === memIdStr) ||
-           (a.driverName && String(a.driverName).trim().toLowerCase() === memNameNorm)
+      (a.driverName && String(a.driverName).trim().toLowerCase() === memNameNorm)
   ) || (mission.driverId && String(mission.driverId) === memIdStr) ||
-       (mission.driverName && String(mission.driverName).trim().toLowerCase() === memNameNorm);
+    (mission.driverName && String(mission.driverName).trim().toLowerCase() === memNameNorm);
 
   // 3. Checa funções explícitas atribuídas no evento de campo
   const explicitRoles = mission.memberRoles?.[member.id] || mission.memberRoles?.[memIdStr];

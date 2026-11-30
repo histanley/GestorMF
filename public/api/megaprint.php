@@ -109,25 +109,542 @@ function ensureMegaPrintTables($db)
         // Seed inicial de itens essenciais caso tabela vazia
         $cnt = (int)$db->query("SELECT COUNT(*) FROM megaprint_items")->fetchColumn();
         if ($cnt === 0) {
-            $seeds = [
-                ['mp-item-1', 'Lona Frontlight 440g (Banner / Fachada)', 'product', 'm2', 'Lonas & Banners', 55.00, 22.00, 'm²', 0.5, 'Impressão digital em lona alta gramatura com acabamento bastão/ilhós'],
-                ['mp-item-2', 'Adesivo Vinil Brilho / Fosco', 'product', 'm2', 'Adesivos', 68.00, 25.00, 'm²', 0.2, 'Vinil adesivo automotivo e promocional com corte reto ou contorno'],
-                ['mp-item-3', 'Adesivo Perfurado p/ Vidro', 'product', 'm2', 'Adesivos', 85.00, 35.00, 'm²', 0.5, 'Película perfurada com visão unilateral para veículos e vitrines'],
-                ['mp-item-4', 'Placa Rígida em PS / PVC 2mm', 'product', 'm2', 'Placas & Sinalização', 140.00, 50.00, 'm²', 0.25, 'Placa de sinalização interna e externa com adesivo impresso laminado'],
-                ['mp-item-5', 'Placa em ACM com Adesivo Laminado', 'product', 'm2', 'Fachadas', 280.00, 110.00, 'm²', 0.5, 'Painel em Alumínio Composto para fachadas comerciais'],
-                ['mp-item-6', 'Cartão de Visita 4x4 Couchê 300g (1.000 un)', 'product', 'unit', 'Impressos Gráficos', 95.00, 40.00, 'milheiro', 0, 'Cartão couchê 300g com verniz total frente'],
-                ['mp-item-7', 'Panfleto 10x14cm Couchê 90g (2.500 un)', 'product', 'unit', 'Impressos Gráficos', 210.00, 90.00, 'pacote', 0, 'Panfletos promocionais coloridos frente e verso'],
-                ['mp-item-8', 'Criação / Ajuste de Arte Gráfica', 'service', 'unit', 'Serviços de Design', 60.00, 0.00, 'un', 0, 'Desenvolvimento profissional de layout e fechamento para impressão'],
-                ['mp-item-9', 'Instalação e Aplicação de Adesivo / Lona', 'service', 'unit', 'Serviços de Campo', 120.00, 30.00, 'serviço', 0, 'Equipe de campo para aplicação no local do cliente'],
-                ['mp-item-10', 'Totem Fotográfico (Estrutura e Personalização)', 'product', 'unit', 'Totens & Eventos', 350.00, 120.00, 'un', 0, 'Impressão e adesivagem personalizada de totem para eventos'],
-            ];
-
-            $stmtIns = $db->prepare("INSERT INTO megaprint_items (id, name, type, calc_type, category, price, cost, unit_label, min_m2, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            foreach ($seeds as $s) {
-                $stmtIns->execute($s);
-            }
+            seedDefaultMegaPrintItems($db, true);
         }
     });
+
+    // Migração V2 para garantir a carga do catálogo completo e definitivo no banco de dados
+    runVersionedMigration($db, 'schema_megaprint_v2_comprehensive_catalog', function ($db) {
+        seedDefaultMegaPrintItems($db, true);
+    });
+}
+
+// Catálogo padrão profissional de produtos e serviços gráficos da Mega Print
+function getMegaPrintDefaultItems()
+{
+    return [
+        // --- 1. LONAS & BANNERS ---
+        [
+            'id' => 'mp-item-lona-front-440',
+            'name' => 'Lona Frontlight 440g (Banner / Fachada)',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Lonas & Banners',
+            'price' => 55.00,
+            'cost' => 22.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Impressão digital solvente/eco em lona 440g com acabamento em bastão e ponteiras ou ilhós metálicos antiferrugem nas bordas.'
+        ],
+        [
+            'id' => 'mp-item-lona-back-440',
+            'name' => 'Lona Backlight 440g (Luminosos / Painéis)',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Lonas & Banners',
+            'price' => 75.00,
+            'cost' => 32.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Lona translúcida de alta difusão de luz para backlights, caixas de luz e fachadas luminosas internas e externas.'
+        ],
+        [
+            'id' => 'mp-item-lona-mesh-vento',
+            'name' => 'Lona Mesh Microperfurada (Anti-vento)',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Lonas & Banners',
+            'price' => 85.00,
+            'cost' => 36.00,
+            'unit_label' => 'm²',
+            'min_m2' => 1.00,
+            'description' => 'Lona perfurada permeável ao vento, indicada para grandes fachadas, empenas de edifícios, palcos e locais com forte corrente de ar.'
+        ],
+        [
+            'id' => 'mp-item-lona-fosca-cenario',
+            'name' => 'Lona Fosca 440g Anti-reflexo (Backdrop / Cenário)',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Lonas & Banners',
+            'price' => 65.00,
+            'cost' => 26.00,
+            'unit_label' => 'm²',
+            'min_m2' => 1.00,
+            'description' => 'Lona com acabamento totalmente fosco sem reflexo, ideal para fundos de palco, coletivas de imprensa, formaturas e ensaios fotográficos.'
+        ],
+        [
+            'id' => 'mp-item-banner-rollup-80x200',
+            'name' => 'Banner Roll-Up Retrátil 80x200cm Completo',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Lonas & Banners',
+            'price' => 180.00,
+            'cost' => 85.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Estrutura retrátil em alumínio escovado com lona fotográfica 440g instalada e bolsa para transporte inclusa.'
+        ],
+        [
+            'id' => 'mp-item-wind-banner-comp',
+            'name' => 'Wind Banner / Fly Banner Completo (Haste + Base)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Lonas & Banners',
+            'price' => 240.00,
+            'cost' => 110.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Bandeira em tecido poliéster microperfurado estampa dupla-face por sublimação, haste em fibra articulada e base plástica para água/areia.'
+        ],
+        [
+            'id' => 'mp-item-faixa-lona-madeira',
+            'name' => 'Faixa Promocional em Lona com Madeira e Cordão',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Lonas & Banners',
+            'price' => 50.00,
+            'cost' => 20.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Faixa comercial para anúncios rápidos, inaugurações e promoções em lona com sarrafos de madeira grampeados nas pontas.'
+        ],
+
+        // --- 2. ADESIVOS & PELÍCULAS ---
+        [
+            'id' => 'mp-item-adesivo-vinil-brilho',
+            'name' => 'Adesivo Vinil Brilho / Fosco (Impressão Digital)',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 68.00,
+            'cost' => 25.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.20,
+            'description' => 'Vinil autoadesivo monomérico premium para superfícies lisas, paredes, chapas e comunicação visual geral com corte reto.'
+        ],
+        [
+            'id' => 'mp-item-adesivo-contorno-corte',
+            'name' => 'Adesivo com Recorte Eletrônico / Contorno Digital',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 95.00,
+            'cost' => 35.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.30,
+            'description' => 'Adesivos com corte digital de precisão no contorno exato da arte (rótulos de produtos, brindes, stickers e selos).'
+        ],
+        [
+            'id' => 'mp-item-adesivo-perfurado-vidro',
+            'name' => 'Adesivo Perfurado p/ Vidros e Veículos',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 85.00,
+            'cost' => 35.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Película perfurada com visão de dentro para fora e arte visível por fora, ideal para vidros traseiros automotivos e vitrines comerciais.'
+        ],
+        [
+            'id' => 'mp-item-adesivo-transparente-cristal',
+            'name' => 'Adesivo Vinil Transparente Cristal',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 80.00,
+            'cost' => 30.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.30,
+            'description' => 'Adesivo de fundo incolor para vitrines, copos transparentes e superfícies translúcidas com destaque das cores.'
+        ],
+        [
+            'id' => 'mp-item-adesivo-jateado-privacidade',
+            'name' => 'Adesivo Jateado para Divisórias e Vidros',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 90.00,
+            'cost' => 38.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Película com efeito de vidro jateado para privacidade em salas de reunião, escritórios, consultórios e janelas residenciais.'
+        ],
+        [
+            'id' => 'mp-item-adesivo-piso-antiderrapante',
+            'name' => 'Adesivo para Piso com Laminação Antiderrapante',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 110.00,
+            'cost' => 45.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Vinil de alta aderência com laminação protetora grossa antiderrapante e resistente a tráfego intenso de pedestres e limpeza.'
+        ],
+        [
+            'id' => 'mp-item-adesivo-automotivo-envelop',
+            'name' => 'Adesivo Automotivo / Envelopamento Comercial',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Adesivos & Vinis',
+            'price' => 125.00,
+            'cost' => 50.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Vinil polimérico automotivo moldável com laminação protetora contra raios UV e riscos para envelopamento de frotas.'
+        ],
+        [
+            'id' => 'mp-item-rotulo-bopp-folha-a4',
+            'name' => 'Rótulos Adesivos em Folha A4/A3 com Recorte Digital',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Adesivos & Vinis',
+            'price' => 5.00,
+            'cost' => 1.80,
+            'unit_label' => 'folha',
+            'min_m2' => 0.00,
+            'description' => 'Folha impressa em alta resolução à prova dágua com dezenas de adesivos cortados prontos para destacar e colar.'
+        ],
+
+        // --- 3. FACHADAS & PLACAS RÍGIDAS ---
+        [
+            'id' => 'mp-item-placa-ps-2mm',
+            'name' => 'Placa Rígida em PS / PVC Expandido 2mm',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Placas & Sinalização',
+            'price' => 140.00,
+            'cost' => 50.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.25,
+            'description' => 'Chapa leve de poliestireno (PS) 2mm com vinil impresso laminado, ideal para sinalização interna, quadros e avisos.'
+        ],
+        [
+            'id' => 'mp-item-placa-ps-3mm',
+            'name' => 'Placa Rígida em PS / PVC Expandido 3mm',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Placas & Sinalização',
+            'price' => 180.00,
+            'cost' => 65.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.25,
+            'description' => 'Chapa de maior espessura e rigidez com adesivo laminado protetor para sinalização externa de lojas, obras e avisos.'
+        ],
+        [
+            'id' => 'mp-item-fachada-acm-3mm',
+            'name' => 'Placa / Revestimento em ACM 3mm com Vinil Laminado',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Fachadas & ACM',
+            'price' => 280.00,
+            'cost' => 110.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Painel de alumínio composto (ACM) 3mm premium de máxima durabilidade contra sol e intempéries para fachadas corporativas.'
+        ],
+        [
+            'id' => 'mp-item-letras-caixa-pvc',
+            'name' => 'Letras Caixa em PVC Expandido 10mm / 20mm',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Fachadas & ACM',
+            'price' => 390.00,
+            'cost' => 150.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.50,
+            'description' => 'Letras e logotipos em alto relevo 3D usinados em router de precisão com acabamento em pintura automotiva fosca ou brilhante.'
+        ],
+        [
+            'id' => 'mp-item-placa-acrilico-cristal-inox',
+            'name' => 'Placa em Acrílico Cristal 3mm com Espaçadores Inox',
+            'type' => 'product',
+            'calc_type' => 'm2',
+            'category' => 'Placas & Sinalização',
+            'price' => 350.00,
+            'cost' => 140.00,
+            'unit_label' => 'm²',
+            'min_m2' => 0.20,
+            'description' => 'Placa nobre de acrílico cristal virgem com impressão espelhada no verso e kit de prolongadores em inox para recepção e consultórios.'
+        ],
+        [
+            'id' => 'mp-item-placa-seguranca-fotolum',
+            'name' => 'Placa de Sinalização Fotoluminescente (ABNT / Bombeiros)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Placas & Sinalização',
+            'price' => 35.00,
+            'cost' => 12.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Placa de rota de fuga, extintores e hidrantes com pigmento fotoluminescente que brilha na escuridão por até 8 horas.'
+        ],
+        [
+            'id' => 'mp-item-cavalete-metalon-duplo',
+            'name' => 'Cavalete Comercial em Metalon com Lona Dupla Face',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Placas & Sinalização',
+            'price' => 220.00,
+            'cost' => 95.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Cavalete de calçada dobrável em ferro metalon soldado com pintura protetora e lonas 440g aplicadas nos dois lados.'
+        ],
+
+        // --- 4. IMPRESSOS GRÁFICOS & PAPELARIA ---
+        [
+            'id' => 'mp-item-cartao-visita-4x4-verniz',
+            'name' => 'Cartão de Visita 4x4 Couchê 300g (1.000 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 95.00,
+            'cost' => 40.00,
+            'unit_label' => 'milheiro',
+            'min_m2' => 0.00,
+            'description' => 'Cartão de visita 9x5cm em papel couchê 300g premium, impressão colorida frente e verso (4x4) com verniz UV total frente.'
+        ],
+        [
+            'id' => 'mp-item-cartao-visita-fosco-localizado',
+            'name' => 'Cartão c/ Laminação Fosca + Verniz Localizado (1.000 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 150.00,
+            'cost' => 65.00,
+            'unit_label' => 'milheiro',
+            'min_m2' => 0.00,
+            'description' => 'Cartão executivo couchê 300g com toque aveludado fosco (Soft Touch) e verniz brilhante aplicado pontualmente no logo.'
+        ],
+        [
+            'id' => 'mp-item-panfleto-10x14-2500',
+            'name' => 'Panfleto / Flyer 10x14cm Couchê 90g (2.500 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 210.00,
+            'cost' => 90.00,
+            'unit_label' => 'pacote',
+            'min_m2' => 0.00,
+            'description' => 'Panfletos promocionais coloridos frente e verso (4x4) em papel couchê brilho 90g para distribuição em massa.'
+        ],
+        [
+            'id' => 'mp-item-panfleto-15x21-a5-1000',
+            'name' => 'Panfleto / Flyer 15x21cm (A5) Couchê 115g (1.000 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 190.00,
+            'cost' => 85.00,
+            'unit_label' => 'milheiro',
+            'min_m2' => 0.00,
+            'description' => 'Flyer formato A5 espaçoso para cardápios, tabelas de preços, encartes e comunicados corporativos.'
+        ],
+        [
+            'id' => 'mp-item-pasta-corporativa-bolsa-100',
+            'name' => 'Pasta Corporativa com Bolsa Interna Couchê 300g (100 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 380.00,
+            'cost' => 160.00,
+            'unit_label' => 'pacote',
+            'min_m2' => 0.00,
+            'description' => 'Pastas comerciais com bolsa interna porta-propostas, vinco duplo e corte especial para cartão de visita.'
+        ],
+        [
+            'id' => 'mp-item-bloco-receituario-15x21',
+            'name' => 'Bloco de Pedidos / Receituário 15x21cm (50 folhas)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 25.00,
+            'cost' => 8.00,
+            'unit_label' => 'bloco',
+            'min_m2' => 0.00,
+            'description' => 'Blocos em papel offset 75g colados no topo, impressão 1 cor ou colorida para pedidos e receitas médicas.'
+        ],
+        [
+            'id' => 'mp-item-talao-2vias-carbonado',
+            'name' => 'Talão 2 Vias Numerado Auto-copiativo (50 jogos)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 45.00,
+            'cost' => 18.00,
+            'unit_label' => 'talão',
+            'min_m2' => 0.00,
+            'description' => 'Talão de recibo e ordem de serviço com papel auto-copiativo (sem carbono solto), numeração sequencial e picote.'
+        ],
+        [
+            'id' => 'mp-item-cracha-pvc-cordao',
+            'name' => 'Crachá em PVC 0,76mm com Cordão Sublimado',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 28.00,
+            'cost' => 10.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Crachá de identificação durável em PVC rígido padrão cartão bancário com cordão acetinado personalizado com fecho.'
+        ],
+        [
+            'id' => 'mp-item-tag-promocional-1000',
+            'name' => 'Tag Promocional / Etiqueta de Roupa Couchê 300g (1.000 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Papelaria & Cartões',
+            'price' => 120.00,
+            'cost' => 50.00,
+            'unit_label' => 'milheiro',
+            'min_m2' => 0.00,
+            'description' => 'Tags personalizadas em couchê grosso com furo circular de 4mm para cordão de preços e roupas.'
+        ],
+
+        // --- 5. BRINDES, TOTENS & EVENTOS ---
+        [
+            'id' => 'mp-item-caneca-ceramica-sublimada',
+            'name' => 'Caneca de Cerâmica Resinada Personalizada 325ml',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Brindes & Promocional',
+            'price' => 35.00,
+            'cost' => 14.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Caneca classe AAA branca resinada com arte colorida em alta definição por termotransferência (resistente a micro-ondas).'
+        ],
+        [
+            'id' => 'mp-item-copo-longdrink-50un',
+            'name' => 'Copos Long Drink / Twister Personalizados (Pacote c/ 50 un)',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Brindes & Promocional',
+            'price' => 190.00,
+            'cost' => 80.00,
+            'unit_label' => 'pacote',
+            'min_m2' => 0.00,
+            'description' => 'Copos acrílicos resistentes com estampa em serigrafia ou transfer laser para aniversários, casamentos e formaturas.'
+        ],
+        [
+            'id' => 'mp-item-totem-fotografico-evento',
+            'name' => 'Totem Fotográfico / Display em Tamanho Real',
+            'type' => 'product',
+            'calc_type' => 'unit',
+            'category' => 'Brindes & Promocional',
+            'price' => 350.00,
+            'cost' => 120.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Totem display em chapa rígida com impressão fotográfica laminada e suporte traseiro dobrável para fotos e ativações.'
+        ],
+
+        // --- 6. SERVIÇOS TÉCNICOS & INSTALAÇÃO ---
+        [
+            'id' => 'mp-item-criacao-arte-grafica',
+            'name' => 'Criação / Ajuste Profissional de Arte Gráfica',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Serviços & Instalação',
+            'price' => 60.00,
+            'cost' => 0.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Criação de layout exclusivo por designer profissional com envio de prova virtual e até 3 alterações inclusas.'
+        ],
+        [
+            'id' => 'mp-item-vetorizacao-logotipo',
+            'name' => 'Vetorização e Redesenho Técnico de Logotipo',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Serviços & Instalação',
+            'price' => 50.00,
+            'cost' => 0.00,
+            'unit_label' => 'un',
+            'min_m2' => 0.00,
+            'description' => 'Redesenho em curvas vetoriais (PDF, CDR, AI e EPS) para logotipos em baixa resolução, permitindo impressão sem perda de qualidade.'
+        ],
+        [
+            'id' => 'mp-item-instalacao-lona-adesivo-campo',
+            'name' => 'Instalação e Aplicação de Adesivo / Lona (Em Campo)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Serviços & Instalação',
+            'price' => 120.00,
+            'cost' => 30.00,
+            'unit_label' => 'serviço',
+            'min_m2' => 0.00,
+            'description' => 'Deslocamento de equipe especializada para aplicação no local do cliente (perímetro urbano) em altura térrea ou até 3 metros.'
+        ],
+        [
+            'id' => 'mp-item-instalacao-fachada-m2',
+            'name' => 'Instalação / Montagem de Fachada e Estrutura Metálica',
+            'type' => 'service',
+            'calc_type' => 'm2',
+            'category' => 'Serviços & Instalação',
+            'price' => 90.00,
+            'cost' => 35.00,
+            'unit_label' => 'm²',
+            'min_m2' => 1.00,
+            'description' => 'Serviço de fixação, ancoragem e acabamento estrutural de fachadas em alvenaria e estruturas de ferro.'
+        ],
+        [
+            'id' => 'mp-item-remocao-limpeza-adesivo',
+            'name' => 'Remoção de Adesivo Antigo e Limpeza de Superfície',
+            'type' => 'service',
+            'calc_type' => 'm2',
+            'category' => 'Serviços & Instalação',
+            'price' => 35.00,
+            'cost' => 10.00,
+            'unit_label' => 'm²',
+            'min_m2' => 1.00,
+            'description' => 'Remoção química e mecânica de películas antigas, resíduos de cola em vidros, latarias e paredes para receber nova aplicação.'
+        ],
+    ];
+}
+
+// Executa a inserção definitiva dos itens no banco de dados MySQL
+function seedDefaultMegaPrintItems($db, $force = false)
+{
+    $items = getMegaPrintDefaultItems();
+    $sql = "
+        INSERT INTO megaprint_items (
+            id, name, type, calc_type, category, price, cost, unit_label, min_m2, description, active
+        ) VALUES (
+            :id, :name, :type, :calc_type, :category, :price, :cost, :unit_label, :min_m2, :description, 1
+        )
+        ON DUPLICATE KEY UPDATE
+            name = VALUES(name),
+            type = VALUES(type),
+            calc_type = VALUES(calc_type),
+            category = VALUES(category),
+            unit_label = VALUES(unit_label),
+            min_m2 = VALUES(min_m2),
+            description = VALUES(description),
+            active = 1
+    ";
+
+    if ($force) {
+        $sql .= ", price = VALUES(price), cost = VALUES(cost)";
+    }
+
+    $stmt = $db->prepare($sql);
+    foreach ($items as $it) {
+        $stmt->execute([
+            ':id' => $it['id'],
+            ':name' => $it['name'],
+            ':type' => $it['type'],
+            ':calc_type' => $it['calc_type'],
+            ':category' => $it['category'],
+            ':price' => $it['price'],
+            ':cost' => $it['cost'],
+            ':unit_label' => $it['unit_label'],
+            ':min_m2' => $it['min_m2'],
+            ':description' => $it['description'],
+        ]);
+    }
 }
 
 ensureMegaPrintTables($db);
@@ -160,6 +677,13 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     // Itens (Produtos & Serviços)
     $stmtI = $db->query("SELECT * FROM megaprint_items WHERE active = 1 ORDER BY category ASC, name ASC");
     $items = $stmtI->fetchAll(PDO::FETCH_ASSOC);
+
+    // Se o catálogo estiver vazio no banco de dados, efetua a carga definitiva automática
+    if (empty($items)) {
+        seedDefaultMegaPrintItems($db, true);
+        $stmtI = $db->query("SELECT * FROM megaprint_items WHERE active = 1 ORDER BY category ASC, name ASC");
+        $items = $stmtI->fetchAll(PDO::FETCH_ASSOC);
+    }
     foreach ($items as &$it) {
         $it['price'] = (float)$it['price'];
         $it['cost'] = (float)$it['cost'];
@@ -513,6 +1037,29 @@ if ($method === 'POST' && $action === 'save_client') {
     ]);
 
     jsonResponse(['success' => true, 'id' => $id, 'message' => 'Cliente salvo com sucesso!']);
+}
+
+// 11. CARGA / RESTAURAÇÃO DO CATÁLOGO PADRÃO (POST ?action=seed_default_items)
+if ($method === 'POST' && $action === 'seed_default_items') {
+    $user = requireAuth();
+    seedDefaultMegaPrintItems($db, true);
+
+    $stmtI = $db->query("SELECT * FROM megaprint_items WHERE active = 1 ORDER BY category ASC, name ASC");
+    $items = $stmtI->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($items as &$it) {
+        $it['price'] = (float)$it['price'];
+        $it['cost'] = (float)$it['cost'];
+        $it['min_m2'] = (float)$it['min_m2'];
+        $it['stock_qty'] = (int)$it['stock_qty'];
+        $it['active'] = (bool)$it['active'];
+    }
+
+    jsonResponse([
+        'success' => true,
+        'message' => 'Catálogo oficial de produtos e serviços inserido com sucesso no banco de dados!',
+        'count' => count($items),
+        'items' => $items
+    ]);
 }
 
 // Se nenhuma ação coincidir

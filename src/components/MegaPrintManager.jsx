@@ -56,7 +56,8 @@ import {
   apiDeleteMegaPrintSale,
   apiSaveMegaPrintItem,
   apiDeleteMegaPrintItem,
-  apiSaveMegaPrintClient
+  apiSaveMegaPrintClient,
+  apiSeedMegaPrintDefaultItems
 } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
 import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
@@ -138,6 +139,9 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
   // Modal de Cadastro de Item (Produto / Serviço)
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [isSeedingItems, setIsSeedingItems] = useState(false);
+  const [itemSearchQuery, setItemSearchQuery] = useState('');
+  const [itemCategoryFilter, setItemCategoryFilter] = useState('ALL');
 
   // Formulário do Orçamento
   const [quoteForm, setQuoteForm] = useState({
@@ -203,6 +207,66 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
       setIsLoading(false);
     }
   };
+
+  const handleSeedDefaultCatalog = async () => {
+    const ok = await confirmDialog({
+      title: 'Gravar Catálogo no Banco de Dados',
+      message:
+        'Deseja inserir o catálogo completo com mais de 30 produtos e serviços gráficos típicos (Lonas, Adesivos, Fachadas, Placas, Papelaria, Brindes e Serviços) diretamente no banco de dados da Mega Print?',
+      confirmText: 'Gravar no Banco',
+      variant: 'primary'
+    });
+    if (!ok) return;
+
+    setIsSeedingItems(true);
+    try {
+      const res = await apiSeedMegaPrintDefaultItems();
+      if (res && res.success) {
+        if (res.items) setItems(res.items);
+        await alertDialog({
+          title: 'Catálogo Gravado com Sucesso!',
+          message: `Foram gravados ${res.count || (res.items && res.items.length) || 33} produtos e serviços gráficos definitivos no banco de dados da Mega Print.`,
+          variant: 'success'
+        });
+        loadData();
+      } else {
+        await alertDialog({
+          title: 'Erro ao Gravar',
+          message: res?.error || 'Não foi possível gravar o catálogo no banco de dados.',
+          variant: 'danger'
+        });
+      }
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro de Conexão',
+        message: err.message || 'Falha ao comunicar com o servidor.',
+        variant: 'danger'
+      });
+    } finally {
+      setIsSeedingItems(false);
+    }
+  };
+
+  const filteredCatalogItems = useMemo(() => {
+    return items.filter((it) => {
+      if (itemCategoryFilter !== 'ALL' && it.category !== itemCategoryFilter) {
+        return false;
+      }
+      if (itemSearchQuery.trim()) {
+        const q = itemSearchQuery.toLowerCase();
+        const matchName = (it.name || '').toLowerCase().includes(q);
+        const matchCat = (it.category || '').toLowerCase().includes(q);
+        const matchDesc = (it.description || '').toLowerCase().includes(q);
+        if (!matchName && !matchCat && !matchDesc) return false;
+      }
+      return true;
+    });
+  }, [items, itemCategoryFilter, itemSearchQuery]);
+
+  const catalogCategories = useMemo(() => {
+    const setCats = new Set(items.map((i) => i.category).filter(Boolean));
+    return ['ALL', ...Array.from(setCats)];
+  }, [items]);
 
   useEffect(() => {
     loadData();
@@ -1394,108 +1458,229 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
               <h3>Catálogo de Produtos &amp; Serviços Gráficos</h3>
               <p>Cadastre materiais com precificação por metro quadrado (m²) ou unidade para agilizar seus orçamentos.</p>
             </div>
-            <button
-              type="button"
-              className="mp-btn-action-primary"
-              onClick={() => {
-                setEditingItem(null);
-                setItemForm({
-                  id: '',
-                  name: '',
-                  type: 'product',
-                  calc_type: 'm2',
-                  category: 'Lonas & Banners',
-                  price: 0,
-                  cost: 0,
-                  unit_label: 'm²',
-                  min_m2: 0,
-                  description: '',
-                  stock_qty: 0
-                });
-                setIsItemModalOpen(true);
-              }}
-            >
-              <Plus size={16} /> Cadastrar Produto / Serviço
-            </button>
+            <div className="mp-catalog-header-actions" style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="mp-btn-action-secondary"
+                title="Grava ou atualiza os mais de 30 produtos e serviços gráficos típicos no banco de dados"
+                onClick={handleSeedDefaultCatalog}
+                disabled={isSeedingItems}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.65rem 1rem',
+                  borderRadius: '10px',
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <RefreshCw size={14} className={isSeedingItems ? 'spin' : ''} />
+                <span>{isSeedingItems ? 'Gravando no Banco...' : 'Restaurar Catálogo Padrão'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="mp-btn-action-primary"
+                onClick={() => {
+                  setEditingItem(null);
+                  setItemForm({
+                    id: '',
+                    name: '',
+                    type: 'product',
+                    calc_type: 'm2',
+                    category: 'Lonas & Banners',
+                    price: 0,
+                    cost: 0,
+                    unit_label: 'm²',
+                    min_m2: 0,
+                    description: '',
+                    stock_qty: 0
+                  });
+                  setIsItemModalOpen(true);
+                }}
+              >
+                <Plus size={16} /> Cadastrar Produto / Serviço
+              </button>
+            </div>
           </div>
 
-          <div className="mp-table-responsive">
-            <table className="mp-table">
-              <thead>
-                <tr>
-                  <th>Nome do Material / Serviço</th>
-                  <th>Tipo</th>
-                  <th>Cálculo</th>
-                  <th>Categoria</th>
-                  <th>Preço de Venda</th>
-                  <th>Custo Estimado</th>
-                  <th>Mínimo (m²)</th>
-                  <th style={{ textAlign: 'right' }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((it) => (
-                  <tr key={it.id}>
-                    <td>
-                      <div className="mp-catalog-item-cell">
-                        <strong className="mp-catalog-item-title">{it.name}</strong>
-                        {it.description && <span className="mp-catalog-item-desc">{it.description}</span>}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`mp-badge ${it.type === 'service' ? 'mp-badge-pending' : 'mp-badge-approved'}`}>
-                        {it.type === 'service' ? 'Serviço' : 'Produto'}
-                      </span>
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap', minWidth: '175px' }}>
-                      <span className="mp-badge mp-badge-calc">
-                        {it.calc_type === 'm2' ? '📐 Metro Quadrado (m²)' : '📦 Unidade / Quantidade'}
-                      </span>
-                    </td>
-                    <td>{it.category}</td>
-                    <td className="mp-td-val">
-                      <strong>R$ {Number(it.price).toFixed(2)}</strong> /{it.unit_label || 'un'}
-                    </td>
-                    <td>R$ {Number(it.cost).toFixed(2)}</td>
-                    <td>{it.calc_type === 'm2' && it.min_m2 > 0 ? `${it.min_m2} m²` : '—'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="mp-actions-cluster">
-                        <button
-                          type="button"
-                          className="mp-btn-icon"
-                          onClick={() => {
-                            setEditingItem(it);
-                            setItemForm({ ...it });
-                            setIsItemModalOpen(true);
-                          }}
-                        >
-                          <Edit size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="mp-btn-icon text-danger"
-                          onClick={async () => {
-                            const ok = await confirmDialog({
-                              title: 'Desativar Item',
-                              message: `Deseja desativar o item "${it.name}"?`,
-                              confirmText: 'Desativar',
-                              variant: 'danger'
-                            });
-                            if (ok) {
-                              await apiDeleteMegaPrintItem(it.id);
-                              loadData();
-                            }
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+          {/* BARRA DE PESQUISA E FILTROS DE CATEGORIA */}
+          {items.length > 0 && (
+            <div className="mp-catalog-filters-bar" style={{ display: 'flex', gap: '0.75rem', margin: '1rem 0 1.25rem 0', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="mp-search-box" style={{ flex: '1 1 240px', minWidth: '220px' }}>
+                <Search size={15} className="mp-search-icon" />
+                <input
+                  type="text"
+                  placeholder="Buscar material por nome, categoria ou detalhe..."
+                  value={itemSearchQuery}
+                  onChange={(e) => setItemSearchQuery(e.target.value)}
+                />
+                {itemSearchQuery && (
+                  <button
+                    type="button"
+                    className="mp-search-clear"
+                    onClick={() => setItemSearchQuery('')}
+                    title="Limpar busca"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              <div className="mp-catalog-category-chips" style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {catalogCategories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`mp-filter-chip ${itemCategoryFilter === cat ? 'active' : ''}`}
+                    onClick={() => setItemCategoryFilter(cat)}
+                    style={{
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '8px',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      background: itemCategoryFilter === cat ? '#ff6600' : 'rgba(255, 255, 255, 0.05)',
+                      color: itemCategoryFilter === cat ? '#ffffff' : 'rgba(255, 255, 255, 0.75)',
+                      border: itemCategoryFilter === cat ? '1px solid #ff6600' : '1px solid rgba(255, 255, 255, 0.1)'
+                    }}
+                  >
+                    {cat === 'ALL' ? `Todos (${items.length})` : cat}
+                  </button>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </div>
+          )}
+
+          {items.length === 0 ? (
+            <div
+              className="mp-empty-catalog-box"
+              style={{
+                padding: '3.5rem 2rem',
+                textAlign: 'center',
+                background: 'rgba(255, 255, 255, 0.02)',
+                borderRadius: '16px',
+                border: '1px dashed rgba(255, 255, 255, 0.15)',
+                margin: '1.5rem 0'
+              }}
+            >
+              <div style={{ color: '#ff6600', marginBottom: '0.85rem' }}>
+                <Sparkles size={44} style={{ margin: '0 auto' }} />
+              </div>
+              <h4 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '0 0 0.5rem 0', color: '#fff' }}>
+                Catálogo Vazio no Banco de Dados
+              </h4>
+              <p style={{ maxWidth: '620px', margin: '0 auto 1.5rem auto', color: 'rgba(255, 255, 255, 0.65)', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                Os itens gráficos anteriores não estavam fixados no banco de dados MySQL do servidor. Clique no botão abaixo para
+                inserir definitivamente mais de 30 produtos e serviços típicos de gráfica (Lonas Front e Backlight, Adesivos com recorte,
+                Placas em PS e ACM, Cartões de Visita, Panfletos, Totens, Instalação e Serviços Técnicos).
+              </p>
+              <button
+                type="button"
+                className="mp-btn-action-primary"
+                onClick={handleSeedDefaultCatalog}
+                disabled={isSeedingItems}
+                style={{ padding: '0.8rem 2rem', fontSize: '0.95rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+              >
+                <Sparkles size={18} />
+                <span>{isSeedingItems ? 'Gravando no Banco de Dados...' : 'Gravar Catálogo Gráfico no Banco de Dados'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="mp-table-responsive">
+              <table className="mp-table">
+                <thead>
+                  <tr>
+                    <th>Nome do Material / Serviço</th>
+                    <th>Tipo</th>
+                    <th>Cálculo</th>
+                    <th>Categoria</th>
+                    <th>Preço de Venda</th>
+                    <th>Custo Estimado</th>
+                    <th>Mínimo (m²)</th>
+                    <th style={{ textAlign: 'right' }}>Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCatalogItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: 'rgba(255,255,255,0.5)' }}>
+                        Nenhum item encontrado com os filtros atuais.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCatalogItems.map((it) => (
+                      <tr key={it.id}>
+                        <td>
+                          <div className="mp-catalog-item-cell">
+                            <strong className="mp-catalog-item-title">{it.name}</strong>
+                            {it.description && <span className="mp-catalog-item-desc">{it.description}</span>}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`mp-badge ${it.type === 'service' ? 'mp-badge-pending' : 'mp-badge-approved'}`}>
+                            {it.type === 'service' ? 'Serviço' : 'Produto'}
+                          </span>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap', minWidth: '175px' }}>
+                          <span className="mp-badge mp-badge-calc">
+                            {it.calc_type === 'm2' ? '📐 Metro Quadrado (m²)' : '📦 Unidade / Quantidade'}
+                          </span>
+                        </td>
+                        <td>{it.category}</td>
+                        <td className="mp-td-val">
+                          <strong>R$ {Number(it.price).toFixed(2)}</strong> /{it.unit_label || 'un'}
+                        </td>
+                        <td>R$ {Number(it.cost).toFixed(2)}</td>
+                        <td>{it.calc_type === 'm2' && it.min_m2 > 0 ? `${it.min_m2} m²` : '—'}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="mp-actions-cluster">
+                            <button
+                              type="button"
+                              className="mp-btn-icon"
+                              onClick={() => {
+                                setEditingItem(it);
+                                setItemForm({ ...it });
+                                setIsItemModalOpen(true);
+                              }}
+                            >
+                              <Edit size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="mp-btn-icon text-danger"
+                              onClick={async () => {
+                                const ok = await confirmDialog({
+                                  title: 'Desativar Item',
+                                  message: `Deseja desativar o item "${it.name}"?`,
+                                  confirmText: 'Desativar',
+                                  variant: 'danger'
+                                });
+                                if (ok) {
+                                  await apiDeleteMegaPrintItem(it.id);
+                                  loadData();
+                                }
+                              }}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+              <div style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', color: 'rgba(255, 255, 255, 0.45)', textAlign: 'right' }}>
+                Exibindo {filteredCatalogItems.length} de {items.length} itens gravados no banco de dados.
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2095,299 +2280,299 @@ export default function MegaPrintManager({ currentUser, members = [] }) {
       {/* ============================================================== */}
       {/* MODAL 4: HISTÓRICO COMPLETO DO CLIENTE NA MEGA PRINT           */}
       {/* ============================================================== */}
-        { selectedClientForHistory && (
-          <MegaPrintClientHistoryModal
-            client={selectedClientForHistory}
-            clientName={
-              typeof selectedClientForHistory === 'string'
-                ? selectedClientForHistory
-                : selectedClientForHistory.name
-            }
-            clients={clients}
-            quotes={quotes}
-            sales={sales}
-            onClose={() => setSelectedClientForHistory(null)}
-            onCloneToNewQuote={handleCloneToNewQuote}
-            onPreviewQuote={(q) => setPreviewQuote(q)}
-            onNewQuoteForClient={handleNewQuoteForClient}
-          />
-        )}
+      {selectedClientForHistory && (
+        <MegaPrintClientHistoryModal
+          client={selectedClientForHistory}
+          clientName={
+            typeof selectedClientForHistory === 'string'
+              ? selectedClientForHistory
+              : selectedClientForHistory.name
+          }
+          clients={clients}
+          quotes={quotes}
+          sales={sales}
+          onClose={() => setSelectedClientForHistory(null)}
+          onCloneToNewQuote={handleCloneToNewQuote}
+          onPreviewQuote={(q) => setPreviewQuote(q)}
+          onNewQuoteForClient={handleNewQuoteForClient}
+        />
+      )}
 
       {/* ============================================================== */}
       {/* MODAL 3: CADASTRO / EDIÇÃO DE PRODUTO OU SERVIÇO               */}
       {/* ============================================================== */}
       {isItemModalOpen && (
-              <div className="mp-modal-overlay">
-                <div className="mp-modal-card mp-item-modal-card" onClick={(e) => e.stopPropagation()}>
-                  <div className="mp-modal-header mp-item-modal-header">
-                    <div className="mp-modal-title">
-                      <div className="mp-modal-title-icon">
-                        <Layers size={20} className="text-orange" />
-                      </div>
-                      <div>
-                        <strong>{editingItem ? 'Editar Item do Catálogo' : 'Novo Produto ou Serviço'}</strong>
-                        <span className="mp-modal-subtitle">
-                          Cadastre produtos gráficos, lonas, adesivos ou serviços com cálculo por m² ou unidade
-                        </span>
-                      </div>
-                    </div>
-                      <button
-                        type="button"
-                        className="mp-btn-close"
-                        title="Fechar janela (X)"
-                        onClick={() => setIsItemModalOpen(false)}
-                      >
-                        <X size={18} />
-                      </button>
+        <div className="mp-modal-overlay">
+          <div className="mp-modal-card mp-item-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-modal-header mp-item-modal-header">
+              <div className="mp-modal-title">
+                <div className="mp-modal-title-icon">
+                  <Layers size={20} className="text-orange" />
+                </div>
+                <div>
+                  <strong>{editingItem ? 'Editar Item do Catálogo' : 'Novo Produto ou Serviço'}</strong>
+                  <span className="mp-modal-subtitle">
+                    Cadastre produtos gráficos, lonas, adesivos ou serviços com cálculo por m² ou unidade
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mp-btn-close"
+                title="Fechar janela (X)"
+                onClick={() => setIsItemModalOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await apiSaveMegaPrintItem(itemForm);
+                if (res && res.success) {
+                  setIsItemModalOpen(false);
+                  loadData();
+                }
+              }}
+              className="mp-item-form-modern"
+            >
+              {/* Bloco 1: Identificação & Modo */}
+              <div className="mp-form-section-card">
+                <div className="mp-form-group">
+                  <label>
+                    <Tag size={13} className="text-orange" />
+                    <span>Nome do Produto ou Serviço</span>
+                    <span className="mp-required-dot">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    className="mp-input-styled"
+                    placeholder="Ex: Lona Frontlight 440g, Adesivo Vinil Fosco, Fachada ACM..."
+                    value={itemForm.name}
+                    onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
+                  />
+                </div>
+
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <Package size={13} className="text-blue" />
+                      <span>Tipo</span>
+                    </label>
+                    <select
+                      className="mp-select-styled"
+                      value={itemForm.type}
+                      onChange={(e) => setItemForm({ ...itemForm, type: e.target.value })}
+                    >
+                      <option value="product">📦 Produto Físico (Lonas, Adesivos, Placas)</option>
+                      <option value="service">🛠️ Serviço de Campo / Mão de Obra</option>
+                    </select>
                   </div>
 
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const res = await apiSaveMegaPrintItem(itemForm);
-                      if (res && res.success) {
-                        setIsItemModalOpen(false);
-                        loadData();
-                      }
-                    }}
-                    className="mp-item-form-modern"
-                  >
-                      {/* Bloco 1: Identificação & Modo */}
-                      <div className="mp-form-section-card">
-                        <div className="mp-form-group">
-                          <label>
-                            <Tag size={13} className="text-orange" />
-                            <span>Nome do Produto ou Serviço</span>
-                            <span className="mp-required-dot">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            className="mp-input-styled"
-                            placeholder="Ex: Lona Frontlight 440g, Adesivo Vinil Fosco, Fachada ACM..."
-                            value={itemForm.name}
-                            onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
-                          />
-                        </div>
+                  <div className="mp-form-group">
+                    <label>
+                      <Calculator size={13} className="text-orange" />
+                      <span>Modo de Cálculo Principal</span>
+                    </label>
+                    <select
+                      className="mp-select-styled"
+                      value={itemForm.calc_type}
+                      onChange={(e) => setItemForm({ ...itemForm, calc_type: e.target.value })}
+                    >
+                      <option value="m2">📐 Metro Quadrado (m²)</option>
+                      <option value="unit">📦 Unidade / Quantidade</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
 
-                          <div className="mp-form-grid-2">
-                            <div className="mp-form-group">
-                              <label>
-                                <Package size={13} className="text-blue" />
-                                <span>Tipo</span>
-                              </label>
-                              <select
-                                className="mp-select-styled"
-                                value={itemForm.type}
-                                onChange={(e) => setItemForm({ ...itemForm, type: e.target.value })}
-                              >
-                                <option value="product">📦 Produto Físico (Lonas, Adesivos, Placas)</option>
-                                <option value="service">🛠️ Serviço de Campo / Mão de Obra</option>
-                              </select>
-                            </div>
+              {/* Bloco 2: Categoria, Preço de Venda e Custo */}
+              <div className="mp-form-section-card">
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <Layers size={13} className="text-purple" />
+                      <span>Categoria</span>
+                    </label>
+                    <input
+                      type="text"
+                      list="mp-categories-list"
+                      className="mp-input-styled"
+                      placeholder="Ex: Lonas & Banners, Adesivos..."
+                      value={itemForm.category}
+                      onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
+                    />
+                    <datalist id="mp-categories-list">
+                      <option value="Lonas & Banners" />
+                      <option value="Adesivos & Vinis" />
+                      <option value="Placas & Sinalização" />
+                      <option value="Fachadas & ACM" />
+                      <option value="Papelaria & Cartões" />
+                      <option value="Brindes & Promocional" />
+                      <option value="Serviços & Instalação" />
+                    </datalist>
+                  </div>
 
-                            <div className="mp-form-group">
-                              <label>
-                                <Calculator size={13} className="text-orange" />
-                                <span>Modo de Cálculo Principal</span>
-                              </label>
-                              <select
-                                className="mp-select-styled"
-                                value={itemForm.calc_type}
-                                onChange={(e) => setItemForm({ ...itemForm, calc_type: e.target.value })}
-                              >
-                                <option value="m2">📐 Metro Quadrado (m²)</option>
-                                <option value="unit">📦 Unidade / Quantidade</option>
-                              </select>
-                            </div>
-                          </div>
-                        </div>
+                  <div className="mp-form-group">
+                    <label>
+                      <DollarSign size={13} className="text-emerald" />
+                      <span>Preço de Venda (R$)</span>
+                      <span className="mp-required-dot">*</span>
+                    </label>
+                    <div className="mp-input-currency-wrapper">
+                      <span className="mp-currency-prefix">R$</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        required
+                        className="mp-input-styled mp-input-with-prefix text-emerald font-bold"
+                        value={itemForm.price}
+                        onChange={(e) => setItemForm({ ...itemForm, price: parseFloat(e.target.value) || 0 })}
+                      />
+                    </div>
+                  </div>
+                </div>
 
-                            {/* Bloco 2: Categoria, Preço de Venda e Custo */}
-                            <div className="mp-form-section-card">
-                              <div className="mp-form-grid-2">
-                                <div className="mp-form-group">
-                                  <label>
-                                    <Layers size={13} className="text-purple" />
-                                    <span>Categoria</span>
-                                  </label>
-                                  <input
-                                    type="text"
-                                    list="mp-categories-list"
-                                    className="mp-input-styled"
-                                    placeholder="Ex: Lonas & Banners, Adesivos..."
-                                    value={itemForm.category}
-                                    onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
-                                  />
-                                  <datalist id="mp-categories-list">
-                                    <option value="Lonas & Banners" />
-                                    <option value="Adesivos & Vinis" />
-                                    <option value="Placas & Sinalização" />
-                                    <option value="Fachadas & ACM" />
-                                    <option value="Papelaria & Cartões" />
-                                    <option value="Brindes & Promocional" />
-                                    <option value="Serviços & Instalação" />
-                                  </datalist>
-                                </div>
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <Banknote size={13} className="text-slate" />
+                      <span>Custo Estimado (R$)</span>
+                    </label>
+                    <div className="mp-input-currency-wrapper">
+                      <span className="mp-currency-prefix">R$</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="mp-input-styled mp-input-with-prefix"
+                        value={itemForm.cost}
+                        onChange={(e) => setItemForm({ ...itemForm, cost: parseFloat(e.target.value) || 0 })}
+                      />
+                    </div>
+                  </div>
 
-                                <div className="mp-form-group">
-                                  <label>
-                                    <DollarSign size={13} className="text-emerald" />
-                                    <span>Preço de Venda (R$)</span>
-                                    <span className="mp-required-dot">*</span>
-                                  </label>
-                                  <div className="mp-input-currency-wrapper">
-                                    <span className="mp-currency-prefix">R$</span>
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      required
-                                      className="mp-input-styled mp-input-with-prefix text-emerald font-bold"
-                                      value={itemForm.price}
-                                      onChange={(e) => setItemForm({ ...itemForm, price: parseFloat(e.target.value) || 0 })}
-                                    />
-                                  </div>
-                                </div>
-                              </div>
+                  <div className="mp-form-group">
+                    <label>
+                      <Ruler size={13} className="text-cyan" />
+                      <span>Área Mínima ({itemForm.calc_type === 'm2' ? 'm²' : 'un'})</span>
+                    </label>
+                    <div className="mp-input-currency-wrapper">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        placeholder="0.0"
+                        className="mp-input-styled mp-input-with-suffix"
+                        value={itemForm.min_m2}
+                        onChange={(e) => setItemForm({ ...itemForm, min_m2: parseFloat(e.target.value) || 0 })}
+                      />
+                      <span className="mp-currency-suffix">{itemForm.calc_type === 'm2' ? 'm²' : 'un'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-                                <div className="mp-form-grid-2">
-                                  <div className="mp-form-group">
-                                    <label>
-                                      <Banknote size={13} className="text-slate" />
-                                      <span>Custo Estimado (R$)</span>
-                                    </label>
-                                    <div className="mp-input-currency-wrapper">
-                                      <span className="mp-currency-prefix">R$</span>
-                                      <input
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        className="mp-input-styled mp-input-with-prefix"
-                                        value={itemForm.cost}
-                                        onChange={(e) => setItemForm({ ...itemForm, cost: parseFloat(e.target.value) || 0 })}
-                                      />
-                                    </div>
-                                  </div>
-
-                                  <div className="mp-form-group">
-                                    <label>
-                                      <Ruler size={13} className="text-cyan" />
-                                      <span>Área Mínima ({itemForm.calc_type === 'm2' ? 'm²' : 'un'})</span>
-                                    </label>
-                                    <div className="mp-input-currency-wrapper">
-                                      <input
-                                        type="number"
-                                        step="0.1"
-                                        min="0"
-                                        placeholder="0.0"
-                                        className="mp-input-styled mp-input-with-suffix"
-                                        value={itemForm.min_m2}
-                                        onChange={(e) => setItemForm({ ...itemForm, min_m2: parseFloat(e.target.value) || 0 })}
-                                      />
-                                      <span className="mp-currency-suffix">{itemForm.calc_type === 'm2' ? 'm²' : 'un'}</span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-
-                                {/* Bloco 3: Especificações Técnicas */}
-                                <div className="mp-form-section-card">
-                                  <div className="mp-form-group">
+              {/* Bloco 3: Especificações Técnicas */}
+              <div className="mp-form-section-card">
+                <div className="mp-form-group">
                   <label>
-                                      <FileText size={13} className="text-slate" />
-                                      <span>Descrição / Especificações Técnicas</span>
-                                    </label>
-                                    <textarea
-                                      rows={3}
-                                      className="mp-textarea-styled"
-                                      placeholder="Detalhes do material, gramatura, acabamentos suportados (ex: ilhós a cada 30cm, laminação fosca, corte especial)..."
-                                      value={itemForm.description}
-                                      onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
-                                    />
-                                  </div>
-                                </div>
+                    <FileText size={13} className="text-slate" />
+                    <span>Descrição / Especificações Técnicas</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    className="mp-textarea-styled"
+                    placeholder="Detalhes do material, gramatura, acabamentos suportados (ex: ilhós a cada 30cm, laminação fosca, corte especial)..."
+                    value={itemForm.description}
+                    onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
+                  />
+                </div>
+              </div>
 
-                                    {/* Ações do Rodapé */}
-                                    <div className="mp-modal-actions mp-item-modal-actions">
-                                      <button
-                                        type="button"
-                                        className="mp-btn-cancel-modern"
-                                        onClick={() => setIsItemModalOpen(false)}
-                                      >
-                                        <X size={15} /> Cancelar
-                                      </button>
-                                        <button
-                                          type="submit"
-                                          className="mp-btn-action-primary-modern"
-                                        >
-                                          <CheckCircle size={16} /> {editingItem ? 'Salvar Alterações' : 'Salvar Item'}
-                                        </button>
-                                    </div>
-                                  </form>
-                                </div>
-                              </div>
+              {/* Ações do Rodapé */}
+              <div className="mp-modal-actions mp-item-modal-actions">
+                <button
+                  type="button"
+                  className="mp-btn-cancel-modern"
+                  onClick={() => setIsItemModalOpen(false)}
+                >
+                  <X size={15} /> Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="mp-btn-action-primary-modern"
+                >
+                  <CheckCircle size={16} /> {editingItem ? 'Salvar Alterações' : 'Salvar Item'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
-                            </div>
-                            );
+    </div>
+  );
 }
 
-                            // Subcomponente de Item na visualização em Lista (Inspirado no print 5)
-                            function QuoteListItem({quote, onPreview, onWhatsApp, onConvert, onEdit, onDelete}) {
+// Subcomponente de Item na visualização em Lista (Inspirado no print 5)
+function QuoteListItem({ quote, onPreview, onWhatsApp, onConvert, onEdit, onDelete }) {
   const initials = (quote.client_name || 'MP')
-                            .split(' ')
+    .split(' ')
     .map((n) => n[0])
-                            .slice(0, 2)
-                            .join('')
-                            .toUpperCase();
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
 
-                            const totalItems = (quote.items || []).length;
+  const totalItems = (quote.items || []).length;
 
-                            return (
-                            <div className="mp-list-item-row">
-                              <div className="mp-lir-avatar">{initials}</div>
-                              <div className="mp-lir-client">
-                                <strong className="mp-lir-name">{quote.client_name}</strong>
-                                <span className="mp-lir-sub">
-                                  Nº {quote.code} • Emissão: {formatDateBR(quote.issue_date)} • Validade: {formatDateBR(quote.expiry_date)}
-                                </span>
-                              </div>
+  return (
+    <div className="mp-list-item-row">
+      <div className="mp-lir-avatar">{initials}</div>
+      <div className="mp-lir-client">
+        <strong className="mp-lir-name">{quote.client_name}</strong>
+        <span className="mp-lir-sub">
+          Nº {quote.code} • Emissão: {formatDateBR(quote.issue_date)} • Validade: {formatDateBR(quote.expiry_date)}
+        </span>
+      </div>
 
-                              <div className="mp-lir-metric">
-                                <span className="mp-lir-lbl">TOTAL</span>
-                                <strong className="mp-lir-val">R$ {Number(quote.total).toFixed(2)}</strong>
-                              </div>
+      <div className="mp-lir-metric">
+        <span className="mp-lir-lbl">TOTAL</span>
+        <strong className="mp-lir-val">R$ {Number(quote.total).toFixed(2)}</strong>
+      </div>
 
-                              <div className="mp-lir-items">
-                                <span className="mp-lir-lbl">ITENS</span>
-                                <span className="mp-lir-items-tag">{totalItems} ({totalItems}P / 0S)</span>
-                              </div>
+      <div className="mp-lir-items">
+        <span className="mp-lir-lbl">ITENS</span>
+        <span className="mp-lir-items-tag">{totalItems} ({totalItems}P / 0S)</span>
+      </div>
 
-                              <div className="mp-lir-status">
-                                <span className={`mp-badge ${quote.status === 'Aprovado' ? 'mp-badge-approved' : 'mp-badge-pending'}`}>
-                                  {quote.status}
-                                </span>
-                              </div>
+      <div className="mp-lir-status">
+        <span className={`mp-badge ${quote.status === 'Aprovado' ? 'mp-badge-approved' : 'mp-badge-pending'}`}>
+          {quote.status}
+        </span>
+      </div>
 
-                              <div className="mp-lir-actions">
-                                <button type="button" className="mp-btn-icon" onClick={onPreview} title="Ver Proposta">
-                                  <Eye size={15} />
-                                </button>
-                                <button type="button" className="mp-btn-icon text-green" onClick={onWhatsApp} title="WhatsApp">
-                                  <Share2 size={15} />
-                                </button>
-                                {quote.status !== 'Aprovado' && (
-                                  <button type="button" className="mp-btn-icon text-orange" onClick={onConvert} title="Aprovar">
-                                    <CheckCircle size={15} />
-                                  </button>
-                                )}
-                                <button type="button" className="mp-btn-icon" onClick={onEdit} title="Editar">
-                                  <Edit size={15} />
-                                </button>
-                                <button type="button" className="mp-btn-icon text-danger" onClick={onDelete} title="Excluir">
-                                  <Trash2 size={15} />
-                                </button>
-                              </div>
-                            </div>
-                            );
+      <div className="mp-lir-actions">
+        <button type="button" className="mp-btn-icon" onClick={onPreview} title="Ver Proposta">
+          <Eye size={15} />
+        </button>
+        <button type="button" className="mp-btn-icon text-green" onClick={onWhatsApp} title="WhatsApp">
+          <Share2 size={15} />
+        </button>
+        {quote.status !== 'Aprovado' && (
+          <button type="button" className="mp-btn-icon text-orange" onClick={onConvert} title="Aprovar">
+            <CheckCircle size={15} />
+          </button>
+        )}
+        <button type="button" className="mp-btn-icon" onClick={onEdit} title="Editar">
+          <Edit size={15} />
+        </button>
+        <button type="button" className="mp-btn-icon text-danger" onClick={onDelete} title="Excluir">
+          <Trash2 size={15} />
+        </button>
+      </div>
+    </div>
+  );
 }

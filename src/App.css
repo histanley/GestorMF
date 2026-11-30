@@ -58797,3 +58797,62 @@ body.light-theme .mp-btn-cancel-modern:hover {
 .mp-btn-action-primary-modern:active {
   transform: translateY(0);
 }
+
+/* Catálogo Mega Print: Botão Secundário & Filtros */
+.mp-btn-action-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.mp-btn-action-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+.mp-btn-action-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+body.light-theme .mp-btn-action-secondary {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+body.light-theme .mp-btn-action-secondary:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+body.light-theme .mp-empty-catalog-box {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+body.light-theme .mp-empty-catalog-box h4 {
+  color: #0f172a !important;
+}
+body.light-theme .mp-empty-catalog-box p {
+  color: #64748b !important;
+}
+
+body.light-theme .mp-filter-chip {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #e2e8f0 !important;
+}
+body.light-theme .mp-filter-chip.active {
+  background: #ea580c !important;
+  color: #ffffff !important;
+  border-color: #ea580c !important;
+}
+
