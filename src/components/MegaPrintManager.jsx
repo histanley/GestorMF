@@ -247,6 +247,23 @@ export default function MegaPrintManager({
     total: 0
   });
 
+  // Cadastro Rápido de Produto / Serviço dentro da janela de Novo Orçamento
+  const [showQuickItemCreator, setShowQuickItemCreator] = useState(false);
+  const [quickItemSaving, setQuickItemSaving] = useState(false);
+  const [quickItemForm, setQuickItemForm] = useState({
+    name: '',
+    type: 'product',
+    calc_type: 'm2',
+    category: 'Impressão',
+    price: ''
+  });
+
+  useEffect(() => {
+    if (!isQuoteModalOpen) {
+      setShowQuickItemCreator(false);
+    }
+  }, [isQuoteModalOpen]);
+
   // Formulário de Cadastro de Produto / Serviço
   const [itemForm, setItemForm] = useState({
     id: '',
@@ -460,14 +477,14 @@ export default function MegaPrintManager({
       const parsedItems = Array.isArray(sale.items)
         ? sale.items
         : typeof sale.items_json === 'string'
-        ? (() => {
+          ? (() => {
             try {
               return JSON.parse(sale.items_json);
             } catch {
               return [];
             }
           })()
-        : [];
+          : [];
 
       return {
         ...sale,
@@ -885,6 +902,96 @@ export default function MegaPrintManager({
     };
 
     setPreviewQuote(syntheticQuote);
+  };
+
+  // Cadastro rápido de Produto/Serviço diretamente durante a confecção do orçamento
+  const handleSaveQuickItem = async () => {
+    const trimmedName = quickItemForm.name.trim();
+    if (!trimmedName) {
+      alertDialog({
+        title: 'Nome obrigatório',
+        message: 'Digite o nome do produto ou serviço para cadastrar.',
+        variant: 'warning'
+      });
+      return;
+    }
+
+    setQuickItemSaving(true);
+    try {
+      const calcType = quickItemForm.calc_type || 'm2';
+      const parsedPrice = parseFloat(String(quickItemForm.price || '0').replace(',', '.')) || 0;
+      const payload = {
+        name: trimmedName,
+        type: quickItemForm.type || 'product',
+        calc_type: calcType,
+        category: quickItemForm.category.trim() || 'Impressão',
+        price: parsedPrice,
+        cost: 0,
+        unit_label: calcType === 'm2' ? 'm²' : 'un',
+        min_m2: 0,
+        description: '',
+        stock_qty: 0,
+        active: 1
+      };
+
+      const res = await apiSaveMegaPrintItem(payload);
+      if (res && res.success) {
+        const createdId = res.id || `mpi-${Date.now()}`;
+        const createdItem = { ...payload, id: createdId };
+
+        // Atualiza catálogo local imediatamente e já seleciona no orçamento
+        setItems((prev) => [createdItem, ...prev]);
+
+        setNewItemRow((prev) => {
+          const qty = parseFloat(prev.quantity) || 1;
+          let m2 = 0;
+          let total = 0;
+          if (calcType === 'm2') {
+            const w = parseFloat(prev.width) || 0;
+            const h = parseFloat(prev.height) || 0;
+            m2 = parseFloat((w * h).toFixed(2));
+            total = parseFloat((m2 * parsedPrice * qty).toFixed(2));
+          } else {
+            total = parseFloat((qty * parsedPrice).toFixed(2));
+          }
+
+          return {
+            ...prev,
+            item_id: createdId,
+            name: createdItem.name,
+            category: createdItem.category,
+            calc_type: calcType,
+            unit_price: parsedPrice,
+            m2,
+            total
+          };
+        });
+
+        setQuickItemForm({
+          name: '',
+          type: 'product',
+          calc_type: calcType,
+          category: 'Impressão',
+          price: ''
+        });
+        setShowQuickItemCreator(false);
+      } else {
+        alertDialog({
+          title: 'Erro ao cadastrar',
+          message: res?.error || 'Não foi possível salvar o produto/serviço no catálogo.',
+          variant: 'danger'
+        });
+      }
+    } catch (err) {
+      console.error('Erro ao cadastrar produto rápido:', err);
+      alertDialog({
+        title: 'Erro de conexão',
+        message: 'Não foi possível salvar o produto/serviço agora.',
+        variant: 'danger'
+      });
+    } finally {
+      setQuickItemSaving(false);
+    }
   };
 
   // Ao selecionar um produto/serviço no dropdown rápido
@@ -3256,14 +3363,153 @@ export default function MegaPrintManager({
 
                 {/* ADICIONADOR DE NOVO ITEM */}
                 <div className="mp-add-item-box">
+                  {/* CADASTRO RÁPIDO INLINE DE PRODUTO OU SERVIÇO */}
+                  {showQuickItemCreator && (
+                    <div className="mp-quick-item-card">
+                      <div className="mp-quick-item-head">
+                        <div className="mp-quick-item-title">
+                          <Sparkles size={14} className="text-orange" />
+                          <strong>Cadastro Rápido de Produto ou Serviço</strong>
+                          <span>Digite apenas o nome (os demais campos são opcionais)</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="mp-quick-item-close"
+                          onClick={() => setShowQuickItemCreator(false)}
+                          title="Fechar cadastro rápido"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+
+                      <div className="mp-quick-item-name-row">
+                        <div className="mp-form-group" style={{ flex: 1 }}>
+                          <label>Nome do Produto ou Serviço *</label>
+                          <input
+                            type="text"
+                            autoFocus
+                            placeholder="Ex: Adesivo Jateado, Placa PVC 3mm, Criação de Arte..."
+                            value={quickItemForm.name}
+                            onChange={(e) => setQuickItemForm({ ...quickItemForm, name: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveQuickItem();
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mp-quick-item-opt-row">
+                        <div className="mp-form-group">
+                          <label>Modo de Cálculo</label>
+                          <select
+                            value={quickItemForm.calc_type}
+                            onChange={(e) => setQuickItemForm({ ...quickItemForm, calc_type: e.target.value })}
+                          >
+                            <option value="m2">📐 Metro Quadrado (m²)</option>
+                            <option value="unit">📦 Unidade (un)</option>
+                          </select>
+                        </div>
+
+                        <div className="mp-form-group">
+                          <label>Tipo</label>
+                          <select
+                            value={quickItemForm.type}
+                            onChange={(e) => setQuickItemForm({ ...quickItemForm, type: e.target.value })}
+                          >
+                            <option value="product">Produto</option>
+                            <option value="service">Serviço</option>
+                          </select>
+                        </div>
+
+                        <div className="mp-form-group">
+                          <label>Preço Padrão R$ (Opcional)</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            placeholder="0,00"
+                            value={quickItemForm.price}
+                            onChange={(e) => setQuickItemForm({ ...quickItemForm, price: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveQuickItem();
+                              }
+                            }}
+                          />
+                        </div>
+
+                        <div className="mp-form-group">
+                          <label>Categoria (Opcional)</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: Lonas, Adesivos..."
+                            value={quickItemForm.category}
+                            onChange={(e) => setQuickItemForm({ ...quickItemForm, category: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveQuickItem();
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mp-quick-item-actions">
+                        <button
+                          type="button"
+                          className="mp-quick-item-cancel"
+                          onClick={() => setShowQuickItemCreator(false)}
+                          disabled={quickItemSaving}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          className="mp-quick-item-save"
+                          onClick={handleSaveQuickItem}
+                          disabled={quickItemSaving || !quickItemForm.name.trim()}
+                        >
+                          <Plus size={14} />
+                          {quickItemSaving ? 'Salvando...' : 'Salvar e Selecionar'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="mp-form-grid-4">
                     <div className="mp-form-group mp-col-span-2">
-                      <label>Catálogo Rápido (Selecione um Produto ou Serviço)</label>
+                      <div className="mp-catalog-label-row">
+                        <label>Catálogo Rápido (Selecione um Produto ou Serviço)</label>
+                        <button
+                          type="button"
+                          className={`mp-btn-quick-item ${showQuickItemCreator ? 'is-open' : ''}`}
+                          onClick={() => {
+                            if (!showQuickItemCreator) {
+                              setQuickItemForm({
+                                name: '',
+                                type: 'product',
+                                calc_type: newItemRow.calc_type || 'm2',
+                                category: 'Impressão',
+                                price: ''
+                              });
+                            }
+                            setShowQuickItemCreator((v) => !v);
+                          }}
+                          title="Cadastrar um novo produto ou serviço no catálogo sem sair do orçamento"
+                        >
+                          <Plus size={13} /> Novo Produto / Serviço
+                        </button>
+                      </div>
                       <select
                         value={newItemRow.item_id}
                         onChange={(e) => handleSelectCatalogItem(e.target.value)}
                       >
-                        <option value="">+ Selecionar do Catálogo ou digitar avulso...</option>
+                        <option value="">+ Selecionar do Catálogo...</option>
                         {items.map((it) => (
                           <option key={it.id} value={it.id}>
                             {it.name} — R$ {Number(it.price).toFixed(2)} ({it.calc_type === 'm2' ? 'por m²' : 'por un'})

@@ -62951,3 +62951,207 @@ body.light-theme .mpr-axis-text {
   }
 }
 
+/* ========================================================================== */
+/* CADASTRO RÁPIDO DE PRODUTO/SERVIÇO NA JANELA DE NOVO ORÇAMENTO             */
+/* ========================================================================== */
+
+.mp-catalog-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.mp-catalog-label-row label {
+  margin-bottom: 0 !important;
+}
+
+.mp-btn-quick-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.24rem 0.62rem;
+  border-radius: 7px;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  background: rgba(249, 115, 22, 0.12);
+  color: #fb923c;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.mp-btn-quick-item:hover,
+.mp-btn-quick-item.is-open {
+  background: #f97316;
+  border-color: #f97316;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35);
+}
+
+.mp-quick-item-card {
+  background: linear-gradient(135deg, rgba(18, 28, 52, 0.96) 0%, rgba(15, 23, 42, 0.96) 100%);
+  border: 1.5px solid rgba(249, 115, 22, 0.45);
+  border-radius: 12px;
+  padding: 0.95rem 1.05rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 18px rgba(249, 115, 22, 0.12);
+  animation: fadeIn 0.2s ease;
+}
+
+.mp-quick-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.mp-quick-item-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.mp-quick-item-title strong {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mp-quick-item-title span {
+  font-size: 0.73rem;
+  color: #94a3b8;
+}
+
+.mp-quick-item-close {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mp-quick-item-close:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
+}
+
+.mp-quick-item-name-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.mp-quick-item-opt-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 780px) {
+  .mp-quick-item-opt-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mp-quick-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  padding-top: 0.25rem;
+}
+
+.mp-quick-item-cancel {
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mp-quick-item-cancel:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.mp-quick-item-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.48rem 1rem;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(249, 115, 22, 0.35);
+  transition: all 0.18s ease;
+}
+
+.mp-quick-item-save:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.mp-quick-item-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Light Theme — Cadastro Rápido */
+body.light-theme .mp-btn-quick-item {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #c2410c;
+}
+
+body.light-theme .mp-btn-quick-item:hover,
+body.light-theme .mp-btn-quick-item.is-open {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
+body.light-theme .mp-quick-item-card {
+  background: linear-gradient(135deg, #fff7ed 0%, #ffffff 100%);
+  border-color: #fb923c;
+  box-shadow: 0 6px 18px rgba(234, 88, 12, 0.1);
+}
+
+body.light-theme .mp-quick-item-title strong {
+  color: #0f172a;
+}
+
+body.light-theme .mp-quick-item-title span {
+  color: #64748b;
+}
+
+body.light-theme .mp-quick-item-cancel {
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+body.light-theme .mp-quick-item-cancel:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
