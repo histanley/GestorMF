@@ -36,6 +36,10 @@ import {
   User,
   Camera,
   Printer,
+  Flame,
+  ShoppingBag,
+  Layers,
+  BarChart3,
 } from 'lucide-react';
 
 import MapView from './components/MapView';
@@ -46,6 +50,7 @@ import AdminCenter from './components/AdminCenter';
 import CollaboratorSpace from './components/CollaboratorSpace';
 import EquipmentRentalManager from './components/EquipmentRentalManager';
 import MegaPrintManager from './components/MegaPrintManager';
+import MegaPrintCollaboratorSpace from './components/MegaPrintCollaboratorSpace';
 import SmartHeaderGreeting from './components/SmartHeaderGreeting';
 import MissionModal from './components/MissionModal';
 import MissionDetailModal from './components/MissionDetailModal';
@@ -106,6 +111,7 @@ import {
   apiRespondExtraHours,
   apiUpdatePixKey,
   apiUpdateExtraHoursAvailability,
+  apiGetMegaPrintData,
 } from './utils/api';
 import {
   sendPushNotification,
@@ -315,24 +321,63 @@ export default function App() {
   // Apenas colaboradores da Mega Print e Administradores possuem acesso ao módulo comercial Mega Print
   const canAccessMegaPrint = isAdminUser || isMegaPrintMember;
 
+  // Colaborador exclusivo da Mega Print (sem privilégios de Admin global):
+  // acessa nativamente apenas o módulo Mega Print (menu principal transformado) e seu Meu Espaço Mega Print
+  const isMegaPrintOnlyUser = Boolean(isMegaPrintMember && !isAdminUser);
+
+  const [megaPrintSubTab, setMegaPrintSubTab] = useState('queue'); // 'queue' | 'quotes' | 'sales' | 'items' | 'clients' | 'reports'
+  const [megaPrintSnapshot, setMegaPrintSnapshot] = useState({
+    quotes: [],
+    sales: [],
+    items: [],
+    clients: [],
+    activeQueueCount: 0,
+  });
+
+  // Carrega dados da Mega Print no início para o colaborador Mega Print ter contadores e Meu Espaço prontos
+  useEffect(() => {
+    if (!currentUser || !isMegaPrintOnlyUser) return;
+    let active = true;
+    apiGetMegaPrintData()
+      .then((res) => {
+        if (!active || !res || !res.success) return;
+        const salesArr = res.sales || [];
+        const activeQueueCount = salesArr.filter(
+          (s) => (s.production_status || 'Aguardando Arte') !== 'Entregue'
+        ).length;
+        setMegaPrintSnapshot({
+          quotes: res.quotes || [],
+          sales: salesArr,
+          items: res.items || [],
+          clients: res.clients || [],
+          activeQueueCount,
+        });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentUser, isMegaPrintOnlyUser]);
+
   // Protege e direciona abas conforme permissões:
   useEffect(() => {
     if (isAdminUser && activeTab === 'me') {
       setActiveTab('admin');
     }
     if (!isAdminUser && activeTab === 'admin') {
-      setActiveTab('me');
+      setActiveTab(isMegaPrintOnlyUser ? 'megaprint' : 'me');
+    }
+    if (isMegaPrintOnlyUser && activeTab !== 'megaprint' && activeTab !== 'me') {
+      setActiveTab('megaprint');
     }
     if (!canManageFleetAndTeams && (activeTab === 'vehicles' || activeTab === 'teams')) {
-      setActiveTab('map');
+      setActiveTab(isMegaPrintOnlyUser ? 'megaprint' : 'map');
     }
     if (!canManageRentals && activeTab === 'rentals') {
-      setActiveTab(isAdminUser ? 'admin' : 'me');
+      setActiveTab(isAdminUser ? 'admin' : isMegaPrintOnlyUser ? 'megaprint' : 'me');
     }
     if (!canAccessMegaPrint && activeTab === 'megaprint') {
       setActiveTab(isAdminUser ? 'admin' : 'map');
     }
-  }, [isAdminUser, canManageFleetAndTeams, canManageRentals, canAccessMegaPrint, activeTab]);
+  }, [isAdminUser, isMegaPrintOnlyUser, canManageFleetAndTeams, canManageRentals, canAccessMegaPrint, activeTab]);
 
   const [roles, setRoles] = useState(() => {
     const saved = localStorage.getItem('gestormf_roles');
@@ -2627,21 +2672,21 @@ export default function App() {
 
           <div
             className="brand-badge-box"
-            onClick={() => setActiveTab('map')}
-            title="Ir para Mapa & Frotas"
+            onClick={() => setActiveTab(isMegaPrintOnlyUser ? 'megaprint' : 'map')}
+            title={isMegaPrintOnlyUser ? 'Ir para Mega Print (Fila de Produção)' : 'Ir para Mapa & Frotas'}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setActiveTab('map');
+                setActiveTab(isMegaPrintOnlyUser ? 'megaprint' : 'map');
               }
             }}
             style={{ cursor: 'pointer' }}
           >
             <img
               src={currentLogo}
-              alt="Mega Gestão - Ir para Mapa & Frotas"
+              alt={isMegaPrintOnlyUser ? 'Mega Print - Ir para Central Comercial' : 'Mega Gestão - Ir para Mapa & Frotas'}
               className="brand-logo-img"
             />
           </div>
@@ -2649,16 +2694,103 @@ export default function App() {
 
         {/* Abas Principais (Menu Moderno para Telas Maiores) */}
         <nav className="nav-tabs-container" aria-label="Menu principal">
-          <button
-            className={`tab-btn ${activeTab === 'map' ? 'active' : ''}`}
-            onClick={() => setActiveTab('map')}
-          >
-            <span className="tab-icon-box">
-              <Navigation size={15} />
-            </span>
-            <span className="tab-label">Mapa &amp; Frotas</span>
-            <span className="tab-badge">{countAtivas}</span>
-          </button>
+          {isMegaPrintOnlyUser ? (
+            <>
+              <button
+                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'queue' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('queue'); }}
+                title="Fila de Produção e Acompanhamento de Serviços"
+              >
+                <span className="tab-icon-box">
+                  <Flame size={15} />
+                </span>
+                <span className="tab-label">Fila de Produção</span>
+                <span className="tab-badge">{megaPrintSnapshot.activeQueueCount}</span>
+              </button>
+
+              <button
+                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'quotes' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('quotes'); }}
+                title="Gestão e Emissão de Orçamentos Mega Print"
+              >
+                <span className="tab-icon-box">
+                  <FileText size={15} />
+                </span>
+                <span className="tab-label">Orçamentos</span>
+                <span className="tab-badge">{megaPrintSnapshot.quotes.length}</span>
+              </button>
+
+              <button
+                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'sales' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('sales'); }}
+                title="Pedidos Aprovados, Vendas e Entrega"
+              >
+                <span className="tab-icon-box">
+                  <ShoppingBag size={15} />
+                </span>
+                <span className="tab-label">Vendas &amp; Produção</span>
+                <span className="tab-badge">{megaPrintSnapshot.sales.length}</span>
+              </button>
+
+              <button
+                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'items' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('items'); }}
+                title="Cadastro de Produtos, Materiais e Serviços"
+              >
+                <span className="tab-icon-box">
+                  <Layers size={15} />
+                </span>
+                <span className="tab-label">Produtos &amp; Serviços</span>
+                <span className="tab-badge">{megaPrintSnapshot.items.length}</span>
+              </button>
+
+              <button
+                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'clients' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('clients'); }}
+                title="Base de Clientes Mega Print"
+              >
+                <span className="tab-icon-box">
+                  <Users size={15} />
+                </span>
+                <span className="tab-label">Clientes</span>
+                <span className="tab-badge">{megaPrintSnapshot.clients.length}</span>
+              </button>
+
+              <button
+                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'reports' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('reports'); }}
+                title="Indicadores e Relatórios Comerciais"
+              >
+                <span className="tab-icon-box">
+                  <BarChart3 size={15} />
+                </span>
+                <span className="tab-label">Relatórios</span>
+                <span className="tab-badge tab-badge-bi">BI</span>
+              </button>
+
+              <button
+                className={`tab-btn ${activeTab === 'me' ? 'active' : ''}`}
+                onClick={() => setActiveTab('me')}
+                title="Meu Espaço Mega Print: Gamificação CMYK, Conquistas e PIX"
+              >
+                <span className="tab-icon-box">
+                  <Sparkles size={15} />
+                </span>
+                <span className="tab-label">Meu Espaço</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className={`tab-btn ${activeTab === 'map' ? 'active' : ''}`}
+                onClick={() => setActiveTab('map')}
+              >
+                <span className="tab-icon-box">
+                  <Navigation size={15} />
+                </span>
+                <span className="tab-label">Mapa &amp; Frotas</span>
+                <span className="tab-badge">{countAtivas}</span>
+              </button>
 
           <button
             className={`tab-btn ${activeTab === 'board' ? 'active' : ''}`}
@@ -2761,6 +2893,8 @@ export default function App() {
               </span>
               <span className="tab-label">Meu Espaço</span>
             </button>
+          )}
+            </>
           )}
         </nav>
 
@@ -2916,14 +3050,79 @@ export default function App() {
             </div>
 
             <nav className="md-nav-links">
-              <button
-                className={`md-nav-item ${activeTab === 'map' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('map'); setIsMobileDrawerOpen(false); }}
-              >
-                <Navigation size={18} />
-                <span>Mapa &amp; Frotas</span>
-                <span className="md-nav-badge">{countAtivas}</span>
-              </button>
+              {isMegaPrintOnlyUser ? (
+                <>
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'queue' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('queue'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <Flame size={18} />
+                    <span>Fila de Produção</span>
+                    <span className="md-nav-badge">{megaPrintSnapshot.activeQueueCount}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'quotes' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('quotes'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <FileText size={18} />
+                    <span>Orçamentos</span>
+                    <span className="md-nav-badge">{megaPrintSnapshot.quotes.length}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'sales' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('sales'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <ShoppingBag size={18} />
+                    <span>Vendas &amp; Produção</span>
+                    <span className="md-nav-badge">{megaPrintSnapshot.sales.length}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'items' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('items'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <Layers size={18} />
+                    <span>Produtos &amp; Serviços</span>
+                    <span className="md-nav-badge">{megaPrintSnapshot.items.length}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'clients' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('clients'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <Users size={18} />
+                    <span>Clientes</span>
+                    <span className="md-nav-badge">{megaPrintSnapshot.clients.length}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'reports' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('reports'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <BarChart3 size={18} />
+                    <span>Relatórios BI</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'me' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('me'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <Sparkles size={18} />
+                    <span>Meu Espaço (Mega Print)</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    className={`md-nav-item ${activeTab === 'map' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('map'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <Navigation size={18} />
+                    <span>Mapa &amp; Frotas</span>
+                    <span className="md-nav-badge">{countAtivas}</span>
+                  </button>
 
               <button
                 className={`md-nav-item ${activeTab === 'board' ? 'active' : ''}`}
@@ -2997,6 +3196,8 @@ export default function App() {
                   <Sparkles size={18} />
                   <span>Meu Espaço (Colaborador)</span>
                 </button>
+              )}
+                </>
               )}
             </nav>
 
@@ -3136,7 +3337,7 @@ export default function App() {
       )}
 
       {/* ALERTA EM TEMPO REAL: NOVA MISSÃO ATRIBUÍDA */}
-      {incomingMissionAlert && (
+      {!isMegaPrintOnlyUser && incomingMissionAlert && (
         <div className="incoming-mission-alert-banner">
           <div className="imab-left">
             <div className="imab-icon-pulse">
@@ -3266,6 +3467,11 @@ export default function App() {
           activeTab={activeTab}
           onNavigateTab={(tab) => setActiveTab(tab)}
           onOpenDetailMission={(m) => setDetailMissionId(typeof m === 'object' ? m.id : m)}
+          isMegaPrintOnly={isMegaPrintOnlyUser}
+          megaPrintStats={{
+            activeQueueCount: megaPrintSnapshot.activeQueueCount,
+            quotesCount: megaPrintSnapshot.quotes.length
+          }}
         />
 
         {/* ALERTA DE HORAS EXTRAS PENDENTES (Para Administradores fora da aba admin) */}
@@ -3290,7 +3496,7 @@ export default function App() {
         )}
 
         {/* ABA 1: MAPA E MONITORAMENTO DE MISSÕES EM TEMPO REAL (Prioritária) */}
-        {activeTab === 'map' && (
+        {!isMegaPrintOnlyUser && activeTab === 'map' && (
           <div className="map-view-layout">
             {/* Barra Lateral com Lista de Missões e Resumo do Dia */}
             <aside className="map-missions-sidebar">
@@ -3481,7 +3687,7 @@ export default function App() {
         )}
 
         {/* ABA 2: TABELA DE SERVIÇO (Idêntica e modernizada da foto) */}
-        {activeTab === 'board' && (
+        {!isMegaPrintOnlyUser && activeTab === 'board' && (
           <ServiceBoard
             missions={missions}
             vehicles={vehicles}
@@ -3563,18 +3769,34 @@ export default function App() {
           />
         )}
 
-        {/* ABA 6: MEU ESPAÇO (Área Individual do Colaborador - Apenas para Colaboradores) */}
+        {/* ABA 6: MEU ESPAÇO (Área Individual do Colaborador - MegaFilmes ou Mega Print independente) */}
         {activeTab === 'me' && !isAdminUser && (
-          <CollaboratorSpace
-            currentUser={currentUser}
-            members={members}
-            missions={missions}
-            onReloadMissions={reloadServerMissions}
-            onUpdatePixKey={handleUpdatePixKey}
-            onUpdateMember={handleUpdateMember}
-            onUpdateAvailability={handleUpdateMemberAvailability}
-            onSaveMission={handleSaveMission}
-          />
+          isMegaPrintOnlyUser ? (
+            <MegaPrintCollaboratorSpace
+              currentUser={currentUser}
+              members={members}
+              quotes={megaPrintSnapshot.quotes}
+              sales={megaPrintSnapshot.sales}
+              items={megaPrintSnapshot.items}
+              clients={megaPrintSnapshot.clients}
+              onUpdatePixKey={handleUpdatePixKey}
+              onNavigateMegaPrintTab={(subTab) => {
+                setMegaPrintSubTab(subTab);
+                setActiveTab('megaprint');
+              }}
+            />
+          ) : (
+            <CollaboratorSpace
+              currentUser={currentUser}
+              members={members}
+              missions={missions}
+              onReloadMissions={reloadServerMissions}
+              onUpdatePixKey={handleUpdatePixKey}
+              onUpdateMember={handleUpdateMember}
+              onUpdateAvailability={handleUpdateMemberAvailability}
+              onSaveMission={handleSaveMission}
+            />
+          )
         )}
 
         {/* ABA 7: ALUGUEL DE EQUIPAMENTOS (Apenas Gestores e Administradores) */}
@@ -3590,6 +3812,10 @@ export default function App() {
             userRole={userRole}
             isAdminUser={isAdminUser}
             isMegaPrintMember={isMegaPrintMember}
+            controlledSubTab={isMegaPrintOnlyUser ? megaPrintSubTab : null}
+            onChangeSubTab={isMegaPrintOnlyUser ? setMegaPrintSubTab : null}
+            hideSubNavTabs={isMegaPrintOnlyUser}
+            onDataSync={setMegaPrintSnapshot}
           />
         )}
       </main>

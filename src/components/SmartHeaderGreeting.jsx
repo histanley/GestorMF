@@ -20,6 +20,7 @@ import {
   Users,
   Radio,
   Zap,
+  Printer,
 } from 'lucide-react';
 import { formatDateBR, getMissionCode } from '../utils/geo';
 import { isNativeApp } from '../utils/nativeBridge';
@@ -141,6 +142,8 @@ export default function SmartHeaderGreeting({
   activeTab = 'map',
   onNavigateTab = () => { },
   onOpenDetailMission = null,
+  isMegaPrintOnly = false,
+  megaPrintStats = null,
 }) {
   // Ocultar em celulares (iOS e Android / Telas Mobile)
   const [isMobileDevice, setIsMobileDevice] = useState(() => {
@@ -516,8 +519,28 @@ export default function SmartHeaderGreeting({
           </div>
         </div>
 
-        {/* CÁPSULA B: MISSÃO EM DESTAQUE / PAUTA DO MOMENTO */}
-        {featuredMission ? (
+        {/* CÁPSULA B: MISSÃO EM DESTAQUE (MEGAFILMES) OU STATUS DA GRÁFICA (MEGA PRINT ONLY) */}
+        {isMegaPrintOnly ? (
+          <div
+            className="sh-capsule sh-standby-capsule is-clickable"
+            onClick={() => onNavigateTab('megaprint')}
+            title="Ir para o Módulo Mega Print"
+            role="button"
+            tabIndex={0}
+          >
+            <div className="sh-standby-icon" style={{ color: '#fb923c' }}>
+              <Printer size={17} />
+            </div>
+            <div className="sh-standby-content">
+              <strong>Mega Print • Comunicação Visual</strong>
+              <small>
+                {megaPrintStats
+                  ? `${megaPrintStats.activeQueueCount || 0} OS na fila • ${megaPrintStats.quotesCount || 0} orçamento(s)`
+                  : 'Gráfica Rápida & Produção CMYK'}
+              </small>
+            </div>
+          </div>
+        ) : featuredMission ? (
           <div
             className={`sh-capsule sh-mission-capsule is-clickable status-${featuredMission.type}`}
             onClick={() => onOpenDetailMission && onOpenDetailMission(featuredMission.mission)}
@@ -626,14 +649,33 @@ export default function SmartHeaderGreeting({
                 type="button"
                 className="sh-hero-action-btn me-mode"
                 onClick={() => onNavigateTab('me')}
-                title="Ver meu extrato financeiro, diárias, chave PIX e disponibilidade"
+                title={
+                  isMegaPrintOnly
+                    ? 'Ver meu Espaço Mega Print, XP CMYK, conquistas e chave PIX'
+                    : 'Ver meu extrato financeiro, diárias, chave PIX e disponibilidade'
+                }
               >
                 <div className="sh-action-icon-circle">
                   <Sparkles size={15} />
                 </div>
                 <div className="sh-action-text-col">
                   <span className="sh-action-primary">Meu Espaço</span>
-                  <span className="sh-action-secondary">Extrato &amp; PIX</span>
+                  <span className="sh-action-secondary">{isMegaPrintOnly ? 'XP CMYK & PIX' : 'Extrato & PIX'}</span>
+                </div>
+              </button>
+            ) : isMegaPrintOnly ? (
+              <button
+                type="button"
+                className="sh-hero-action-btn map-mode"
+                onClick={() => onNavigateTab('megaprint')}
+                title="Voltar para o módulo operacional Mega Print"
+              >
+                <div className="sh-action-icon-circle">
+                  <Printer size={15} />
+                </div>
+                <div className="sh-action-text-col">
+                  <span className="sh-action-primary">Mega Print</span>
+                  <span className="sh-action-secondary">Fila &amp; Vendas</span>
                 </div>
               </button>
             ) : (
