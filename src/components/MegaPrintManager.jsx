@@ -64,7 +64,8 @@ import {
   LayoutGrid,
   List,
   ArrowUpDown,
-  SlidersHorizontal
+  SlidersHorizontal,
+  BarChart3
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -84,6 +85,7 @@ import { alertDialog, confirmDialog } from '../utils/dialog';
 import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
 import MegaPrintProposalModal from './MegaPrintProposalModal';
 import MegaPrintClientHistoryModal from './MegaPrintClientHistoryModal';
+import MegaPrintReports from './MegaPrintReports';
 
 const PAYMENT_OPTIONS = [
   { label: 'Pix à Vista', desc: 'Pagamento integral na aprovação', icon: QrCode },
@@ -156,7 +158,7 @@ export default function MegaPrintManager({
 
   // Redirecionamento de segurança para colaboradores se tentarem acessar abas restritas
   useEffect(() => {
-    if (isCollaborator && (activeSubTab === 'quotes' || activeSubTab === 'sales' || activeSubTab === 'clients')) {
+    if (isCollaborator && (activeSubTab === 'quotes' || activeSubTab === 'sales' || activeSubTab === 'clients' || activeSubTab === 'reports')) {
       setActiveSubTab('queue');
     }
   }, [isCollaborator, activeSubTab]);
@@ -1216,8 +1218,8 @@ export default function MegaPrintManager({
         </div>
       </div>
 
-      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial) */}
-      {activeSubTab === 'queue' ? (
+      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI) */}
+      {activeSubTab === 'reports' ? null : activeSubTab === 'queue' ? (
         <div className="mp-kpi-grid mp-kpi-grid-5">
           <div className="mp-kpi-card mp-kpi-active" onClick={() => setQueueFilter('ACTIVE')}>
             <div className="mp-kpi-num">{queueStats.activeInQueue}</div>
@@ -1331,15 +1333,28 @@ export default function MegaPrintManager({
           </button>
 
           {isManagerOrAdmin && (
-            <button
-              type="button"
-              className={`mp-nav-tab ${activeSubTab === 'clients' ? 'is-active' : ''}`}
-              onClick={() => setActiveSubTab('clients')}
-            >
-              <User size={15} />
-              <span>Clientes</span>
-              <span className="mp-tab-pill">{clients.length}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className={`mp-nav-tab ${activeSubTab === 'clients' ? 'is-active' : ''}`}
+                onClick={() => setActiveSubTab('clients')}
+              >
+                <User size={15} />
+                <span>Clientes</span>
+                <span className="mp-tab-pill">{clients.length}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`mp-nav-tab mp-nav-tab-reports ${activeSubTab === 'reports' ? 'is-active' : ''}`}
+                onClick={() => setActiveSubTab('reports')}
+                title="Relatórios Gerenciais, Gráficos, Fluxo de Caixa, Conciliação e DRE"
+              >
+                <BarChart3 size={15} />
+                <span>Relatórios</span>
+                <span className="mp-tab-pill mp-tab-pill-bi">BI</span>
+              </button>
+            </>
           )}
         </div>
 
@@ -3130,6 +3145,18 @@ export default function MegaPrintManager({
             </table>
           </div>
         </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* ABA RELATÓRIOS & BI GERENCIAL (EXCLUSIVO GESTOR / ADMIN)       */}
+      {/* ============================================================== */}
+      {activeSubTab === 'reports' && isManagerOrAdmin && (
+        <MegaPrintReports
+          quotes={quotes}
+          sales={sales}
+          items={items}
+          clients={clients}
+        />
       )}
 
       {/* ============================================================== */}
