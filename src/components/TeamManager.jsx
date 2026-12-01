@@ -35,6 +35,7 @@ import {
   Car,
   Sparkles,
   DollarSign,
+  Printer,
 } from 'lucide-react';
 import { getActiveMissionForMember as findActiveMissionForMember } from '../utils/geo';
 import {
@@ -154,9 +155,31 @@ export default function TeamManager({
 
   // ---- Subvisão: Equipes de Campo vs Administradores ----
   const [teamSubView, setTeamSubView] = useState('field'); // 'field' | 'admins'
+  const [companyFilter, setCompanyFilter] = useState('ALL'); // 'ALL' | 'MegaFilmes' | 'Mega Print'
   const [systemUsers, setSystemUsers] = useState([]);
   const [showAddAdminModal, setShowAddAdminModal] = useState(false);
   const [showAdminPassword, setShowAdminPassword] = useState(false);
+
+  const isPrintCompany = (companyName) =>
+    String(companyName || '').toLowerCase().includes('print');
+
+  const megaPrintCount = useMemo(
+    () => (members || []).filter((m) => isPrintCompany(m.company)).length,
+    [members]
+  );
+  const megaFilmesCount = useMemo(
+    () => (members || []).length - megaPrintCount,
+    [members, megaPrintCount]
+  );
+  const filteredMembers = useMemo(() => {
+    if (companyFilter === 'Mega Print') {
+      return (members || []).filter((m) => isPrintCompany(m.company));
+    }
+    if (companyFilter === 'MegaFilmes') {
+      return (members || []).filter((m) => !isPrintCompany(m.company));
+    }
+    return members || [];
+  }, [members, companyFilter]);
 
   // Segurança de Interface: Se o usuário logado não for Administrador, força subview de campo
   useEffect(() => {
@@ -1076,76 +1099,120 @@ export default function TeamManager({
             </div>
           </div>
         ) : (
-        <div className="team-cards-grid">
-          {members.map((m) => {
-            const activeMission = getActiveMissionForMember(m);
-            const isOccupied = !!activeMission;
-            const isInactive = !m.active;
-            const isPreparo = activeMission?.missionStatus === 'Em Preparo';
-            const isExecuting = isOccupied && !isPreparo;
-
-            return (
-              <div
-                key={m.id}
-                className={`team-card ${
-                  isExecuting ? 'card-occupied card-occupied-exec' : isPreparo ? 'card-occupied card-occupied-prep' : isOccupied ? 'card-occupied' : ''
-                } ${isInactive ? 'card-inactive' : ''}`}
+        <>
+          {/* Barra de Filtro Rápido por Empresa */}
+          <div className="team-company-filter-bar">
+            <span className="team-cf-label">
+              <Building size={14} /> Filtrar por Empresa:
+            </span>
+            <div className="team-cf-pills">
+              <button
+                type="button"
+                className={`team-cf-btn ${companyFilter === 'ALL' ? 'is-active' : ''}`}
+                onClick={() => setCompanyFilter('ALL')}
               >
-                {/* Cabeçalho do Card */}
-                <div className="team-card-header">
-                  <div
-                    className={`member-avatar member-avatar-clickable ${
-                      isExecuting ? 'avatar-occupied avatar-occupied-exec' : isPreparo ? 'avatar-occupied avatar-occupied-prep' : isOccupied ? 'avatar-occupied' : ''
-                    } ${isInactive ? 'avatar-inactive' : ''}`}
-                    onClick={() => handleQuickPhotoClick(m)}
-                    title="Clique para adicionar ou alterar foto de perfil"
-                  >
-                    {m.photoUrl ? (
-                      <img src={m.photoUrl} alt={m.name} className="member-avatar-img" />
-                    ) : (
-                      <span>{m.name.slice(0, 2).toUpperCase()}</span>
-                    )}
-                    <div className="avatar-camera-overlay">
-                      <Camera size={15} />
-                    </div>
-                  </div>
-                  <div className="member-meta">
-                    <h3 className="member-name">{m.name}</h3>
-                    <div className="member-role-stack">
-                      <span className="member-role" title="Função Principal">
-                        <Briefcase size={12} /> {m.role}
+                <span>Todas</span>
+                <span className="team-cf-count">{members.length}</span>
+              </button>
+              <button
+                type="button"
+                className={`team-cf-btn cf-filmes ${companyFilter === 'MegaFilmes' ? 'is-active' : ''}`}
+                onClick={() => setCompanyFilter('MegaFilmes')}
+              >
+                <Film size={13} />
+                <span>MegaFilmes</span>
+                <span className="team-cf-count">{megaFilmesCount}</span>
+              </button>
+              <button
+                type="button"
+                className={`team-cf-btn cf-print ${companyFilter === 'Mega Print' ? 'is-active' : ''}`}
+                onClick={() => setCompanyFilter('Mega Print')}
+              >
+                <Printer size={13} />
+                <span>Mega Print</span>
+                <span className="team-cf-count">{megaPrintCount}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="team-cards-grid">
+            {filteredMembers.map((m) => {
+              const activeMission = getActiveMissionForMember(m);
+              const isOccupied = !!activeMission;
+              const isInactive = !m.active;
+              const isPreparo = activeMission?.missionStatus === 'Em Preparo';
+              const isExecuting = isOccupied && !isPreparo;
+              const memberIsPrint = isPrintCompany(m.company);
+              const accInfo = accountsByMember[m.id];
+              const accRole = accInfo ? normalizeRole(accInfo.role) : null;
+              const roleData = accRole ? ROLE_CONFIG[accRole] || ROLE_CONFIG[ROLES.USER] : null;
+
+              return (
+                <div
+                  key={m.id}
+                  className={`team-card ${memberIsPrint ? 'card-company-print' : 'card-company-filmes'} ${
+                    isExecuting ? 'card-occupied card-occupied-exec' : isPreparo ? 'card-occupied card-occupied-prep' : isOccupied ? 'card-occupied' : ''
+                  } ${isInactive ? 'card-inactive' : ''}`}
+                >
+                  {/* Tarja Superior Evidente da Empresa */}
+                  <div className={`member-company-banner ${memberIsPrint ? 'is-print' : 'is-filmes'}`}>
+                    <span className="mcb-brand" title={`Empresa: ${memberIsPrint ? 'Mega Print Comunicação Visual' : 'MegaFilmes Audiovisual'}`}>
+                      {memberIsPrint ? <Printer size={13} /> : <Film size={13} />}
+                      <strong>{memberIsPrint ? 'MEGA PRINT' : 'MEGAFILMES'}</strong>
+                      <span className="mcb-sub">
+                        {memberIsPrint ? 'Comunicação Visual' : 'Audiovisual'}
                       </span>
-                      {Array.isArray(m.secondaryRoles) && m.secondaryRoles.length > 0 && (
-                        <div className="member-secondary-roles-wrap">
-                          {m.secondaryRoles.map((sr) => (
-                            <span key={sr} className="member-sec-role-tag" title={`Função Adicional: ${sr}`}>
-                              + {sr}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <span className={`member-company-tag ${m.company === 'Mega Print' ? 'tag-print' : 'tag-filmes'}`}>
-                      {m.company}
                     </span>
-                    {accountsByMember[m.id] && (() => {
-                      const accRole = normalizeRole(accountsByMember[m.id].role);
-                      const roleData = ROLE_CONFIG[accRole] || ROLE_CONFIG[ROLES.USER];
-                      return (
-                        <span
-                          className="member-access-badge"
-                          style={{
-                            color: roleData.color,
-                            background: roleData.accentBg,
-                            borderColor: roleData.accentBorder,
-                          }}
-                          title={`Acesso ao sistema: ${accountsByMember[m.id].email}`}
-                        >
-                          <KeyRound size={10} /> {roleData.label}
+                    {accInfo && roleData && (
+                      <span
+                        className="mcb-role-pill"
+                        style={{
+                          color: roleData.color,
+                          background: roleData.accentBg,
+                          borderColor: roleData.accentBorder,
+                        }}
+                        title={`Acesso ao sistema: ${accInfo.email}`}
+                      >
+                        <KeyRound size={10} /> {roleData.label}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Cabeçalho do Card */}
+                  <div className="team-card-header">
+                    <div
+                      className={`member-avatar member-avatar-clickable ${
+                        isExecuting ? 'avatar-occupied avatar-occupied-exec' : isPreparo ? 'avatar-occupied avatar-occupied-prep' : isOccupied ? 'avatar-occupied' : ''
+                      } ${isInactive ? 'avatar-inactive' : ''}`}
+                      onClick={() => handleQuickPhotoClick(m)}
+                      title="Clique para adicionar ou alterar foto de perfil"
+                    >
+                      {m.photoUrl ? (
+                        <img src={m.photoUrl} alt={m.name} className="member-avatar-img" />
+                      ) : (
+                        <span>{m.name.slice(0, 2).toUpperCase()}</span>
+                      )}
+                      <div className="avatar-camera-overlay">
+                        <Camera size={15} />
+                      </div>
+                    </div>
+                    <div className="member-meta">
+                      <h3 className="member-name">{m.name}</h3>
+                      <div className="member-role-stack">
+                        <span className="member-role" title="Função Principal">
+                          <Briefcase size={12} /> {m.role}
                         </span>
-                      );
-                    })()}
-                    {Boolean(m.canDrive ?? m.hasCnh) && (
+                        {Array.isArray(m.secondaryRoles) && m.secondaryRoles.length > 0 && (
+                          <div className="member-secondary-roles-wrap">
+                            {m.secondaryRoles.map((sr) => (
+                              <span key={sr} className="member-sec-role-tag" title={`Função Adicional: ${sr}`}>
+                                + {sr}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {Boolean(m.canDrive ?? m.hasCnh) && (
                       <span
                         className="member-cnh-pill"
                         title={`Habilitado para conduzir viaturas da frota • CNH ${m.cnhCategory || 'B'}`}
@@ -1256,7 +1323,8 @@ export default function TeamManager({
               </div>
             );
           })}
-        </div>
+          </div>
+        </>
       )) : isAdmin ? (
         /* ---- Seção de Administradores do Sistema ---- */
         <div className="admin-section-wrap">

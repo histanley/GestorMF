@@ -173,6 +173,11 @@ export default function MegaPrintManager({
     String(currentUser?.role || '').toLowerCase() === 'gestor' ||
     isMegaPrintStaff
   );
+  const isStrictAdmin = Boolean(
+    propIsAdmin ||
+    normalizedRole === ROLES.ADMIN ||
+    String(currentUser?.role || '').toLowerCase() === 'admin'
+  );
   const isCollaborator = !isManagerOrAdmin;
 
   // Sub-abas do Módulo Comercial
@@ -1436,6 +1441,38 @@ export default function MegaPrintManager({
     }
   };
 
+  // Excluir Registro Entregue / Ordem Finalizada (Exclusivo para Administrador)
+  const handleDeleteDeliveredOrder = async (order) => {
+    if (!isStrictAdmin || !order?.id) return;
+    const ok = await confirmDialog({
+      title: 'Excluir Registro Entregue',
+      message: `Deseja excluir permanentemente o registro entregue #${order.code} (${order.client_name || 'Cliente'})? Esta ação removerá o pedido da fila de produção e do histórico de vendas.`,
+      confirmText: 'Sim, Excluir Registro',
+      cancelText: 'Cancelar',
+      variant: 'danger'
+    });
+    if (!ok) return;
+
+    try {
+      const res = await apiDeleteMegaPrintSale(order.id);
+      if (res && res.success) {
+        loadData();
+      } else {
+        await alertDialog({
+          title: 'Erro ao Excluir',
+          message: res?.message || 'Não foi possível excluir o registro entregue.',
+          variant: 'danger'
+        });
+      }
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro de Conexão',
+        message: 'Falha ao excluir o registro entregue.',
+        variant: 'danger'
+      });
+    }
+  };
+
   // Converter Orçamento em Venda / Pedido
   const handleConvertToSale = async (quote) => {
     const ok = await confirmDialog({
@@ -2139,16 +2176,28 @@ export default function MegaPrintManager({
                                   <span className="mp-kcard-done-badge">
                                     <CheckCircle size={12} /> Entregue
                                   </span>
-                                  {isManagerOrAdmin && (
-                                    <button
-                                      type="button"
-                                      className="mp-kbtn-reopen"
-                                      onClick={() => handleAdvanceProductionStatus(item, 'Aguardando Arte')}
-                                      title="Retornar para produção"
-                                    >
-                                      Retrabalho
-                                    </button>
-                                  )}
+                                  <div className="mp-kcard-done-actions">
+                                    {isManagerOrAdmin && (
+                                      <button
+                                        type="button"
+                                        className="mp-kbtn-reopen"
+                                        onClick={() => handleAdvanceProductionStatus(item, 'Aguardando Arte')}
+                                        title="Retornar para produção"
+                                      >
+                                        Retrabalho
+                                      </button>
+                                    )}
+                                    {isStrictAdmin && (
+                                      <button
+                                        type="button"
+                                        className="mp-kbtn-delete-delivered"
+                                        onClick={() => handleDeleteDeliveredOrder(item)}
+                                        title="Apenas Administrador: Excluir registro entregue"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -2339,9 +2388,21 @@ export default function MegaPrintManager({
                               </div>
                             )}
                             {currentStatus === 'Entregue' && (
-                              <span className="mp-table-done-badge">
-                                <CheckCircle size={12} /> Entregue
-                              </span>
+                              <div className="mp-table-done-actions">
+                                <span className="mp-table-done-badge">
+                                  <CheckCircle size={12} /> Entregue
+                                </span>
+                                {isStrictAdmin && (
+                                  <button
+                                    type="button"
+                                    className="mp-btn-table-delete-delivered"
+                                    onClick={() => handleDeleteDeliveredOrder(item)}
+                                    title="Apenas Administrador: Excluir registro entregue"
+                                  >
+                                    <Trash2 size={12} /> Excluir
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </div>
                         </td>
@@ -2727,6 +2788,16 @@ export default function MegaPrintManager({
                                 title="Apenas Gestor/Admin: Retornar para retrabalho"
                               >
                                 Retrabalho
+                              </button>
+                            )}
+                            {isStrictAdmin && (
+                              <button
+                                type="button"
+                                className="mp-btn-delete-delivered"
+                                onClick={() => handleDeleteDeliveredOrder(item)}
+                                title="Apenas Administrador: Excluir registro entregue"
+                              >
+                                <Trash2 size={13} /> Excluir
                               </button>
                             )}
                           </div>
