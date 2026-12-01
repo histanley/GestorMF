@@ -95,6 +95,17 @@ function calculateDaysBetween(startDateStr, endDateStr) {
   }
 }
 
+// Determina a competência padrão da folha:
+// Entre os dias 01 e 05 do mês (janela oficial de quitação do mês anterior),
+// abre automaticamente na competência anterior que aguarda pagamento até o Dia 05.
+function getDefaultPayrollMonthKey() {
+  const now = new Date();
+  const target = now.getDate() <= 5
+    ? new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    : new Date(now.getFullYear(), now.getMonth(), 1);
+  return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export default function TeamPayoutsDashboard({
   members = [],
   missions = [],
@@ -104,11 +115,61 @@ export default function TeamPayoutsDashboard({
   onUpdateMember,
   onEditMission = null,
 }) {
-  // Mês selecionado (YYYY-MM)
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
+  // Mês selecionado (YYYY-MM) — respeita a janela de fechamento até o dia 05
+  const [selectedMonth, setSelectedMonth] = useState(getDefaultPayrollMonthKey);
+
+  // Detecta se o mês anterior ao mês calendário atual ainda possui lançamentos sem quitação
+  const [prevMonthClosures, setPrevMonthClosures] = useState({});
+  const calendarMonthInfo = useMemo(() => {
+    const now = new Date();
+    const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    const prevLabelRaw = prevDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const prevLabel = prevLabelRaw.charAt(0).toUpperCase() + prevLabelRaw.slice(1);
+    return { curKey, prevKey, prevLabel, dayOfMonth: now.getDate() };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiGetPayouts(calendarMonthInfo.prevKey)
+      .then((res) => {
+        if (active && res?.success && res.closures) {
+          setPrevMonthClosures(res.closures);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [calendarMonthInfo.prevKey, selectedMonth]);
+
+  const prevMonthPendingSummary = useMemo(() => {
+    const prevMissions = (missions || []).filter(
+      (m) => (m.date || '').startsWith(calendarMonthInfo.prevKey) && isMissionEligibleForPayout(m)
+    );
+    if (prevMissions.length === 0) return { hasPending: false, missionsCount: 0, unpaidMembersCount: 0 };
+
+    const involvedMemberIds = new Set();
+    prevMissions.forEach((m) => {
+      const assigned = Array.isArray(m.assignedMembers) ? m.assignedMembers : [];
+      assigned.forEach((am) => {
+        const id = typeof am === 'object' ? am.id : am;
+        if (id) involvedMemberIds.add(String(id));
+      });
+    });
+
+    let unpaidMembersCount = 0;
+    involvedMemberIds.forEach((id) => {
+      if (prevMonthClosures[id]?.status !== 'Pago') unpaidMembersCount++;
+    });
+
+    // Se houver missões elegíveis e ninguém ou nem todos foram pagos, sinaliza pendência
+    const hasPending = unpaidMembersCount > 0 || Object.keys(prevMonthClosures).length === 0;
+    return {
+      hasPending,
+      missionsCount: prevMissions.length,
+      unpaidMembersCount: unpaidMembersCount || involvedMemberIds.size
+    };
+  }, [missions, calendarMonthInfo.prevKey, prevMonthClosures]);
 
   // Filtros e Ordenação
   const [companyFilter, setCompanyFilter] = useState('all');
@@ -938,6 +999,28 @@ export default function TeamPayoutsDashboard({
 
   return (
     <div className="team-payouts-dashboard">
+      {/* AVISO INTELIGENTE QUANDO O USUÁRIO ESTÁ NO MÊS NOVO MAS O MÊS ANTERIOR AINDA NÃO FOI QUITADO */}
+      {selectedMonth === calendarMonthInfo.curKey && prevMonthPendingSummary.hasPending && (
+        <div className="payouts-prev-month-alert">
+          <div className="payouts-prev-alert-left">
+            <AlertTriangle size={18} className="text-amber" />
+            <div>
+              <strong>Folha de {calendarMonthInfo.prevLabel} ainda possui lançamentos pendentes de quitação!</strong>
+              <span>
+                O calendário virou para o novo mês, mas {prevMonthPendingSummary.missionsCount} missão(ões) elegível(is) de {calendarMonthInfo.prevLabel} ainda aguardam fechamento/pagamento (Dia 05). Nenhum dado foi perdido.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="payouts-prev-alert-btn"
+            onClick={() => setSelectedMonth(calendarMonthInfo.prevKey)}
+          >
+            <ChevronLeft size={15} /> Abrir {calendarMonthInfo.prevLabel}
+          </button>
+        </div>
+      )}
+
       {/* ============================================================== */}
       {/* 1. BARRA SUPERIOR: SELETOR DE MÊS & CONTROLES EXECUTIVOS       */}
       {/* ============================================================== */}

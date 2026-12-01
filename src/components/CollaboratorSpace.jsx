@@ -17,6 +17,7 @@ import {
   Sparkles,
   MapPin,
   Car,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   ChevronUp,
@@ -66,7 +67,7 @@ import {
   CAREER_TIERS,
   getCareerProgression,
 } from '../utils/companyRoles';
-import { apiRequestExtraHours, apiExtendMissionReturnTime, apiUpdatePixKey, apiGetSalaryAdvances } from '../utils/api';
+import { apiRequestExtraHours, apiExtendMissionReturnTime, apiUpdatePixKey, apiGetSalaryAdvances, apiGetPayouts } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
 import {
   calculateMissionOffHours,
@@ -278,17 +279,48 @@ export default function CollaboratorSpace({
     return () => clearInterval(interval);
   }, []);
 
-  // Filtro de mês atual (YYYY-MM)
-  const currentMonthKey = useMemo(() => {
+  // Competência financeira selecionada (YYYY-MM)
+  // Entre os dias 01 e 05 do mês (janela oficial de quitação), abre automaticamente no mês anterior
+  const [currentMonthKey, setCurrentMonthKey] = useState(() => {
     const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
+    const target = d.getDate() <= 5
+      ? new Date(d.getFullYear(), d.getMonth() - 1, 1)
+      : new Date(d.getFullYear(), d.getMonth(), 1);
+    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const handlePrevFinancialMonth = () => {
+    const [y, m] = currentMonthKey.split('-').map(Number);
+    const d = new Date(y, m - 2, 1);
+    setCurrentMonthKey(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+
+  const handleNextFinancialMonth = () => {
+    const [y, m] = currentMonthKey.split('-').map(Number);
+    const d = new Date(y, m, 1);
+    setCurrentMonthKey(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+
+  // Status de fechamento/quitação específico da competência selecionada
+  const [monthClosures, setMonthClosures] = useState(closures || {});
+  useEffect(() => {
+    let active = true;
+    apiGetPayouts(currentMonthKey)
+      .then((res) => {
+        if (active && res?.success && res.closures) {
+          setMonthClosures(res.closures);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [currentMonthKey]);
 
   const monthLabel = useMemo(() => {
     try {
       const [year, month] = currentMonthKey.split('-');
       const date = new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1);
-      return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      const raw = date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      return raw.charAt(0).toUpperCase() + raw.slice(1);
     } catch (e) {
       return currentMonthKey;
     }
@@ -581,7 +613,7 @@ export default function CollaboratorSpace({
       }
     });
 
-    const closure = closures[myMember.id] || null;
+    const closure = monthClosures[myMember.id] || closures[myMember.id] || null;
     const isPaid = closure?.status === 'Pago';
 
     const grossTotal = Number((totalHoursVal + totalDaysVal + totalCustomVal).toFixed(2));
@@ -606,7 +638,7 @@ export default function CollaboratorSpace({
       isPaid,
       clearedAt: closure?.clearedAt || null,
     };
-  }, [myMember, myMissions, currentMonthKey, closures, myAdvances]);
+  }, [myMember, myMissions, currentMonthKey, closures, monthClosures, myAdvances]);
 
   // Previsão de pagamento do mês seguinte (Dia 05 oficial)
   const nextMonthForecast = useMemo(() => {
@@ -1433,18 +1465,33 @@ export default function CollaboratorSpace({
             </span>
           </div>
 
-          <button
-            type="button"
-            className="cs-btn-view-xp-extrato cs-btn-view-financial-extrato"
-            onClick={() => {
-              setFinancialTabFilter('all');
-              setIsFinancialModalOpen(true);
-            }}
-            title="Abrir Extrato Financeiro Transparente do Mês"
-          >
-            <Receipt size={14} className="text-green" />
-            <span>Ver Extrato Financeiro</span>
-          </button>
+          <div className="cs-fin-header-actions">
+            <div className="cs-month-switcher" title="Alternar competência financeira">
+              <button type="button" onClick={handlePrevFinancialMonth} title="Mês Anterior">
+                <ChevronLeft size={15} />
+              </button>
+              <span>
+                <Calendar size={13} className="text-amber" />
+                {monthLabel}
+              </span>
+              <button type="button" onClick={handleNextFinancialMonth} title="Próximo Mês">
+                <ChevronRight size={15} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="cs-btn-view-xp-extrato cs-btn-view-financial-extrato"
+              onClick={() => {
+                setFinancialTabFilter('all');
+                setIsFinancialModalOpen(true);
+              }}
+              title="Abrir Extrato Financeiro Transparente do Mês"
+            >
+              <Receipt size={14} className="text-green" />
+              <span>Ver Extrato Financeiro</span>
+            </button>
+          </div>
         </div>
 
         <div className="cs-summary-grid">
