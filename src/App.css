@@ -56234,7 +56234,7 @@ body.light-theme .mdm-lunch-info-text {
   isolation: isolate;
   border: 2px solid transparent !important;
   background-image:
-    linear-gradient(135deg, rgba(11, 17, 32, 0.94) 0%, rgba(18, 25, 46, 0.92) 100%),
+    linear-gradient(180deg, #131c31 0%, #0b1120 100%),
     linear-gradient(
       90deg,
       #00AEEF 0%,
@@ -56250,21 +56250,20 @@ body.light-theme .mdm-lunch-info-text {
   background-origin: border-box !important;
   background-clip: padding-box, border-box !important;
   background-size: 100% 100%, 300% 100% !important;
-  animation: mpBtnCmykWave 4.2s linear infinite !important;
+  animation: mpBtnCmykWave 4.5s linear infinite !important;
   color: #f8fafc !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.15px;
+  font-weight: 700 !important;
+  letter-spacing: 0.1px;
   box-shadow:
-    0 2px 12px rgba(0, 174, 239, 0.2),
-    0 2px 16px rgba(236, 0, 140, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  transition: transform 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease !important;
+    0 2px 10px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  transition: transform 0.22s ease, box-shadow 0.22s ease !important;
 }
 
 .tab-btn-megaprint::before {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: -1px;
   border-radius: 9999px;
   background: linear-gradient(
     90deg,
@@ -56277,55 +56276,37 @@ body.light-theme .mdm-lunch-info-text {
     #EC008C 100%
   );
   background-size: 300% 100%;
-  animation: mpBtnGlowWave 4.2s linear infinite;
-  filter: blur(8px);
-  opacity: 0.32;
+  animation: mpBtnGlowWave 4.5s linear infinite;
+  filter: blur(6px);
+  opacity: 0.22;
   z-index: -1;
   pointer-events: none;
   transition: opacity 0.25s ease, filter 0.25s ease;
 }
 
 .tab-btn-megaprint .tab-label {
-  color: #ffffff !important;
-  font-weight: 800 !important;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+  text-shadow: none !important;
 }
 
 .tab-btn-megaprint .tab-icon-box {
-  background: linear-gradient(135deg, #00AEEF 0%, #EC008C 55%, #f97316 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  box-shadow: 0 0 10px rgba(236, 0, 140, 0.4) !important;
-  transition: transform 0.22s ease, box-shadow 0.22s ease !important;
+  background: rgba(249, 115, 22, 0.18) !important;
+  color: #fb923c !important;
+  border: 1px solid rgba(249, 115, 22, 0.4) !important;
+  box-shadow: none !important;
+  transition: transform 0.22s ease, background 0.22s ease !important;
 }
 
 .tab-btn-megaprint .tab-icon-box svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
+  color: #fb923c !important;
+  stroke: #fb923c !important;
 }
 
 .tab-btn-megaprint:hover {
   transform: translateY(-1px) !important;
-  color: #ffffff !important;
-  box-shadow:
-    0 4px 18px rgba(0, 174, 239, 0.32),
-    0 4px 22px rgba(236, 0, 140, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
-}
-
-.tab-btn-megaprint:hover::before {
-  opacity: 0.62;
-  filter: blur(10px);
-}
-
-.tab-btn-megaprint:hover .tab-icon-box {
-  transform: scale(1.06) rotate(-4deg);
-  box-shadow: 0 0 14px rgba(0, 174, 239, 0.6) !important;
-}
-
-.tab-btn-megaprint.active {
   background-image:
-    linear-gradient(135deg, rgba(16, 26, 52, 0.96) 0%, rgba(36, 18, 44, 0.94) 55%, rgba(44, 22, 16, 0.94) 100%),
+    linear-gradient(180deg, #18233d 0%, #0e1629 100%),
     linear-gradient(
       90deg,
       #00AEEF 0%,
@@ -56338,24 +56319,63 @@ body.light-theme .mdm-lunch-info-text {
       #EC008C 92%,
       #00AEEF 100%
     ) !important;
-  animation: mpBtnCmykWave 2.8s linear infinite !important;
   color: #ffffff !important;
   box-shadow:
-    0 0 18px rgba(0, 174, 239, 0.38),
-    0 0 24px rgba(236, 0, 140, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+    0 4px 14px rgba(0, 174, 239, 0.2),
+    0 4px 16px rgba(236, 0, 140, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+.tab-btn-megaprint:hover::before {
+  opacity: 0.38;
+  filter: blur(7px);
+}
+
+.tab-btn-megaprint:hover .tab-icon-box {
+  background: rgba(249, 115, 22, 0.32) !important;
+  color: #ffffff !important;
+  transform: scale(1.04);
+}
+
+.tab-btn-megaprint:hover .tab-icon-box svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+.tab-btn-megaprint.active {
+  background-image:
+    linear-gradient(180deg, #17223b 0%, #0d1424 100%),
+    linear-gradient(
+      90deg,
+      #00AEEF 0%,
+      #6366f1 14%,
+      #EC008C 28%,
+      #f97316 42%,
+      #FFF200 54%,
+      #10b981 66%,
+      #00AEEF 80%,
+      #EC008C 92%,
+      #00AEEF 100%
+    ) !important;
+  animation: mpBtnCmykWave 3.2s linear infinite !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 0 14px rgba(0, 174, 239, 0.24),
+    0 0 18px rgba(236, 0, 140, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
 }
 
 .tab-btn-megaprint.active::before {
-  opacity: 0.78;
-  filter: blur(11px);
-  animation: mpBtnGlowWave 2.8s linear infinite;
+  opacity: 0.42;
+  filter: blur(8px);
+  animation: mpBtnGlowWave 3.2s linear infinite;
 }
 
 .tab-btn-megaprint.active .tab-icon-box {
-  background: linear-gradient(135deg, #00AEEF 0%, #EC008C 50%, #FFF200 100%) !important;
+  background: #f97316 !important;
   color: #ffffff !important;
-  box-shadow: 0 0 14px rgba(236, 0, 140, 0.65) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.45) !important;
 }
 
 .tab-btn-megaprint.active .tab-icon-box svg {
@@ -56364,20 +56384,20 @@ body.light-theme .mdm-lunch-info-text {
 }
 
 .tab-badge-orange {
-  background: linear-gradient(135deg, #EC008C 0%, #f97316 55%, #f59e0b 100%) !important;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
   color: #ffffff !important;
   font-size: 0.7rem !important;
   font-weight: 800 !important;
   padding: 2px 8px !important;
   border-radius: 9999px !important;
-  letter-spacing: 0.35px;
-  box-shadow: 0 2px 8px rgba(236, 0, 140, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+  letter-spacing: 0.3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3) !important;
 }
 
-/* MODO CLARO — ONDA CMYK NÍTIDA & ALTO CONTRASTE */
+/* MODO CLARO — INTERIOR LIMPO E BORDA EM ONDA CMYK NÍTIDA */
 body.light-theme .tab-btn-megaprint {
   background-image:
-    linear-gradient(135deg, #ffffff 0%, #f8fafc 100%),
+    linear-gradient(180deg, #ffffff 0%, #f8fafc 100%),
     linear-gradient(
       90deg,
       #00AEEF 0%,
@@ -56392,13 +56412,11 @@ body.light-theme .tab-btn-megaprint {
     ) !important;
   color: #0f172a !important;
   font-weight: 800 !important;
-  box-shadow:
-    0 2px 10px rgba(0, 174, 239, 0.16),
-    0 2px 12px rgba(236, 0, 140, 0.14) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
 }
 
 body.light-theme .tab-btn-megaprint::before {
-  opacity: 0.22;
+  opacity: 0.14;
 }
 
 body.light-theme .tab-btn-megaprint .tab-label {
@@ -56408,19 +56426,20 @@ body.light-theme .tab-btn-megaprint .tab-label {
 }
 
 body.light-theme .tab-btn-megaprint .tab-icon-box {
-  background: linear-gradient(135deg, #00AEEF 0%, #EC008C 55%, #f97316 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.6) !important;
+  background: #ffedd5 !important;
+  color: #c2410c !important;
+  border: 1px solid rgba(234, 88, 12, 0.35) !important;
+  box-shadow: none !important;
 }
 
 body.light-theme .tab-btn-megaprint .tab-icon-box svg {
-  color: #ffffff !important;
-  stroke: #ffffff !important;
+  color: #c2410c !important;
+  stroke: #c2410c !important;
 }
 
 body.light-theme .tab-btn-megaprint:hover {
   background-image:
-    linear-gradient(135deg, #ffffff 0%, #fff7ed 100%),
+    linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%),
     linear-gradient(
       90deg,
       #00AEEF 0%,
@@ -56436,12 +56455,12 @@ body.light-theme .tab-btn-megaprint:hover {
 }
 
 body.light-theme .tab-btn-megaprint:hover::before {
-  opacity: 0.42;
+  opacity: 0.25;
 }
 
 body.light-theme .tab-btn-megaprint.active {
   background-image:
-    linear-gradient(135deg, #f0f9ff 0%, #fdf2f8 50%, #fff7ed 100%),
+    linear-gradient(180deg, #ffffff 0%, #f8fafc 100%),
     linear-gradient(
       90deg,
       #00AEEF 0%,
@@ -56456,12 +56475,12 @@ body.light-theme .tab-btn-megaprint.active {
     ) !important;
   color: #0f172a !important;
   box-shadow:
-    0 3px 14px rgba(0, 174, 239, 0.24),
-    0 3px 16px rgba(236, 0, 140, 0.2) !important;
+    0 2px 10px rgba(0, 174, 239, 0.16),
+    0 2px 12px rgba(236, 0, 140, 0.14) !important;
 }
 
 body.light-theme .tab-btn-megaprint.active::before {
-  opacity: 0.48;
+  opacity: 0.28;
 }
 
 body.light-theme .tab-btn-megaprint.active .tab-label {
@@ -56470,8 +56489,9 @@ body.light-theme .tab-btn-megaprint.active .tab-label {
 }
 
 body.light-theme .tab-btn-megaprint.active .tab-icon-box {
-  background: linear-gradient(135deg, #00AEEF 0%, #EC008C 55%, #f97316 100%) !important;
+  background: #ea580c !important;
   color: #ffffff !important;
+  border-color: #ea580c !important;
 }
 
 body.light-theme .tab-btn-megaprint.active .tab-icon-box svg {
@@ -56480,7 +56500,7 @@ body.light-theme .tab-btn-megaprint.active .tab-icon-box svg {
 }
 
 body.light-theme .tab-badge-orange {
-  background: linear-gradient(135deg, #EC008C 0%, #ea580c 100%) !important;
+  background: #ea580c !important;
   color: #ffffff !important;
   font-weight: 800 !important;
 }
