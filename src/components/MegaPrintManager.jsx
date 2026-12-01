@@ -59,7 +59,12 @@ import {
   UploadCloud,
   ExternalLink,
   Link2,
-  ZoomIn
+  ZoomIn,
+  Kanban,
+  LayoutGrid,
+  List,
+  ArrowUpDown,
+  SlidersHorizontal
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -72,6 +77,7 @@ import {
   apiSaveMegaPrintItem,
   apiDeleteMegaPrintItem,
   apiSaveMegaPrintClient,
+  apiDeleteMegaPrintClient,
   apiSeedMegaPrintDefaultItems
 } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
@@ -168,6 +174,11 @@ export default function MegaPrintManager({
   // Fila de Produção para Colaboradores e Gestão
   const [queueFilter, setQueueFilter] = useState('ACTIVE'); // 'ACTIVE' | 'ALL' | 'URGENT' | 'PROD' | 'FINISHING' | 'READY' | 'DELIVERED'
   const [queueSearch, setQueueSearch] = useState('');
+  const [queueViewMode, setQueueViewMode] = useState('kanban'); // 'kanban' | 'cards' | 'table'
+  const [queueSortBy, setQueueSortBy] = useState('deadline'); // 'deadline' | 'priority' | 'code_desc' | 'client' | 'm2_desc'
+
+  // Busca na aba Clientes
+  const [clientSearch, setClientSearch] = useState('');
 
   // Filtros e busca
   const [searchQuery, setSearchQuery] = useState('');
@@ -480,10 +491,22 @@ export default function MegaPrintManager({
     let finishingCount = 0;
     let readyCount = 0;
     let deliveredCount = 0;
+    let totalM2 = 0;
 
     queueItems.forEach((q) => {
-      const st = q.production_status || 'Em Produção';
-      if (st !== 'Entregue') activeInQueue++;
+      const st = q.production_status || 'Aguardando Arte';
+      if (st !== 'Entregue') {
+        activeInQueue++;
+        if (Array.isArray(q.parsedItems)) {
+          q.parsedItems.forEach((it) => {
+            if (it.calc_type === 'm2') {
+              const m2Val = Number(it.m2) || (Number(it.width) * Number(it.height)) || 0;
+              const qty = Number(it.quantity) || 1;
+              totalM2 += m2Val * qty;
+            }
+          });
+        }
+      }
       if (q.priorityLevel === 1 && st !== 'Entregue') urgentCount++;
       if (st === 'Em Produção') inProdCount++;
       if (st === 'Acabamento') finishingCount++;
@@ -497,13 +520,14 @@ export default function MegaPrintManager({
       inProdCount,
       finishingCount,
       readyCount,
-      deliveredCount
+      deliveredCount,
+      totalM2
     };
   }, [queueItems]);
 
   const filteredQueueItems = useMemo(() => {
-    return queueItems.filter((item) => {
-      const st = item.production_status || 'Em Produção';
+    const list = queueItems.filter((item) => {
+      const st = item.production_status || 'Aguardando Arte';
       if (queueFilter === 'ACTIVE' && st === 'Entregue') return false;
       if (queueFilter === 'URGENT' && (item.priorityLevel !== 1 || st === 'Entregue')) return false;
       if (queueFilter === 'PROD' && st !== 'Em Produção') return false;
@@ -525,7 +549,58 @@ export default function MegaPrintManager({
 
       return codeMatch || clientMatch || phoneMatch || notesMatch || itemsMatch;
     });
-  }, [queueItems, queueFilter, queueSearch]);
+
+    return [...list].sort((a, b) => {
+      if (queueSortBy === 'priority') {
+        if (a.priorityLevel !== b.priorityLevel) return a.priorityLevel - b.priorityLevel;
+        return (a.delivery_date || '9999').localeCompare(b.delivery_date || '9999');
+      }
+      if (queueSortBy === 'code_desc') {
+        return String(b.code || '').localeCompare(String(a.code || ''));
+      }
+      if (queueSortBy === 'client') {
+        return String(a.client_name || '').localeCompare(String(b.client_name || ''));
+      }
+      if (queueSortBy === 'm2_desc') {
+        const m2A = (a.parsedItems || []).reduce((acc, it) => acc + (Number(it.m2) || 0) * (Number(it.quantity) || 1), 0);
+        const m2B = (b.parsedItems || []).reduce((acc, it) => acc + (Number(it.m2) || 0) * (Number(it.quantity) || 1), 0);
+        return m2B - m2A;
+      }
+      // Padrão: Prazo de Entrega mais próximo
+      const dateA = a.delivery_date || '9999-99-99';
+      const dateB = b.delivery_date || '9999-99-99';
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+      return a.priorityLevel - b.priorityLevel;
+    });
+  }, [queueItems, queueFilter, queueSearch, queueSortBy]);
+
+  // Colunas do Quadro Kanban por Estágio
+  const kanbanColumns = useMemo(() => {
+    const stageDefs = [
+      { id: 'Aguardando Arte', num: 1, label: '1. Aguardando Arte', sub: 'Pré-impressão & Arquivos', color: 'orange', icon: Sparkles },
+      { id: 'Em Produção', num: 2, label: '2. Na Máquina', sub: 'Impressão em Andamento', color: 'blue', icon: Printer },
+      { id: 'Acabamento', num: 3, label: '3. Acabamento', sub: 'Refile / Ilhós / Solda', color: 'amber', icon: Scissors },
+      { id: 'Pronto para Retirada', num: 4, label: '4. Pronto p/ Retirada', sub: 'Expedição & Pacote', color: 'emerald', icon: PackageCheck },
+      { id: 'Entregue', num: 5, label: '5. Entregue', sub: 'Finalizados com Sucesso', color: 'slate', icon: CheckCheck }
+    ];
+
+    return stageDefs.map(def => ({
+      ...def,
+      items: filteredQueueItems.filter(it => (it.production_status || 'Aguardando Arte') === def.id)
+    }));
+  }, [filteredQueueItems]);
+
+  // Filtro de Clientes na aba de Clientes
+  const filteredClients = useMemo(() => {
+    if (!clientSearch) return clients;
+    const term = clientSearch.toLowerCase();
+    return clients.filter(c =>
+      String(c.name || '').toLowerCase().includes(term) ||
+      String(c.cpf_cnpj || '').includes(term) ||
+      String(c.phone || '').includes(term) ||
+      String(c.email || '').toLowerCase().includes(term)
+    );
+  }, [clients, clientSearch]);
 
   const handleAdvanceProductionStatus = async (sale, nextStatus) => {
     try {
@@ -611,6 +686,35 @@ export default function MegaPrintManager({
       `Ficamos à disposição para a entrega!`
     );
     window.open(`https://wa.me/55${cleanPhone}?text=${msg}`, '_blank');
+  };
+
+  const handleDeleteClient = async (client) => {
+    if (!isManagerOrAdmin) {
+      alertDialog('Apenas administradores podem excluir clientes do cadastro.');
+      return;
+    }
+
+    const confirmed = await confirmDialog({
+      title: 'Excluir Cliente',
+      message: `Tem certeza que deseja excluir o cliente "${client.name}" do cadastro da Mega Print?\n\nEsta ação desvincula o cadastro de contatos. Os orçamentos e pedidos já emitidos continuarão registrados no histórico financeiro.`,
+      confirmText: 'Sim, Excluir',
+      cancelText: 'Cancelar',
+      isDanger: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      const res = await apiDeleteMegaPrintClient(client.id);
+      if (res && res.success) {
+        setClients(prev => prev.filter(c => c.id !== client.id));
+        alertDialog(`Cliente "${client.name}" excluído com sucesso!`);
+      } else {
+        alertDialog(res?.message || 'Não foi possível excluir o cliente.');
+      }
+    } catch (err) {
+      console.error('Erro ao excluir cliente:', err);
+      alertDialog('Erro de conexão ao excluir cliente.');
+    }
   };
 
   // -------------------------------------------------------------
@@ -1231,6 +1335,39 @@ export default function MegaPrintManager({
           )}
         </div>
 
+        {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
+        {activeSubTab === 'queue' && (
+          <div className="mp-view-toggles">
+            <button
+              type="button"
+              className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
+              onClick={() => setQueueViewMode('kanban')}
+              title="Quadro Kanban por Estágios"
+            >
+              <Kanban size={13} />
+              <span>Kanban</span>
+            </button>
+            <button
+              type="button"
+              className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
+              onClick={() => setQueueViewMode('cards')}
+              title="Fila Detalhada em Cards com Barra"
+            >
+              <LayoutGrid size={13} />
+              <span>Cards</span>
+            </button>
+            <button
+              type="button"
+              className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
+              onClick={() => setQueueViewMode('table')}
+              title="Tabela Operacional Compacta"
+            >
+              <List size={13} />
+              <span>Tabela</span>
+            </button>
+          </div>
+        )}
+
         {/* CONTROLES DE VISUALIZAÇÃO (TABELA, CARDS, LISTA) - APENAS NA ABA ORÇAMENTOS */}
         {activeSubTab === 'quotes' && isManagerOrAdmin && (
           <div className="mp-view-toggles">
@@ -1318,20 +1455,46 @@ export default function MegaPrintManager({
       {/* ============================================================== */}
       {activeSubTab === 'queue' && (
         <div className="mp-queue-section">
-          {/* Barra de Filtros da Fila */}
+          {/* Barra de Filtros e Organização da Fila */}
           <div className="mp-queue-filter-bar">
-            <div className="mp-search-box">
-              <Search size={16} />
-              <input
-                type="text"
-                placeholder="Buscar por OS (#MP...), cliente, material, medidas ou acabamento..."
-                value={queueSearch}
-                onChange={(e) => setQueueSearch(e.target.value)}
-              />
-              {queueSearch && (
-                <button type="button" onClick={() => setQueueSearch('')} className="mp-clear-search">
-                  <X size={14} />
-                </button>
+            <div className="mp-queue-filter-top">
+              <div className="mp-search-box" style={{ flex: '1 1 360px' }}>
+                <Search size={16} />
+                <input
+                  type="text"
+                  placeholder="Buscar por OS (#MP...), cliente, material, medidas ou acabamento..."
+                  value={queueSearch}
+                  onChange={(e) => setQueueSearch(e.target.value)}
+                />
+                {queueSearch && (
+                  <button type="button" onClick={() => setQueueSearch('')} className="mp-clear-search">
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              {/* Seletor de Ordenação Inteligente */}
+              <div className="mp-queue-sort-wrap">
+                <SlidersHorizontal size={14} className="text-muted" />
+                <span className="mp-queue-sort-label">Ordenar:</span>
+                <select
+                  value={queueSortBy}
+                  onChange={(e) => setQueueSortBy(e.target.value)}
+                  className="mp-queue-sort-select"
+                >
+                  <option value="deadline">📅 Prazo de Entrega</option>
+                  <option value="priority">🚨 Maior Prioridade</option>
+                  <option value="code_desc">🔢 Recentes (#OS decrescente)</option>
+                  <option value="client">👤 Cliente (A-Z)</option>
+                  <option value="m2_desc">📐 Volume de Impressão (m²)</option>
+                </select>
+              </div>
+
+              {/* Volume de Impressão em m² Ativo */}
+              {queueStats.totalM2 > 0 && (
+                <div className="mp-queue-m2-pill" title="Metragem quadrada total em processamento na fila">
+                  <span>📐 <strong>{queueStats.totalM2.toFixed(1)} m²</strong> na linha</span>
+                </div>
               )}
             </div>
 
@@ -1392,6 +1555,399 @@ export default function MegaPrintManager({
               <Hammer size={48} className="text-muted" />
               <h3>Nenhum pedido na fila com os filtros selecionados</h3>
               <p>Quando um orçamento for aprovado pela gerência, as ordens de serviço aparecerão automaticamente aqui com prioridade, medidas e materiais.</p>
+            </div>
+          ) : queueViewMode === 'kanban' ? (
+            /* ============================================================== */
+            /* QUADRO KANBAN: 5 ESTÁGIOS OPERACIONAIS VISUAIS                */
+            /* ============================================================== */
+            <div className="mp-kanban-board">
+              {kanbanColumns.map((col) => (
+                <div key={col.id} className={`mp-kanban-col col-${col.color}`}>
+                  <div className="mp-kcol-header">
+                    <div className="mp-kcol-title">
+                      <col.icon size={15} />
+                      <span>{col.label}</span>
+                    </div>
+                    <span className="mp-kcol-count">{col.items.length}</span>
+                  </div>
+                  <div className="mp-kcol-sub">{col.sub}</div>
+
+                  <div className="mp-kcol-cards">
+                    {col.items.length === 0 ? (
+                      <div className="mp-kcol-empty">
+                        <span>Sem pedidos nesta etapa</span>
+                      </div>
+                    ) : (
+                      col.items.map((item) => {
+                        const cleanPhone = String(item.client_phone || '').replace(/\D/g, '');
+                        const firstItem = Array.isArray(item.parsedItems) && item.parsedItems[0];
+                        const totalItemM2 = (item.parsedItems || []).reduce(
+                          (acc, it) => acc + (Number(it.m2) || 0) * (Number(it.quantity) || 1),
+                          0
+                        );
+
+                        return (
+                          <div key={item.id} className={`mp-kcard card-${item.priorityClass}`}>
+                            {/* Topo do Card Kanban */}
+                            <div className="mp-kcard-top">
+                              <span className="mp-kcard-code">#{item.code}</span>
+                              <div className={`mp-kcard-prio-tag ${item.priorityClass}`}>
+                                {item.priorityLevel === 1 && <Flame size={12} />}
+                                <span>{item.priorityLabel}</span>
+                              </div>
+                            </div>
+
+                            {/* Cliente e WhatsApp */}
+                            <div className="mp-kcard-client-row">
+                              <strong className="mp-kcard-client-name" title={item.client_name}>
+                                {item.client_name}
+                              </strong>
+                              {item.client_phone && (
+                                <a
+                                  href={`https://wa.me/55${cleanPhone}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mp-kcard-phone-link"
+                                  title="Falar no WhatsApp"
+                                >
+                                  <Phone size={11} />
+                                </a>
+                              )}
+                            </div>
+
+                            <div className="mp-kcard-deadline">
+                              <Calendar size={11} />
+                              <span>Entrega: <strong>{formatDateBR(item.delivery_date) || 'A combinar'}</strong></span>
+                            </div>
+
+                            {/* Arte Visual */}
+                            <div className="mp-kcard-art-area">
+                              {item.art_url ? (
+                                <div
+                                  className="mp-kcard-art-thumb-wrap"
+                                  onClick={() => {
+                                    if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                      window.open(item.art_url, '_blank');
+                                    } else {
+                                      setArtLightboxUrl(item.art_url);
+                                    }
+                                  }}
+                                  title="Clique para ver arte gráfica"
+                                >
+                                  {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
+                                    <div className="mp-kcard-art-link">
+                                      <Link2 size={15} /> Link Nuvem
+                                    </div>
+                                  ) : (
+                                    <img src={item.art_url} alt="Arte" className="mp-kcard-art-img" />
+                                  )}
+                                  <span className="mp-kcard-art-overlay"><Eye size={11} /> Ver Arte</span>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="mp-kcard-btn-upload-art"
+                                  onClick={() => handleOpenArtModal(item)}
+                                >
+                                  <ImagePlus size={12} /> Anexar Arte
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Resumo do Pedido / Materiais */}
+                            <div className="mp-kcard-specs">
+                              {firstItem ? (
+                                <span className="mp-kcard-spec-item" title={firstItem.name}>
+                                  {firstItem.name}
+                                  {firstItem.width && firstItem.height && (
+                                    <small> ({firstItem.width}m × {firstItem.height}m)</small>
+                                  )}
+                                  {item.parsedItems.length > 1 && (
+                                    <span className="mp-kcard-spec-more"> +{item.parsedItems.length - 1} item(s)</span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="mp-kcard-spec-item">Serviço Gráfico Geral</span>
+                              )}
+                              {totalItemM2 > 0 && (
+                                <span className="mp-kcard-m2-tag">📐 {totalItemM2.toFixed(2)} m²</span>
+                              )}
+                            </div>
+
+                            {/* Botão de Ação Direta no Kanban */}
+                            <div className="mp-kcard-footer">
+                              {col.id === 'Aguardando Arte' && (
+                                <button
+                                  type="button"
+                                  className="mp-kbtn-advance step-prod"
+                                  onClick={() => handleAdvanceProductionStatus(item, 'Em Produção')}
+                                  title="Iniciar impressão deste pedido"
+                                >
+                                  <Play size={12} /> Iniciar Impressão
+                                </button>
+                              )}
+
+                              {col.id === 'Em Produção' && (
+                                <button
+                                  type="button"
+                                  className="mp-kbtn-advance step-finish"
+                                  onClick={() => handleAdvanceProductionStatus(item, 'Acabamento')}
+                                  title="Enviar para refile e acabamento"
+                                >
+                                  <Scissors size={12} /> Enviar Acabamento
+                                </button>
+                              )}
+
+                              {col.id === 'Acabamento' && (
+                                <button
+                                  type="button"
+                                  className="mp-kbtn-advance step-ready"
+                                  onClick={() => handleAdvanceProductionStatus(item, 'Pronto para Retirada')}
+                                  title="Marcar pedido pronto para retirada"
+                                >
+                                  <PackageCheck size={12} /> Marcar Pronto
+                                </button>
+                              )}
+
+                              {col.id === 'Pronto para Retirada' && (
+                                <div className="mp-kcard-action-row">
+                                  {cleanPhone && (
+                                    <button
+                                      type="button"
+                                      className="mp-kbtn-wa"
+                                      onClick={() => handleWhatsAppReadyNotification(item)}
+                                      title="Avisar cliente no WhatsApp"
+                                    >
+                                      <Phone size={12} />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="mp-kbtn-advance step-deliver"
+                                    onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
+                                    title="Marcar como entregue"
+                                  >
+                                    <CheckCheck size={12} /> Entregar
+                                  </button>
+                                </div>
+                              )}
+
+                              {col.id === 'Entregue' && (
+                                <div className="mp-kcard-done-row">
+                                  <span className="mp-kcard-done-badge">
+                                    <CheckCircle size={12} /> Entregue
+                                  </span>
+                                  {isManagerOrAdmin && (
+                                    <button
+                                      type="button"
+                                      className="mp-kbtn-reopen"
+                                      onClick={() => handleAdvanceProductionStatus(item, 'Aguardando Arte')}
+                                      title="Retornar para produção"
+                                    >
+                                      Retrabalho
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : queueViewMode === 'table' ? (
+            /* ============================================================== */
+            /* TABELA OPERACIONAL COMPACTA PARA IMPRESSORES                   */
+            /* ============================================================== */
+            <div className="mp-queue-table-wrap">
+              <table className="mp-queue-table">
+                <thead>
+                  <tr>
+                    <th>OS / Código</th>
+                    <th>Prioridade</th>
+                    <th>Cliente / Contato</th>
+                    <th>Entrega</th>
+                    <th>Arte Gráfica</th>
+                    <th>Itens &amp; Metragem</th>
+                    <th>Estágio Atual</th>
+                    <th style={{ textAlign: 'right' }}>Ação de Produção</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredQueueItems.map((item) => {
+                    const cleanPhone = String(item.client_phone || '').replace(/\D/g, '');
+                    const currentStatus = item.production_status || 'Aguardando Arte';
+                    const totalItemM2 = (item.parsedItems || []).reduce(
+                      (acc, it) => acc + (Number(it.m2) || 0) * (Number(it.quantity) || 1),
+                      0
+                    );
+
+                    return (
+                      <tr key={item.id} className={`tr-prio-${item.priorityClass}`}>
+                        <td>
+                          <div className="mp-table-os-stack">
+                            <strong className="mp-table-os-code">#{item.code}</strong>
+                            {isManagerOrAdmin && (
+                              <button
+                                type="button"
+                                className="mp-table-btn-quote"
+                                onClick={() => handleViewSaleQuote(item)}
+                                title="Ver orçamento associado"
+                              >
+                                <Eye size={11} /> Orçamento
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`mp-prio-badge-table ${item.priorityClass}`}>
+                            {item.priorityLevel === 1 && <Flame size={12} />}
+                            {item.priorityLabel}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="mp-table-client-stack">
+                            <strong>{item.client_name}</strong>
+                            {item.client_phone && (
+                              <a
+                                href={`https://wa.me/55${cleanPhone}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mp-table-phone"
+                              >
+                                <Phone size={11} /> {item.client_phone}
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="mp-table-delivery">
+                            <span className="mp-table-date">{formatDateBR(item.delivery_date) || 'A combinar'}</span>
+                            {item.delivery_deadline && (
+                              <small className="mp-table-deadline-sub">{item.delivery_deadline}</small>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          {item.art_url ? (
+                            <div
+                              className="mp-table-art-thumb"
+                              onClick={() => {
+                                if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                  window.open(item.art_url, '_blank');
+                                } else {
+                                  setArtLightboxUrl(item.art_url);
+                                }
+                              }}
+                              title="Visualizar arte"
+                            >
+                              {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
+                                <Link2 size={16} />
+                              ) : (
+                                <img src={item.art_url} alt="Arte" />
+                              )}
+                              <span>Ver</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="mp-table-btn-art"
+                              onClick={() => handleOpenArtModal(item)}
+                            >
+                              <ImagePlus size={12} /> Anexar
+                            </button>
+                          )}
+                        </td>
+                        <td>
+                          <div className="mp-table-items-summary">
+                            {Array.isArray(item.parsedItems) && item.parsedItems.length > 0 ? (
+                              item.parsedItems.slice(0, 2).map((it, idx) => (
+                                <span key={idx} className="mp-table-item-line">
+                                  {it.quantity}x {it.name} {it.width && it.height ? `(${it.width}×${it.height}m)` : ''}
+                                </span>
+                              ))
+                            ) : (
+                              <span>Serviço Gráfico</span>
+                            )}
+                            {totalItemM2 > 0 && (
+                              <span className="mp-table-m2-pill">📐 {totalItemM2.toFixed(2)} m²</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`mp-table-status-badge status-${currentStatus.toLowerCase().replace(/\s+/g, '-')}`}>
+                            {currentStatus}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="mp-table-actions">
+                            {currentStatus === 'Aguardando Arte' && (
+                              <button
+                                type="button"
+                                className="mp-btn-table-action step-prod"
+                                onClick={() => handleAdvanceProductionStatus(item, 'Em Produção')}
+                                title="Iniciar impressão"
+                              >
+                                <Play size={12} /> Imprimir
+                              </button>
+                            )}
+                            {currentStatus === 'Em Produção' && (
+                              <button
+                                type="button"
+                                className="mp-btn-table-action step-finish"
+                                onClick={() => handleAdvanceProductionStatus(item, 'Acabamento')}
+                                title="Enviar para acabamento"
+                              >
+                                <Scissors size={12} /> Acabamento
+                              </button>
+                            )}
+                            {currentStatus === 'Acabamento' && (
+                              <button
+                                type="button"
+                                className="mp-btn-table-action step-ready"
+                                onClick={() => handleAdvanceProductionStatus(item, 'Pronto para Retirada')}
+                                title="Marcar pronto para retirada"
+                              >
+                                <PackageCheck size={12} /> Pronto
+                              </button>
+                            )}
+                            {currentStatus === 'Pronto para Retirada' && (
+                              <div className="mp-table-action-group">
+                                {cleanPhone && (
+                                  <button
+                                    type="button"
+                                    className="mp-btn-table-wa"
+                                    onClick={() => handleWhatsAppReadyNotification(item)}
+                                    title="Avisar WhatsApp"
+                                  >
+                                    <Phone size={12} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="mp-btn-table-action step-deliver"
+                                  onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
+                                  title="Marcar como entregue"
+                                >
+                                  <CheckCheck size={12} /> Entregar
+                                </button>
+                              </div>
+                            )}
+                            {currentStatus === 'Entregue' && (
+                              <span className="mp-table-done-badge">
+                                <CheckCircle size={12} /> Entregue
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
             <div className="mp-queue-list">
@@ -2477,8 +3033,22 @@ export default function MegaPrintManager({
         <div className="mp-clients-section">
           <div className="mp-section-intro">
             <div>
-              <h3>Clientes da Mega Print</h3>
-              <p>Base de contatos, empresas e clientes frequentes.</p>
+              <h3>Clientes da Mega Print ({filteredClients.length})</h3>
+              <p>Base de contatos, empresas e clientes frequentes da comunicação visual.</p>
+            </div>
+            <div className="mp-search-box" style={{ maxWidth: '340px', flex: '0 1 340px' }}>
+              <Search size={15} />
+              <input
+                type="text"
+                placeholder="Buscar cliente por nome, telefone ou CPF/CNPJ..."
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+              />
+              {clientSearch && (
+                <button type="button" onClick={() => setClientSearch('')} className="mp-clear-search">
+                  <X size={14} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -2491,37 +3061,57 @@ export default function MegaPrintManager({
                   <th>E-mail</th>
                   <th>CPF / CNPJ</th>
                   <th>Endereço</th>
-                  <th style={{ textAlign: 'right' }}>Histórico</th>
+                  <th style={{ textAlign: 'right' }}>Ações / Histórico</th>
                 </tr>
               </thead>
               <tbody>
-                {clients.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <span
-                        className="mp-client-name mp-client-clickable"
-                        title="Ver histórico e pedidos deste cliente na Mega Print"
-                        onClick={() => setSelectedClientForHistory(c)}
-                      >
-                        <User size={13} className="text-orange" /> <strong>{c.name}</strong>
-                      </span>
-                    </td>
-                    <td>{c.phone || '—'}</td>
-                    <td>{c.email || '—'}</td>
-                    <td>{c.cpf_cnpj || '—'}</td>
-                    <td>{c.address || '—'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        className="mp-btn-action-outline-sm"
-                        onClick={() => setSelectedClientForHistory(c)}
-                        title="Ver histórico detalhado e pedidos"
-                      >
-                        <History size={13} /> Histórico &amp; Pedidos
-                      </button>
+                {filteredClients.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
+                      Nenhum cliente encontrado com os termos pesquisados.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredClients.map((c) => (
+                    <tr key={c.id}>
+                      <td>
+                        <span
+                          className="mp-client-name mp-client-clickable"
+                          title="Ver histórico e pedidos deste cliente na Mega Print"
+                          onClick={() => setSelectedClientForHistory(c)}
+                        >
+                          <User size={13} className="text-orange" /> <strong>{c.name}</strong>
+                        </span>
+                      </td>
+                      <td>{c.phone || '—'}</td>
+                      <td>{c.email || '—'}</td>
+                      <td>{c.cpf_cnpj || '—'}</td>
+                      <td>{c.address || '—'}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="mp-actions-cluster" style={{ justifyContent: 'flex-end', display: 'inline-flex', gap: '0.45rem' }}>
+                          <button
+                            type="button"
+                            className="mp-btn-action-outline-sm"
+                            onClick={() => setSelectedClientForHistory(c)}
+                            title="Ver histórico detalhado e pedidos"
+                          >
+                            <History size={13} /> Histórico &amp; Pedidos
+                          </button>
+                          {isManagerOrAdmin && (
+                            <button
+                              type="button"
+                              className="mp-btn-icon text-danger"
+                              onClick={() => handleDeleteClient(c)}
+                              title="Excluir cliente do cadastro"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

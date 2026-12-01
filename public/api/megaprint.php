@@ -1071,6 +1071,24 @@ if ($method === 'POST' && $action === 'save_client') {
     jsonResponse(['success' => true, 'id' => $id, 'message' => 'Cliente salvo com sucesso!']);
 }
 
+// 12. EXCLUIR CLIENTE (POST ?action=delete_client) - Exclusivo para Administradores / Gestores
+if ($method === 'POST' && $action === 'delete_client') {
+    $user = requireAuth();
+    $role = strtolower($user['role'] ?? '');
+    if ($role !== 'admin' && $role !== 'gestor') {
+        jsonError('Apenas administradores podem excluir clientes do cadastro.', 403);
+    }
+
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id = $data['id'] ?? null;
+    if (!$id) jsonError('ID do cliente é obrigatório.', 422);
+
+    $stmt = $db->prepare("DELETE FROM megaprint_clients WHERE id = ?");
+    $stmt->execute([$id]);
+
+    jsonResponse(['success' => true, 'message' => 'Cliente excluído com sucesso!']);
+}
+
 // 11. CARGA / RESTAURAÇÃO DO CATÁLOGO PADRÃO (POST ?action=seed_default_items)
 if ($method === 'POST' && $action === 'seed_default_items') {
     $user = requireAuth();

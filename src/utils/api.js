@@ -729,6 +729,13 @@ export async function apiSaveMegaPrintClient(clientData) {
   });
 }
 
+export async function apiDeleteMegaPrintClient(clientId) {
+  return await apiRequest('/megaprint.php?action=delete_client', {
+    method: 'POST',
+    body: JSON.stringify({ id: clientId }),
+  });
+}
+
 export async function apiSeedMegaPrintDefaultItems() {
   return await apiRequest('/megaprint.php?action=seed_default_items', {
     method: 'POST',
