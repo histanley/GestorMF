@@ -139,16 +139,35 @@ export default function MegaPrintManager({
   currentUser,
   members = [],
   userRole: propUserRole,
-  isAdminUser: propIsAdmin
+  isAdminUser: propIsAdmin,
+  isMegaPrintMember: propIsMegaPrintMember
 }) {
-  // Controle de Permissões: Gestor/Admin vs Colaborador da Produção
+  // Identifica se o colaborador pertence à equipe Mega Print
+  const isMegaPrintStaff = useMemo(() => {
+    if (propIsMegaPrintMember) return true;
+    const compUser = String(currentUser?.company || '').toLowerCase();
+    const deptUser = String(currentUser?.department || '').toLowerCase();
+    const titleUser = String(currentUser?.title || '').toLowerCase();
+    if (compUser.includes('print') || deptUser.includes('print') || titleUser.includes('print')) return true;
+
+    const matchedMember = (members || []).find(
+      (m) =>
+        (currentUser?.memberId && String(m.id) === String(currentUser.memberId)) ||
+        (currentUser?.id && (String(m.userId) === String(currentUser.id) || String(m.id) === String(currentUser.id))) ||
+        (m.name && currentUser?.name && m.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
+    );
+    return String(matchedMember?.company || '').toLowerCase().includes('print');
+  }, [propIsMegaPrintMember, currentUser, members]);
+
+  // Controle de Permissões: Administradores, Gestores e Colaboradores da Mega Print têm acesso completo ao módulo
   const normalizedRole = propUserRole || normalizeRole(currentUser?.role);
   const isManagerOrAdmin = Boolean(
     propIsAdmin ||
     normalizedRole === ROLES.ADMIN ||
     normalizedRole === ROLES.MANAGER ||
     String(currentUser?.role || '').toLowerCase() === 'admin' ||
-    String(currentUser?.role || '').toLowerCase() === 'gestor'
+    String(currentUser?.role || '').toLowerCase() === 'gestor' ||
+    isMegaPrintStaff
   );
   const isCollaborator = !isManagerOrAdmin;
 

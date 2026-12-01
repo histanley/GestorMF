@@ -1071,12 +1071,28 @@ if ($method === 'POST' && $action === 'save_client') {
     jsonResponse(['success' => true, 'id' => $id, 'message' => 'Cliente salvo com sucesso!']);
 }
 
-// 12. EXCLUIR CLIENTE (POST ?action=delete_client) - Exclusivo para Administradores / Gestores
+// 12. EXCLUIR CLIENTE (POST ?action=delete_client) - Administradores, Gestores e Colaboradores Mega Print
 if ($method === 'POST' && $action === 'delete_client') {
     $user = requireAuth();
     $role = strtolower($user['role'] ?? '');
-    if ($role !== 'admin' && $role !== 'gestor') {
-        jsonError('Apenas administradores podem excluir clientes do cadastro.', 403);
+    $isManagerOrAdmin = ($role === 'admin' || $role === 'gestor');
+
+    $isMegaPrintStaff = false;
+    if (!$isManagerOrAdmin) {
+        $dept = strtolower((string)($user['department'] ?? ''));
+        $title = strtolower((string)($user['title'] ?? ''));
+        if (strpos($dept, 'print') !== false || strpos($title, 'print') !== false) {
+            $isMegaPrintStaff = true;
+        } else {
+            $member = resolveAuthenticatedMember($db, $user);
+            if ($member && stripos((string)($member['company'] ?? ''), 'print') !== false) {
+                $isMegaPrintStaff = true;
+            }
+        }
+    }
+
+    if (!$isManagerOrAdmin && !$isMegaPrintStaff) {
+        jsonError('Apenas administradores ou colaboradores da Mega Print podem excluir clientes do cadastro.', 403);
     }
 
     $data = json_decode(file_get_contents('php://input'), true);

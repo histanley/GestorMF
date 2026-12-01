@@ -302,7 +302,14 @@ export default function App() {
   const isMegaPrintMember = useMemo(() => {
     const compUser = String(currentUser?.company || '').toLowerCase();
     const compMember = String(currentMember?.company || '').toLowerCase();
-    return compUser.includes('print') || compMember.includes('print');
+    const deptUser = String(currentUser?.department || '').toLowerCase();
+    const titleUser = String(currentUser?.title || '').toLowerCase();
+    return (
+      compUser.includes('print') ||
+      compMember.includes('print') ||
+      deptUser.includes('print') ||
+      titleUser.includes('print')
+    );
   }, [currentUser, currentMember]);
 
   // Apenas colaboradores da Mega Print e Administradores possuem acesso ao módulo comercial Mega Print
@@ -3582,6 +3589,7 @@ export default function App() {
             members={members}
             userRole={userRole}
             isAdminUser={isAdminUser}
+            isMegaPrintMember={isMegaPrintMember}
           />
         )}
       </main>
