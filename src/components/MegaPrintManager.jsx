@@ -258,9 +258,14 @@ export default function MegaPrintManager({
     price: ''
   });
 
+  // Autocomplete inteligente de Clientes no formulário de Novo Orçamento
+  const [showClientSuggestions, setShowClientSuggestions] = useState(false);
+  const [highlightedClientIdx, setHighlightedClientIdx] = useState(0);
+
   useEffect(() => {
     if (!isQuoteModalOpen) {
       setShowQuickItemCreator(false);
+      setShowClientSuggestions(false);
     }
   }, [isQuoteModalOpen]);
 
@@ -902,6 +907,82 @@ export default function MegaPrintManager({
     };
 
     setPreviewQuote(syntheticQuote);
+  };
+
+  // Normalizador para reconhecimento inteligente de cliente (ignora maiúsculas e acentos)
+  const normalizeClientText = (str) =>
+    String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  // Sugestões dinâmicas de clientes cadastrados ao digitar no Novo Orçamento
+  const quoteClientSuggestions = useMemo(() => {
+    const raw = quoteForm.client_name || '';
+    const term = normalizeClientText(raw);
+    const digits = raw.replace(/\D/g, '');
+    if (!term) return clients.slice(0, 8);
+    return clients
+      .filter((c) => {
+        const nameNorm = normalizeClientText(c.name);
+        const docDigits = String(c.cpf_cnpj || '').replace(/\D/g, '');
+        const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+        return (
+          nameNorm.includes(term) ||
+          (digits.length >= 2 && (docDigits.includes(digits) || phoneDigits.includes(digits)))
+        );
+      })
+      .slice(0, 8);
+  }, [clients, quoteForm.client_name]);
+
+  // Verifica se o cliente atual no orçamento já é um cliente cadastrado reconhecido
+  const recognizedQuoteClient = useMemo(() => {
+    const term = normalizeClientText(quoteForm.client_name);
+    if (!term) return null;
+    return clients.find((c) => normalizeClientText(c.name) === term) || null;
+  }, [clients, quoteForm.client_name]);
+
+  // Aplica todos os dados de um cliente selecionado/reconhecido ao formulário do orçamento
+  const handleSelectQuoteClient = (client) => {
+    if (!client) return;
+    setQuoteForm((prev) => ({
+      ...prev,
+      client_id: client.id || '',
+      client_name: client.name || prev.client_name,
+      client_phone: client.phone ? formatPhoneBR(client.phone) : prev.client_phone,
+      client_document: client.cpf_cnpj ? formatCpfCnpj(client.cpf_cnpj) : prev.client_document,
+      client_email: client.email || prev.client_email || ''
+    }));
+    setShowClientSuggestions(false);
+    setHighlightedClientIdx(0);
+  };
+
+  // Ao digitar no campo Nome do Cliente: reconhece automaticamente se bater com cliente cadastrado
+  const handleQuoteClientNameChange = (value) => {
+    const norm = normalizeClientText(value);
+    const exactMatch = norm ? clients.find((c) => normalizeClientText(c.name) === norm) : null;
+
+    setQuoteForm((prev) => {
+      if (exactMatch) {
+        return {
+          ...prev,
+          client_id: exactMatch.id || '',
+          client_name: value,
+          client_phone: exactMatch.phone ? formatPhoneBR(exactMatch.phone) : prev.client_phone,
+          client_document: exactMatch.cpf_cnpj ? formatCpfCnpj(exactMatch.cpf_cnpj) : prev.client_document,
+          client_email: exactMatch.email || prev.client_email || ''
+        };
+      }
+      return {
+        ...prev,
+        client_id: '',
+        client_name: value
+      };
+    });
+
+    setShowClientSuggestions(true);
+    setHighlightedClientIdx(0);
   };
 
   // Cadastro rápido de Produto/Serviço diretamente durante a confecção do orçamento
@@ -3293,15 +3374,75 @@ export default function MegaPrintManager({
                 </div>
 
                 <div className="mp-form-grid-3">
-                  <div className="mp-form-group">
-                    <label>Nome do Cliente / Empresa *</label>
+                  <div className="mp-form-group mp-client-autocomplete-wrap">
+                    <div className="mp-client-label-row">
+                      <label>Nome do Cliente / Empresa *</label>
+                      {recognizedQuoteClient && (
+                        <span className="mp-client-recognized-badge" title="Dados preenchidos automaticamente do cadastro de clientes">
+                          <CheckCircle size={11} /> Cadastrado
+                        </span>
+                      )}
+                    </div>
                     <input
                       type="text"
                       required
+                      autoComplete="off"
                       placeholder="Ex: Tribunal de Justiça, Loja Silva..."
                       value={quoteForm.client_name}
-                      onChange={(e) => setQuoteForm({ ...quoteForm, client_name: e.target.value })}
+                      onFocus={() => setShowClientSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowClientSuggestions(false), 160)}
+                      onChange={(e) => handleQuoteClientNameChange(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (!showClientSuggestions || quoteClientSuggestions.length === 0) return;
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setHighlightedClientIdx((prev) => (prev + 1) % quoteClientSuggestions.length);
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          setHighlightedClientIdx((prev) =>
+                            prev <= 0 ? quoteClientSuggestions.length - 1 : prev - 1
+                          );
+                        } else if (e.key === 'Enter' && quoteClientSuggestions[highlightedClientIdx]) {
+                          e.preventDefault();
+                          handleSelectQuoteClient(quoteClientSuggestions[highlightedClientIdx]);
+                        } else if (e.key === 'Escape') {
+                          setShowClientSuggestions(false);
+                        }
+                      }}
                     />
+
+                    {showClientSuggestions && quoteClientSuggestions.length > 0 && (
+                      <div className="mp-client-suggestions-menu">
+                        <div className="mp-client-suggestions-head">
+                          <User size={11} /> Clientes cadastrados ({quoteClientSuggestions.length})
+                        </div>
+                        {quoteClientSuggestions.map((c, idx) => (
+                          <button
+                            key={c.id || c.name}
+                            type="button"
+                            className={`mp-client-suggestion-item ${idx === highlightedClientIdx ? 'is-highlighted' : ''}`}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleSelectQuoteClient(c);
+                            }}
+                            onMouseEnter={() => setHighlightedClientIdx(idx)}
+                          >
+                            <div className="mp-cs-main">
+                              <strong>{c.name}</strong>
+                              {c.cpf_cnpj && <span className="mp-cs-doc">{c.cpf_cnpj}</span>}
+                            </div>
+                            <div className="mp-cs-meta">
+                              {c.phone && (
+                                <span><Phone size={10} /> {c.phone}</span>
+                              )}
+                              {c.email && (
+                                <span><Mail size={10} /> {c.email}</span>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="mp-form-group">

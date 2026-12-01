@@ -63155,3 +63155,165 @@ body.light-theme .mp-quick-item-cancel:hover {
   color: #0f172a;
 }
 
+/* ========================================================================== */
+/* AUTOCOMPLETE INTELIGENTE DE CLIENTES NO NOVO ORÇAMENTO                     */
+/* ========================================================================== */
+
+.mp-client-autocomplete-wrap {
+  position: relative;
+}
+
+.mp-client-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+}
+
+.mp-client-label-row label {
+  margin-bottom: 0 !important;
+}
+
+.mp-client-recognized-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #34d399;
+  font-size: 0.67rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mp-client-suggestions-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: #0f172a;
+  border: 1.5px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 18px rgba(56, 189, 248, 0.14);
+  overflow: hidden;
+  max-height: 250px;
+  overflow-y: auto;
+  animation: fadeIn 0.15s ease;
+}
+
+.mp-client-suggestions-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.75rem;
+  background: rgba(30, 41, 59, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  color: #38bdf8;
+}
+
+.mp-client-suggestion-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 0.58rem 0.78rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.mp-client-suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.mp-client-suggestion-item:hover,
+.mp-client-suggestion-item.is-highlighted {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.mp-cs-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mp-cs-main strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-cs-doc {
+  font-size: 0.7rem;
+  font-family: monospace;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.mp-cs-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.71rem;
+  color: #94a3b8;
+}
+
+.mp-cs-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Light Theme — Autocomplete de Clientes */
+body.light-theme .mp-client-recognized-badge {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #059669;
+}
+
+body.light-theme .mp-client-suggestions-menu {
+  background: #ffffff;
+  border-color: #38bdf8;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+
+body.light-theme .mp-client-suggestions-head {
+  background: #f0f9ff;
+  border-bottom-color: #e2e8f0;
+  color: #0284c7;
+}
+
+body.light-theme .mp-client-suggestion-item {
+  border-bottom-color: #f1f5f9;
+}
+
+body.light-theme .mp-client-suggestion-item:hover,
+body.light-theme .mp-client-suggestion-item.is-highlighted {
+  background: #f0f9ff;
+}
+
+body.light-theme .mp-cs-main strong {
+  color: #0f172a;
+}
+
+body.light-theme .mp-cs-doc,
+body.light-theme .mp-cs-meta {
+  color: #64748b;
+}
+
