@@ -255,17 +255,21 @@ export default function MegaPrintManager({
     type: 'product',
     calc_type: 'm2',
     category: 'Impressão',
-    price: ''
+    price: '',
+    description: ''
   });
 
-  // Autocomplete inteligente de Clientes no formulário de Novo Orçamento
+  // Autocomplete inteligente de Clientes e Produtos no formulário de Novo Orçamento
   const [showClientSuggestions, setShowClientSuggestions] = useState(false);
   const [highlightedClientIdx, setHighlightedClientIdx] = useState(0);
+  const [showItemSuggestions, setShowItemSuggestions] = useState(false);
+  const [highlightedItemIdx, setHighlightedItemIdx] = useState(0);
 
   useEffect(() => {
     if (!isQuoteModalOpen) {
       setShowQuickItemCreator(false);
       setShowClientSuggestions(false);
+      setShowItemSuggestions(false);
     }
   }, [isQuoteModalOpen]);
 
@@ -985,6 +989,85 @@ export default function MegaPrintManager({
     setHighlightedClientIdx(0);
   };
 
+  // Sugestões em tempo real de Produtos/Serviços ao digitar no campo de busca
+  const quoteItemSuggestions = useMemo(() => {
+    const term = normalizeClientText(newItemRow.name);
+    if (!term) return items.slice(0, 12);
+    return items
+      .filter((it) => {
+        const n = normalizeClientText(it.name);
+        const cat = normalizeClientText(it.category);
+        const desc = normalizeClientText(it.description);
+        return n.includes(term) || cat.includes(term) || desc.includes(term);
+      })
+      .slice(0, 12);
+  }, [items, newItemRow.name]);
+
+  // Verifica se o texto digitado já corresponde exatamente a um item do catálogo
+  const exactCatalogMatch = useMemo(() => {
+    const term = normalizeClientText(newItemRow.name);
+    if (!term) return null;
+    return items.find((it) => normalizeClientText(it.name) === term) || null;
+  }, [items, newItemRow.name]);
+
+  // Ao digitar no campo de Produto/Serviço do orçamento: consulta a base em tempo real
+  const handleQuoteItemSearchChange = (value) => {
+    const norm = normalizeClientText(value);
+    const exact = norm ? items.find((it) => normalizeClientText(it.name) === norm) : null;
+
+    if (exact) {
+      const calcType = exact.calc_type || 'unit';
+      const unitPrice = Number(exact.price || 0);
+      setNewItemRow((prev) => {
+        const qty = parseFloat(prev.quantity) || 1;
+        let total = 0;
+        let m2 = 0;
+        if (calcType === 'm2') {
+          const w = parseFloat(prev.width) || 0;
+          const h = parseFloat(prev.height) || 0;
+          m2 = parseFloat((w * h).toFixed(2));
+          const effectiveM2 = exact.min_m2 && m2 < exact.min_m2 ? exact.min_m2 : m2;
+          total = parseFloat((effectiveM2 * unitPrice * qty).toFixed(2));
+        } else {
+          total = parseFloat((qty * unitPrice).toFixed(2));
+        }
+        return {
+          ...prev,
+          item_id: exact.id,
+          name: value,
+          category: exact.category || 'Impressão',
+          calc_type: calcType,
+          unit_price: unitPrice,
+          m2,
+          total
+        };
+      });
+    } else {
+      setNewItemRow((prev) => ({
+        ...prev,
+        item_id: '',
+        name: value
+      }));
+    }
+
+    setShowItemSuggestions(true);
+    setHighlightedItemIdx(0);
+  };
+
+  // Abre o cadastro rápido já pré-preenchido com o texto digitado
+  const handleOpenQuickItemFromSearch = (prefillName = '') => {
+    setQuickItemForm({
+      name: prefillName || newItemRow.name.trim(),
+      type: 'product',
+      calc_type: newItemRow.calc_type || 'm2',
+      category: newItemRow.category || 'Impressão',
+      price: newItemRow.unit_price ? String(newItemRow.unit_price) : '',
+      description: newItemRow.finishing || ''
+    });
+    setShowItemSuggestions(false);
+    setShowQuickItemCreator(true);
+  };
+
   // Cadastro rápido de Produto/Serviço diretamente durante a confecção do orçamento
   const handleSaveQuickItem = async () => {
     const trimmedName = quickItemForm.name.trim();
@@ -1001,6 +1084,7 @@ export default function MegaPrintManager({
     try {
       const calcType = quickItemForm.calc_type || 'm2';
       const parsedPrice = parseFloat(String(quickItemForm.price || '0').replace(',', '.')) || 0;
+      const compDesc = (quickItemForm.description || '').trim();
       const payload = {
         name: trimmedName,
         type: quickItemForm.type || 'product',
@@ -1010,7 +1094,7 @@ export default function MegaPrintManager({
         cost: 0,
         unit_label: calcType === 'm2' ? 'm²' : 'un',
         min_m2: 0,
-        description: '',
+        description: compDesc,
         stock_qty: 0,
         active: 1
       };
@@ -1043,6 +1127,7 @@ export default function MegaPrintManager({
             category: createdItem.category,
             calc_type: calcType,
             unit_price: parsedPrice,
+            finishing: compDesc || prev.finishing,
             m2,
             total
           };
@@ -1053,9 +1138,11 @@ export default function MegaPrintManager({
           type: 'product',
           calc_type: calcType,
           category: 'Impressão',
-          price: ''
+          price: '',
+          description: ''
         });
         setShowQuickItemCreator(false);
+        setShowItemSuggestions(false);
       } else {
         alertDialog({
           title: 'Erro ao cadastrar',
@@ -1132,10 +1219,11 @@ export default function MegaPrintManager({
     });
   };
 
-  // Adicionar item à tabela do orçamento
-  const handleAddItemToQuote = () => {
-    if (!newItemRow.name.trim()) {
-      alertDialog({ title: 'Atenção', message: 'Informe a descrição ou selecione um produto/serviço.', variant: 'warning' });
+  // Adicionar item à tabela do orçamento (se o produto não existir no catálogo, cadastra automaticamente na hora!)
+  const handleAddItemToQuote = async () => {
+    const trimmedName = newItemRow.name.trim();
+    if (!trimmedName) {
+      alertDialog({ title: 'Atenção', message: 'Informe o nome ou selecione um produto/serviço.', variant: 'warning' });
       return;
     }
     if (newItemRow.calc_type === 'm2' && (!newItemRow.width || !newItemRow.height)) {
@@ -1143,9 +1231,49 @@ export default function MegaPrintManager({
       return;
     }
 
+    let resolvedItemId = newItemRow.item_id;
+    let resolvedCategory = newItemRow.category || 'Impressão';
+
+    // Se o item digitado ainda não existe na base de dados, cadastra na hora!
+    const existing = items.find(
+      (it) => it.id === resolvedItemId || normalizeClientText(it.name) === normalizeClientText(trimmedName)
+    );
+
+    if (!existing) {
+      try {
+        const calcType = newItemRow.calc_type || 'm2';
+        const autoPayload = {
+          name: trimmedName,
+          type: 'product',
+          calc_type: calcType,
+          category: resolvedCategory,
+          price: Number(newItemRow.unit_price) || 0,
+          cost: 0,
+          unit_label: calcType === 'm2' ? 'm²' : 'un',
+          min_m2: 0,
+          description: (newItemRow.finishing || '').trim(),
+          stock_qty: 0,
+          active: 1
+        };
+        const res = await apiSaveMegaPrintItem(autoPayload);
+        if (res && res.success) {
+          resolvedItemId = res.id || `mpi-${Date.now()}`;
+          setItems((prev) => [{ ...autoPayload, id: resolvedItemId }, ...prev]);
+        }
+      } catch (err) {
+        console.warn('Falha ao auto-cadastrar novo item no catálogo:', err);
+      }
+    } else {
+      resolvedItemId = existing.id;
+      resolvedCategory = existing.category || resolvedCategory;
+    }
+
     const itemToAdd = {
       ...newItemRow,
       id: 'it-' + Date.now() + Math.random().toString(36).substr(2, 4),
+      item_id: resolvedItemId,
+      name: trimmedName,
+      category: resolvedCategory,
       quantity: Number(newItemRow.quantity) || 1,
       unit_price: Number(newItemRow.unit_price) || 0,
       total: Number(newItemRow.total) || 0,
@@ -1156,6 +1284,8 @@ export default function MegaPrintManager({
       ...prev,
       items: [...prev.items, itemToAdd]
     }));
+
+    setShowItemSuggestions(false);
 
     // Limpa campos para o próximo item
     setNewItemRow({
@@ -3600,6 +3730,24 @@ export default function MegaPrintManager({
                         </div>
                       </div>
 
+                      <div className="mp-quick-item-name-row">
+                        <div className="mp-form-group" style={{ flex: 1 }}>
+                          <label>Dados Complementares / Especificações do Produto ou Serviço (Opcional)</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: Gramatura, tipo de mídia, acabamento padrão, garantia ou detalhes técnicos..."
+                            value={quickItemForm.description}
+                            onChange={(e) => setQuickItemForm({ ...quickItemForm, description: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveQuickItem();
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+
                       <div className="mp-quick-item-actions">
                         <button
                           type="button"
@@ -3622,41 +3770,140 @@ export default function MegaPrintManager({
                     </div>
                   )}
 
-                  <div className="mp-form-grid-4">
-                    <div className="mp-form-group mp-col-span-2">
+                  {/* LINHA 1 ALINHADA: BUSCA/CADASTRO DE PRODUTO + MODO DE CÁLCULO + PREÇO */}
+                  <div className="mp-item-top-grid">
+                    <div className="mp-form-group mp-item-autocomplete-wrap">
                       <div className="mp-catalog-label-row">
-                        <label>Catálogo Rápido (Selecione um Produto ou Serviço)</label>
+                        <label>
+                          Produto ou Serviço
+                          {newItemRow.name.trim() && (
+                            exactCatalogMatch || newItemRow.item_id ? (
+                              <span className="mp-item-status-pill is-saved">
+                                <CheckCircle size={10} /> Catálogo
+                              </span>
+                            ) : (
+                              <span className="mp-item-status-pill is-new" title="Ao inserir, este item será cadastrado automaticamente no catálogo">
+                                <Sparkles size={10} /> Novo (cadastra na hora)
+                              </span>
+                            )
+                          )}
+                        </label>
                         <button
                           type="button"
                           className={`mp-btn-quick-item ${showQuickItemCreator ? 'is-open' : ''}`}
                           onClick={() => {
                             if (!showQuickItemCreator) {
-                              setQuickItemForm({
-                                name: '',
-                                type: 'product',
-                                calc_type: newItemRow.calc_type || 'm2',
-                                category: 'Impressão',
-                                price: ''
-                              });
+                              handleOpenQuickItemFromSearch(newItemRow.name.trim());
+                            } else {
+                              setShowQuickItemCreator(false);
                             }
-                            setShowQuickItemCreator((v) => !v);
                           }}
-                          title="Cadastrar um novo produto ou serviço no catálogo sem sair do orçamento"
+                          title="Abrir cadastro rápido com dados complementares"
                         >
-                          <Plus size={13} /> Novo Produto / Serviço
+                          <Plus size={12} /> Novo Produto / Serviço
                         </button>
                       </div>
-                      <select
-                        value={newItemRow.item_id}
-                        onChange={(e) => handleSelectCatalogItem(e.target.value)}
-                      >
-                        <option value="">+ Selecionar do Catálogo...</option>
-                        {items.map((it) => (
-                          <option key={it.id} value={it.id}>
-                            {it.name} — R$ {Number(it.price).toFixed(2)} ({it.calc_type === 'm2' ? 'por m²' : 'por un'})
-                          </option>
-                        ))}
-                      </select>
+
+                      <div className="mp-item-search-input-wrap">
+                        <Search size={14} className="mp-item-search-icon" />
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          placeholder="Digite para buscar na base ou cadastrar novo..."
+                          value={newItemRow.name}
+                          onFocus={() => setShowItemSuggestions(true)}
+                          onBlur={() => setTimeout(() => setShowItemSuggestions(false), 170)}
+                          onChange={(e) => handleQuoteItemSearchChange(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (!showItemSuggestions) return;
+                            const totalOpts = quoteItemSuggestions.length;
+                            if (e.key === 'ArrowDown' && totalOpts > 0) {
+                              e.preventDefault();
+                              setHighlightedItemIdx((prev) => (prev + 1) % totalOpts);
+                            } else if (e.key === 'ArrowUp' && totalOpts > 0) {
+                              e.preventDefault();
+                              setHighlightedItemIdx((prev) => (prev <= 0 ? totalOpts - 1 : prev - 1));
+                            } else if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (totalOpts > 0 && quoteItemSuggestions[highlightedItemIdx]) {
+                                handleSelectCatalogItem(quoteItemSuggestions[highlightedItemIdx].id);
+                                setShowItemSuggestions(false);
+                              } else if (newItemRow.name.trim()) {
+                                handleOpenQuickItemFromSearch(newItemRow.name.trim());
+                              }
+                            } else if (e.key === 'Escape') {
+                              setShowItemSuggestions(false);
+                            }
+                          }}
+                        />
+                        {newItemRow.name && (
+                          <button
+                            type="button"
+                            className="mp-item-clear-btn"
+                            title="Limpar produto selecionado"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setNewItemRow((prev) => ({ ...prev, item_id: '', name: '', unit_price: 0, total: 0 }));
+                              setShowItemSuggestions(true);
+                            }}
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      {showItemSuggestions && (
+                        <div className="mp-item-suggestions-menu">
+                          <div className="mp-client-suggestions-head">
+                            <Layers size={11} />
+                            {newItemRow.name.trim()
+                              ? `Resultados no catálogo (${quoteItemSuggestions.length})`
+                              : `Catálogo Mega Print (${items.length} itens)`}
+                          </div>
+
+                          {quoteItemSuggestions.map((it, idx) => (
+                            <button
+                              key={it.id}
+                              type="button"
+                              className={`mp-item-suggestion-row ${idx === highlightedItemIdx ? 'is-highlighted' : ''}`}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleSelectCatalogItem(it.id);
+                                setShowItemSuggestions(false);
+                              }}
+                              onMouseEnter={() => setHighlightedItemIdx(idx)}
+                            >
+                              <div className="mp-is-top">
+                                <strong>{it.name}</strong>
+                                <span className="mp-is-price">
+                                  R$ {Number(it.price || 0).toFixed(2)}/{it.calc_type === 'm2' ? 'm²' : 'un'}
+                                </span>
+                              </div>
+                              <div className="mp-is-sub">
+                                <span className="mp-is-cat">{it.category || 'Impressão'}</span>
+                                {it.description && <span className="mp-is-desc">{it.description}</span>}
+                              </div>
+                            </button>
+                          ))}
+
+                          {newItemRow.name.trim() && !exactCatalogMatch && (
+                            <button
+                              type="button"
+                              className="mp-item-create-cta"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleOpenQuickItemFromSearch(newItemRow.name.trim());
+                              }}
+                            >
+                              <Plus size={14} />
+                              <div>
+                                <strong>Cadastrar &ldquo;{newItemRow.name.trim()}&rdquo; no catálogo</strong>
+                                <span>Adicionar dados complementares, categoria e preço padrão</span>
+                              </div>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="mp-form-group">
@@ -3666,12 +3913,12 @@ export default function MegaPrintManager({
                         onChange={(e) => handleItemDimChange('calc_type', e.target.value)}
                       >
                         <option value="m2">📐 Metro Quadrado (m²)</option>
-                        <option value="unit">📦 Unidade / Quantidade</option>
+                        <option value="unit">📦 Unidade (un)</option>
                       </select>
                     </div>
 
                     <div className="mp-form-group">
-                      <label>Preço Unitário / m² (R$)</label>
+                      <label>{newItemRow.calc_type === 'm2' ? 'Preço / m² (R$)' : 'Preço Unit. (R$)'}</label>
                       <input
                         type="number"
                         step="0.01"
@@ -3682,11 +3929,11 @@ export default function MegaPrintManager({
                     </div>
                   </div>
 
-                  {/* SE FOR CÁLCULO EM M²: MOSTRA LARGURA X ALTURA E ÁREA CALCULADA */}
+                  {/* SE FOR CÁLCULO EM M²: LINHA ÚNICA ALINHADA */}
                   {newItemRow.calc_type === 'm2' ? (
-                    <div className="mp-m2-calculator-row">
+                    <div className="mp-m2-calc-grid">
                       <div className="mp-form-group">
-                        <label>Largura (metros)</label>
+                        <label>Largura (m)</label>
                         <input
                           type="number"
                           step="0.01"
@@ -3700,7 +3947,7 @@ export default function MegaPrintManager({
                       <span className="mp-calc-x">×</span>
 
                       <div className="mp-form-group">
-                        <label>Altura (metros)</label>
+                        <label>Altura (m)</label>
                         <input
                           type="number"
                           step="0.01"
@@ -3714,12 +3961,12 @@ export default function MegaPrintManager({
                       <span className="mp-calc-equal">=</span>
 
                       <div className="mp-form-group mp-m2-preview">
-                        <label>Área Calculada</label>
+                        <label>Área Calc.</label>
                         <strong>{newItemRow.m2 || 0} m²</strong>
                       </div>
 
                       <div className="mp-form-group">
-                        <label>Quantidade</label>
+                        <label>Qtd</label>
                         <input
                           type="number"
                           min="1"
@@ -3755,10 +4002,10 @@ export default function MegaPrintManager({
 
                   <div className="mp-form-grid-item-finish">
                     <div className="mp-form-group" style={{ flex: '1 1 300px' }}>
-                      <label>Acabamento / Observações do Item (Opcional)</label>
+                      <label>Dados Complementares / Acabamento do Produto ou Serviço (Opcional)</label>
                       <input
                         type="text"
-                        placeholder="Ex: Ilhós a cada 30cm, reforço, laminação fosca, corte especial..."
+                        placeholder="Ex: Ilhós a cada 30cm, reforço, laminação fosca, instalação inclusa, corte especial..."
                         value={newItemRow.finishing}
                         onChange={(e) => setNewItemRow({ ...newItemRow, finishing: e.target.value })}
                       />

@@ -63057,11 +63057,12 @@ body.light-theme .mpr-axis-text {
 
 .mp-quick-item-opt-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: minmax(195px, 1.55fr) minmax(115px, 0.9fr) minmax(130px, 1fr) minmax(135px, 1.05fr);
+  gap: 0.7rem;
+  align-items: end;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 820px) {
   .mp-quick-item-opt-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -63315,5 +63316,296 @@ body.light-theme .mp-cs-main strong {
 body.light-theme .mp-cs-doc,
 body.light-theme .mp-cs-meta {
   color: #64748b;
+}
+
+/* ========================================================================== */
+/* ALINHAMENTO PERFEITO & BUSCA EM TEMPO REAL DE PRODUTOS NO ORÇAMENTO        */
+/* ========================================================================== */
+
+.mp-quote-form .mp-form-grid-3 {
+  align-items: end;
+}
+
+.mp-quote-form .mp-client-label-row label {
+  white-space: nowrap;
+}
+
+.mp-item-top-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 2.2fr) minmax(195px, 1.25fr) minmax(135px, 0.85fr);
+  gap: 0.85rem;
+  align-items: end;
+}
+
+.mp-item-top-grid select,
+.mp-quick-item-opt-row select {
+  padding-right: 1.9rem;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 820px) {
+  .mp-item-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mp-m2-calc-grid {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) auto minmax(90px, 1fr) auto minmax(105px, auto) minmax(76px, 0.65fr) minmax(135px, auto);
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.mp-m2-calc-grid .mp-m2-preview,
+.mp-m2-calc-grid .mp-subtotal-preview {
+  min-height: 40px;
+  justify-content: center;
+}
+
+@media (max-width: 820px) {
+  .mp-m2-calc-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .mp-m2-calc-grid .mp-form-group {
+    flex: 1 1 115px;
+  }
+}
+
+.mp-item-autocomplete-wrap {
+  position: relative;
+}
+
+.mp-catalog-label-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.mp-item-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mp-item-status-pill.is-saved {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.mp-item-status-pill.is-new {
+  background: rgba(249, 115, 22, 0.16);
+  border: 1px solid rgba(249, 115, 22, 0.4);
+  color: #fb923c;
+}
+
+.mp-item-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mp-item-search-icon {
+  position: absolute;
+  left: 0.72rem;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.mp-item-search-input-wrap input {
+  width: 100%;
+  padding-left: 2.15rem !important;
+  padding-right: 2rem !important;
+}
+
+.mp-item-clear-btn {
+  position: absolute;
+  right: 0.5rem;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.mp-item-clear-btn:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.mp-item-suggestions-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 70;
+  background: #0f172a;
+  border: 1.5px solid rgba(249, 115, 22, 0.45);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 20px rgba(249, 115, 22, 0.14);
+  max-height: 280px;
+  overflow-y: auto;
+  animation: fadeIn 0.14s ease;
+}
+
+.mp-item-suggestion-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 0.6rem 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.mp-item-suggestion-row:hover,
+.mp-item-suggestion-row.is-highlighted {
+  background: rgba(249, 115, 22, 0.14);
+}
+
+.mp-is-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.mp-is-top strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-is-price {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #34d399;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mp-is-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.mp-is-cat {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mp-is-desc {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-item-create-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.85rem;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.2) 0%, rgba(234, 88, 12, 0.12) 100%);
+  border: none;
+  border-top: 1px solid rgba(249, 115, 22, 0.35);
+  color: #fb923c;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mp-item-create-cta:hover {
+  background: rgba(249, 115, 22, 0.3);
+  color: #ffffff;
+}
+
+.mp-item-create-cta strong {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.mp-item-create-cta span {
+  display: block;
+  font-size: 0.7rem;
+  color: #fdba74;
+}
+
+/* Light Theme — Busca de Produtos */
+body.light-theme .mp-item-suggestions-menu {
+  background: #ffffff;
+  border-color: #fb923c;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+}
+
+body.light-theme .mp-item-suggestion-row {
+  border-bottom-color: #f1f5f9;
+}
+
+body.light-theme .mp-item-suggestion-row:hover,
+body.light-theme .mp-item-suggestion-row.is-highlighted {
+  background: #fff7ed;
+}
+
+body.light-theme .mp-is-top strong {
+  color: #0f172a;
+}
+
+body.light-theme .mp-is-price {
+  color: #059669;
+}
+
+body.light-theme .mp-is-cat {
+  background: #f0f9ff;
+  color: #0284c7;
+}
+
+body.light-theme .mp-is-desc {
+  color: #64748b;
+}
+
+body.light-theme .mp-item-create-cta {
+  background: #fff7ed;
+  border-top-color: #fdba74;
+  color: #c2410c;
+}
+
+body.light-theme .mp-item-create-cta strong {
+  color: #9a3412;
+}
+
+body.light-theme .mp-item-create-cta span {
+  color: #c2410c;
 }
 
