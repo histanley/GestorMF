@@ -1218,7 +1218,7 @@ export default function MegaPrintManager({
 
       {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial) */}
       {activeSubTab === 'queue' ? (
-        <div className="mp-kpi-grid">
+        <div className="mp-kpi-grid mp-kpi-grid-5">
           <div className="mp-kpi-card mp-kpi-active" onClick={() => setQueueFilter('ACTIVE')}>
             <div className="mp-kpi-num">{queueStats.activeInQueue}</div>
             <div className="mp-kpi-lbl">
@@ -1241,6 +1241,14 @@ export default function MegaPrintManager({
             <div className="mp-kpi-num">{queueStats.readyCount}</div>
             <div className="mp-kpi-lbl">
               <PackageCheck size={15} /> 📦 Prontos p/ Retirada
+            </div>
+          </div>
+          <div className="mp-kpi-card mp-kpi-m2" title="Volume total de metragem em processamento ativo na gráfica">
+            <div className="mp-kpi-num text-cyan">
+              {queueStats.totalM2 > 0 ? queueStats.totalM2.toFixed(2) : '0.00'} <small style={{ fontSize: '0.85rem', fontWeight: 700, color: '#38bdf8' }}>m²</small>
+            </div>
+            <div className="mp-kpi-lbl text-cyan">
+              <Layers size={15} /> 📐 Metragem em Produção
             </div>
           </div>
         </div>
@@ -1458,11 +1466,11 @@ export default function MegaPrintManager({
           {/* Barra de Filtros e Organização da Fila */}
           <div className="mp-queue-filter-bar">
             <div className="mp-queue-filter-top">
-              <div className="mp-search-box" style={{ flex: '1 1 360px' }}>
+              <div className="mp-search-box mp-queue-search-box">
                 <Search size={16} />
                 <input
                   type="text"
-                  placeholder="Buscar por OS (#MP...), cliente, material, medidas ou acabamento..."
+                  placeholder="Buscar por OS (#MP...), cliente, produto, medidas ou acabamento..."
                   value={queueSearch}
                   onChange={(e) => setQueueSearch(e.target.value)}
                 />
@@ -1490,12 +1498,21 @@ export default function MegaPrintManager({
                 </select>
               </div>
 
-              {/* Volume de Impressão em m² Ativo */}
-              {queueStats.totalM2 > 0 && (
-                <div className="mp-queue-m2-pill" title="Metragem quadrada total em processamento na fila">
-                  <span>📐 <strong>{queueStats.totalM2.toFixed(1)} m²</strong> na linha</span>
+              {/* Destaque Moderno da Metragem em Processamento */}
+              <div
+                className="mp-queue-m2-widget"
+                title="Metragem quadrada total dos pedidos em processamento ativo na gráfica"
+              >
+                <div className="mp-queue-m2-badge-icon">
+                  <Layers size={14} />
                 </div>
-              )}
+                <div className="mp-queue-m2-badge-text">
+                  <span className="mp-queue-m2-badge-title">Metragem em Linha</span>
+                  <strong className="mp-queue-m2-badge-val">
+                    {queueStats.totalM2 > 0 ? queueStats.totalM2.toFixed(2) : '0.00'} m²
+                  </strong>
+                </div>
+              </div>
             </div>
 
             <div className="mp-queue-chips">
@@ -1588,12 +1605,21 @@ export default function MegaPrintManager({
 
                         return (
                           <div key={item.id} className={`mp-kcard card-${item.priorityClass}`}>
-                            {/* Topo do Card Kanban */}
+                            {/* Topo do Card Kanban: OS Sem Quebra e Prioridade Direta */}
                             <div className="mp-kcard-top">
-                              <span className="mp-kcard-code">#{item.code}</span>
+                              <span className="mp-kcard-code" title={`Ordem #${item.code}`}>
+                                #{item.code}
+                              </span>
                               <div className={`mp-kcard-prio-tag ${item.priorityClass}`}>
-                                {item.priorityLevel === 1 && <Flame size={12} />}
-                                <span>{item.priorityLabel}</span>
+                                {item.priorityLevel === 1 ? (
+                                  <>
+                                    <Flame size={11} /> <span>Urgente</span>
+                                  </>
+                                ) : item.priorityLevel === 2 ? (
+                                  <span>Alta</span>
+                                ) : (
+                                  <span>Normal</span>
+                                )}
                               </div>
                             </div>
 
@@ -1710,26 +1736,14 @@ export default function MegaPrintManager({
                               )}
 
                               {col.id === 'Pronto para Retirada' && (
-                                <div className="mp-kcard-action-row">
-                                  {cleanPhone && (
-                                    <button
-                                      type="button"
-                                      className="mp-kbtn-wa"
-                                      onClick={() => handleWhatsAppReadyNotification(item)}
-                                      title="Avisar cliente no WhatsApp"
-                                    >
-                                      <Phone size={12} />
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="mp-kbtn-advance step-deliver"
-                                    onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
-                                    title="Marcar como entregue"
-                                  >
-                                    <CheckCheck size={12} /> Entregar
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  className="mp-kbtn-advance step-deliver"
+                                  onClick={() => handleAdvanceProductionStatus(item, 'Entregue')}
+                                  title="Confirmar entrega do material"
+                                >
+                                  <CheckCheck size={13} /> Marcar como Entregue
+                                </button>
                               )}
 
                               {col.id === 'Entregue' && (
