@@ -355,7 +355,7 @@ export default function App() {
           activeQueueCount,
         });
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => { active = false; };
   }, [currentUser, isMegaPrintOnlyUser]);
 
@@ -484,7 +484,7 @@ export default function App() {
     if (isNativeApp()) {
       requestNotificationPermission().then((status) => {
         setNotificationPermissionState(status);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
@@ -505,7 +505,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem('gestormf_notifications_v1', JSON.stringify(notifications.slice(0, 200)));
-    } catch (e) {}
+    } catch (e) { }
   }, [notifications]);
 
   // Fecha dropdown ao clicar fora
@@ -530,7 +530,7 @@ export default function App() {
     );
     const target = notifications.find((n) => n.id === id);
     if (target?.type === 'system_message') {
-      apiMarkMessageRead(id).catch(() => {});
+      apiMarkMessageRead(id).catch(() => { });
     }
   };
 
@@ -538,7 +538,7 @@ export default function App() {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     notifications.forEach((n) => {
       if (n.type === 'system_message' && !n.read) {
-        apiMarkMessageRead(n.id).catch(() => {});
+        apiMarkMessageRead(n.id).catch(() => { });
       }
     });
   };
@@ -578,7 +578,7 @@ export default function App() {
             if (typeof navigator !== 'undefined' && navigator.vibrate) {
               try {
                 navigator.vibrate([200, 100, 200, 100, 300]);
-              } catch (e) {}
+              } catch (e) { }
             }
             const firstUnread = mappedMsgs.find((m) => !m.read);
             if (firstUnread) {
@@ -593,7 +593,7 @@ export default function App() {
           return [...mappedMsgs, ...nonMsgNotifs];
         });
       }
-    } catch (err) {}
+    } catch (err) { }
   }, [currentUser]);
 
   useEffect(() => {
@@ -791,7 +791,7 @@ export default function App() {
     }
 
     if (notif.type === 'system_message') {
-      apiDeleteMessage(id).catch(() => {});
+      apiDeleteMessage(id).catch(() => { });
     }
 
     if (notif.type === 'mission' && notif.missionId) {
@@ -800,7 +800,7 @@ export default function App() {
         const set = new Set(raw ? JSON.parse(raw) : []);
         set.add(notif.missionId);
         localStorage.setItem('gestormf_dismissed_missions', JSON.stringify(Array.from(set)));
-      } catch (e) {}
+      } catch (e) { }
     }
 
     setNotifications((prev) => prev.filter((n) => n.id !== id));
@@ -820,7 +820,7 @@ export default function App() {
       return;
     }
 
-    apiDismissAllMessages().catch(() => {});
+    apiDismissAllMessages().catch(() => { });
 
     try {
       const activeMisIds = notifications.filter((n) => n.type === 'mission' && n.missionId).map((n) => n.missionId);
@@ -828,7 +828,7 @@ export default function App() {
       const set = new Set(raw ? JSON.parse(raw) : []);
       activeMisIds.forEach((id) => set.add(id));
       localStorage.setItem('gestormf_dismissed_missions', JSON.stringify(Array.from(set)));
-    } catch (e) {}
+    } catch (e) { }
 
     if (lockedCount > 0) {
       setNotifications((prev) => prev.filter((n) => isNotificationLocked(n).locked));
@@ -971,7 +971,7 @@ export default function App() {
             try {
               const rawD = localStorage.getItem('gestormf_dismissed_missions');
               if (rawD) dismissedMissions = new Set(JSON.parse(rawD));
-            } catch (e) {}
+            } catch (e) { }
 
             const activeMissionNotifs = [];
             freshMissions.forEach((newMis) => {
@@ -1162,7 +1162,7 @@ export default function App() {
         gpsWatchIdRef.current = null;
       }
       if (isAdminUser && currentUser?.id) {
-        apiStopGpsLocation().catch(() => {});
+        apiStopGpsLocation().catch(() => { });
       }
       return;
     }
@@ -1181,7 +1181,7 @@ export default function App() {
             setBatteryLevel(Math.round(battery.level * 100));
           });
         })
-        .catch(() => {});
+        .catch(() => { });
     }
 
     // Localiza se há missão ativa (Em Execução / Em Preparo) ou missão do dia para o colaborador
@@ -1253,7 +1253,7 @@ export default function App() {
     // Solicitação inicial de permissão compatível com Native Android / iOS e Web
     requestLocationPermissions().then((granted) => {
       if (granted) setGpsPermissionState('granted');
-    }).catch(() => {});
+    }).catch(() => { });
 
     // 1. DISPARO IMEDIATO NA INICIALIZAÇÃO / LOGIN (Automático, sem necessidade de clique)
     if (isNativeApp()) {
@@ -1353,7 +1353,7 @@ export default function App() {
       if (isNativeApp()) {
         getNativePosition().then((natPos) => {
           sendLocationPacket(natPos.lat, natPos.lon, natPos.speed, natPos.heading, natPos.accuracy, natPos.capturedAt);
-        }).catch(() => {});
+        }).catch(() => { });
       }
     });
 
@@ -1523,7 +1523,7 @@ export default function App() {
     apiLogout().catch(() => { });
     logoutUser();
     setCurrentUser(null);
-    try { sessionStorage.removeItem('gestormf_staff_gps_visible'); } catch {}
+    try { sessionStorage.removeItem('gestormf_staff_gps_visible'); } catch { }
   };
 
   const handleEditMission = (mission) => {
@@ -1722,56 +1722,56 @@ export default function App() {
         updatedRecord.editionDeliveryStatus &&
         updatedRecord.editionDeliveryStatus !== ''
       ) {
-      const notifId = `comp-${savedMission.id}-${savedMission.editionDeliveryStatus}`;
-      const notifItem = {
-        id: notifId,
-        title: `🎬 Edição Concluída (${savedMission.editionDeliveryStatus}): #${savedMission.code || ''}`,
-        description: `${savedMission.description} finalizada por ${savedMission.editionCompletedBy || 'Editor'}.`,
-        message: `${savedMission.description} finalizada por ${savedMission.editionCompletedBy || 'Editor'}.`,
-        timestamp: Date.now(),
-        read: false,
-        missionId: savedMission.id,
-        type: 'mission',
-      };
-      setNotifications((prev) => {
-        if (prev.some((n) => n.id === notifId)) return prev;
-        return [notifItem, ...prev];
-      });
-      sendPushNotification(`🎬 Edição Concluída (${savedMission.editionDeliveryStatus})!`, {
-        body: `${savedMission.description} por ${savedMission.editionCompletedBy || 'Editor'}`,
-        data: { missionId: savedMission.id },
-      });
-      playNotificationSound();
-    } else if (savedMission.editorNamesDisplay && isAssignedEditor) {
-      const notifId = `assign-${savedMission.id}`;
-      const deadlineInfo = savedMission.deliveryDeadlineDate ? `Prazo: ${formatDateBR(savedMission.deliveryDeadlineDate)} às ${savedMission.deliveryDeadlineTime || '18:00'}` : '';
-      const notifItem = {
-        id: notifId,
-        title: `🎬 Pauta para Edição: #${savedMission.code || ''}`,
-        description: `${savedMission.description} — Editor: ${savedMission.editorNamesDisplay}. ${deadlineInfo}`,
-        message: `${savedMission.description} — Editor: ${savedMission.editorNamesDisplay}. ${deadlineInfo}`,
-        timestamp: Date.now(),
-        read: false,
-        missionId: savedMission.id,
-        type: 'mission',
-      };
-      setNotifications((prev) => {
-        if (prev.some((n) => n.id === notifId)) return prev;
-        return [notifItem, ...prev];
-      });
-      sendPushNotification(`🎬 Nova Pauta para Edição!`, {
-        body: `${savedMission.description} • ${deadlineInfo}`,
-        data: { missionId: savedMission.id },
-      });
-      playNotificationSound();
-    }
+        const notifId = `comp-${savedMission.id}-${savedMission.editionDeliveryStatus}`;
+        const notifItem = {
+          id: notifId,
+          title: `🎬 Edição Concluída (${savedMission.editionDeliveryStatus}): #${savedMission.code || ''}`,
+          description: `${savedMission.description} finalizada por ${savedMission.editionCompletedBy || 'Editor'}.`,
+          message: `${savedMission.description} finalizada por ${savedMission.editionCompletedBy || 'Editor'}.`,
+          timestamp: Date.now(),
+          read: false,
+          missionId: savedMission.id,
+          type: 'mission',
+        };
+        setNotifications((prev) => {
+          if (prev.some((n) => n.id === notifId)) return prev;
+          return [notifItem, ...prev];
+        });
+        sendPushNotification(`🎬 Edição Concluída (${savedMission.editionDeliveryStatus})!`, {
+          body: `${savedMission.description} por ${savedMission.editionCompletedBy || 'Editor'}`,
+          data: { missionId: savedMission.id },
+        });
+        playNotificationSound();
+      } else if (savedMission.editorNamesDisplay && isAssignedEditor) {
+        const notifId = `assign-${savedMission.id}`;
+        const deadlineInfo = savedMission.deliveryDeadlineDate ? `Prazo: ${formatDateBR(savedMission.deliveryDeadlineDate)} às ${savedMission.deliveryDeadlineTime || '18:00'}` : '';
+        const notifItem = {
+          id: notifId,
+          title: `🎬 Pauta para Edição: #${savedMission.code || ''}`,
+          description: `${savedMission.description} — Editor: ${savedMission.editorNamesDisplay}. ${deadlineInfo}`,
+          message: `${savedMission.description} — Editor: ${savedMission.editorNamesDisplay}. ${deadlineInfo}`,
+          timestamp: Date.now(),
+          read: false,
+          missionId: savedMission.id,
+          type: 'mission',
+        };
+        setNotifications((prev) => {
+          if (prev.some((n) => n.id === notifId)) return prev;
+          return [notifItem, ...prev];
+        });
+        sendPushNotification(`🎬 Nova Pauta para Edição!`, {
+          body: `${savedMission.description} • ${deadlineInfo}`,
+          data: { missionId: savedMission.id },
+        });
+        playNotificationSound();
+      }
 
-    return res || { success: true };
-  } catch (e) {
-    console.warn('Erro ao salvar missão na API:', e);
-    return { success: false, error: e.message };
-  }
-};
+      return res || { success: true };
+    } catch (e) {
+      console.warn('Erro ao salvar missão na API:', e);
+      return { success: false, error: e.message };
+    }
+  };
 
   const handleDeleteMission = async (missionId) => {
     const mis = missions.find((m) => m.id === missionId);
@@ -2051,7 +2051,7 @@ export default function App() {
       });
       try {
         localStorage.setItem('gestormf_vehicles', JSON.stringify(nextVehicles));
-      } catch (e) {}
+      } catch (e) { }
       return nextVehicles;
     });
 
@@ -2086,7 +2086,7 @@ export default function App() {
         try {
           const resFull = await apiSaveVehicle(updatedTargetVeh);
           if (resFull.success) return true;
-        } catch (e2) {}
+        } catch (e2) { }
       }
       setVehicles(previousVehicles);
       await alertDialog({
@@ -2140,7 +2140,7 @@ export default function App() {
         try {
           const resFull = await apiSaveVehicle(updatedTargetVeh);
           if (resFull.success) return true;
-        } catch (e2) {}
+        } catch (e2) { }
       }
       setVehicles(previousVehicles);
       await alertDialog({
@@ -2284,7 +2284,7 @@ export default function App() {
         try {
           const availRes = await apiUpdateExtraHoursAvailability(updatedMem.extraHoursAvailability, updatedMem.id);
           if (availRes && availRes.success) return true;
-        } catch (_) {}
+        } catch (_) { }
       }
       setMembers(previous);
       localStorage.setItem('gestormf_members', JSON.stringify(previous));
@@ -2638,7 +2638,7 @@ export default function App() {
         onLoginSuccess={(user) => {
           setStoredCurrentUser(user);
           setCurrentUser(user);
-          try { sessionStorage.removeItem('gestormf_staff_gps_visible'); } catch {}
+          try { sessionStorage.removeItem('gestormf_staff_gps_visible'); } catch { }
         }}
       />
     );
@@ -2773,8 +2773,10 @@ export default function App() {
               )}
 
               <button
+                className={`tab-btn ${activeTab === 'me' ? 'active' : ''}`}
                 className={`tab-btn tab-btn-meu-espaco ${activeTab === 'me' ? 'active' : ''}`}
                 onClick={() => setActiveTab('me')}
+                title="Meu Espaço Mega Print: Gamificação CMYK, Conquistas e PIX"
                 title="Meu Espaço Mega Print: Gamificação CMYK, Financeiro e PIX"
               >
                 <span className="tab-icon-box">
@@ -2796,108 +2798,109 @@ export default function App() {
                 <span className="tab-badge">{countAtivas}</span>
               </button>
 
-          <button
-            className={`tab-btn ${activeTab === 'board' ? 'active' : ''}`}
-            onClick={() => setActiveTab('board')}
-          >
-            <span className="tab-icon-box">
-              <Table size={15} />
-            </span>
-            <span className="tab-label">Tabela de Serviço</span>
-          </button>
-
-          {/* Abas Estratégicas: Exclusivas para Gestores e Administradores */}
-          {canManageFleetAndTeams && (
-            <>
               <button
-                className={`tab-btn ${activeTab === 'vehicles' ? 'active' : ''} ${reserveAlertVehicles.length > 0 ? 'tab-btn-reserve-alert' : ''
-                  }`}
-                onClick={() => setActiveTab('vehicles')}
+                className={`tab-btn ${activeTab === 'board' ? 'active' : ''}`}
+                onClick={() => setActiveTab('board')}
               >
                 <span className="tab-icon-box">
-                  <Car size={15} />
+                  <Table size={15} />
                 </span>
-                <span className="tab-label">Viaturas &amp; Combustível</span>
-                <span className={`tab-badge ${reserveAlertVehicles.length > 0 ? 'badge-danger-pulse' : ''}`}>
-                  {reserveAlertVehicles.length > 0
-                    ? `⚠️ ${reserveAlertVehicles.length}`
-                    : vehicles.length}
-                </span>
+                <span className="tab-label">Tabela de Serviço</span>
               </button>
 
-              <button
-                className={`tab-btn ${activeTab === 'teams' ? 'active' : ''}`}
-                onClick={() => setActiveTab('teams')}
-              >
-                <span className="tab-icon-box">
-                  <Users size={15} />
-                </span>
-                <span className="tab-label">Equipes</span>
-                <span className="tab-badge">{members.length}</span>
-              </button>
+              {/* Abas Estratégicas: Exclusivas para Gestores e Administradores */}
+              {canManageFleetAndTeams && (
+                <>
+                  <button
+                    className={`tab-btn ${activeTab === 'vehicles' ? 'active' : ''} ${reserveAlertVehicles.length > 0 ? 'tab-btn-reserve-alert' : ''
+                      }`}
+                    onClick={() => setActiveTab('vehicles')}
+                  >
+                    <span className="tab-icon-box">
+                      <Car size={15} />
+                    </span>
+                    <span className="tab-label">Viaturas &amp; Combustível</span>
+                    <span className={`tab-badge ${reserveAlertVehicles.length > 0 ? 'badge-danger-pulse' : ''}`}>
+                      {reserveAlertVehicles.length > 0
+                        ? `⚠️ ${reserveAlertVehicles.length}`
+                        : vehicles.length}
+                    </span>
+                  </button>
 
-            </>
-          )}
+                  <button
+                    className={`tab-btn ${activeTab === 'teams' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('teams')}
+                  >
+                    <span className="tab-icon-box">
+                      <Users size={15} />
+                    </span>
+                    <span className="tab-label">Equipes</span>
+                    <span className="tab-badge">{members.length}</span>
+                  </button>
 
-          {/* Módulo de Aluguel no Menu Principal: Apenas Gestores e Administradores */}
-          {canManageRentals && (
-            <button
-              className={`tab-btn tab-btn-rentals ${activeTab === 'rentals' ? 'active' : ''}`}
-              onClick={() => setActiveTab('rentals')}
-              title="Aluguel & Equipamentos: Gestão de Estoque e Locações Externas"
-            >
-              <span className="tab-icon-box">
-                <Camera size={15} />
-              </span>
-              <span className="tab-label">Aluguéis</span>
-            </button>
-          )}
-
-          {/* Módulo Comercial Mega Print: Apenas Colaboradores Mega Print e Administradores */}
-          {canAccessMegaPrint && (
-            <button
-              className={`tab-btn tab-btn-megaprint ${activeTab === 'megaprint' ? 'active' : ''}`}
-              onClick={() => setActiveTab('megaprint')}
-              title="Mega Print Comercial: Orçamentos, Vendas e Pedidos"
-            >
-              <span className="tab-icon-box">
-                <Printer size={15} />
-              </span>
-              <span className="tab-label">Mega Print</span>
-              <span className="tab-badge tab-badge-orange">Vendas</span>
-            </button>
-          )}
-
-          {/* Se for ADMINISTRADOR: Exibe a Central ADM e NÃO exibe Meu Espaço */}
-          {isAdminUser ? (
-            <button
-              className={`tab-btn tab-btn-admin ${activeTab === 'admin' ? 'active' : ''}`}
-              onClick={() => setActiveTab('admin')}
-              title="Central ADM: Aprovações, Diárias & Fechamento, Inteligência & Ranking"
-            >
-              <span className="tab-icon-box">
-                <ShieldCheck size={15} />
-              </span>
-              <span className="tab-label">Central ADM</span>
-              {pendingExtraHoursRequests.length > 0 && (
-                <span className="tab-badge badge-danger-pulse">
-                  ⏱️ {pendingExtraHoursRequests.length}
-                </span>
+                </>
               )}
-            </button>
-          ) : (
-            /* Se for COLABORADOR: Exibe Meu Espaço */
-            <button
-              className={`tab-btn tab-btn-meu-espaco ${activeTab === 'me' ? 'active' : ''}`}
-              onClick={() => setActiveTab('me')}
-              title="Meu Espaço Individual: Horas Extras, Diárias e Funções"
-            >
-              <span className="tab-icon-box">
-                <Sparkles size={15} />
-              </span>
-              <span className="tab-label">Meu Espaço</span>
-            </button>
-          )}
+
+              {/* Módulo de Aluguel no Menu Principal: Apenas Gestores e Administradores */}
+              {canManageRentals && (
+                <button
+                  className={`tab-btn tab-btn-rentals ${activeTab === 'rentals' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('rentals')}
+                  title="Aluguel & Equipamentos: Gestão de Estoque e Locações Externas"
+                >
+                  <span className="tab-icon-box">
+                    <Camera size={15} />
+                  </span>
+                  <span className="tab-label">Aluguéis</span>
+                </button>
+              )}
+
+              {/* Módulo Comercial Mega Print: Apenas Colaboradores Mega Print e Administradores */}
+              {canAccessMegaPrint && (
+                <button
+                  className={`tab-btn tab-btn-megaprint ${activeTab === 'megaprint' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('megaprint')}
+                  title="Mega Print Comercial: Orçamentos, Vendas e Pedidos"
+                >
+                  <span className="tab-icon-box">
+                    <Printer size={15} />
+                  </span>
+                  <span className="tab-label">Mega Print</span>
+                  <span className="tab-badge tab-badge-orange">Vendas</span>
+                </button>
+              )}
+
+              {/* Se for ADMINISTRADOR: Exibe a Central ADM e NÃO exibe Meu Espaço */}
+              {isAdminUser ? (
+                <button
+                  className={`tab-btn tab-btn-admin ${activeTab === 'admin' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('admin')}
+                  title="Central ADM: Aprovações, Diárias & Fechamento, Inteligência & Ranking"
+                >
+                  <span className="tab-icon-box">
+                    <ShieldCheck size={15} />
+                  </span>
+                  <span className="tab-label">Central ADM</span>
+                  {pendingExtraHoursRequests.length > 0 && (
+                    <span className="tab-badge badge-danger-pulse">
+                      ⏱️ {pendingExtraHoursRequests.length}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                /* Se for COLABORADOR: Exibe Meu Espaço */
+                <button
+                  className={`tab-btn ${activeTab === 'me' ? 'active' : ''}`}
+                  className={`tab-btn tab-btn-meu-espaco ${activeTab === 'me' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('me')}
+                  title="Meu Espaço Individual: Horas Extras, Diárias e Funções"
+                >
+                  <span className="tab-icon-box">
+                    <Sparkles size={15} />
+                  </span>
+                  <span className="tab-label">Meu Espaço</span>
+                </button>
+              )}
             </>
           )}
         </nav>
@@ -3130,79 +3133,79 @@ export default function App() {
                     <span className="md-nav-badge">{countAtivas}</span>
                   </button>
 
-              <button
-                className={`md-nav-item ${activeTab === 'board' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('board'); setIsMobileDrawerOpen(false); }}
-              >
-                <Table size={18} />
-                <span>Tabela de Serviço</span>
-                <span className="md-nav-badge">{missions.length}</span>
-              </button>
-
-              {canManageFleetAndTeams && (
-                <>
                   <button
-                    className={`md-nav-item ${activeTab === 'vehicles' ? 'active' : ''}`}
-                    onClick={() => { setActiveTab('vehicles'); setIsMobileDrawerOpen(false); }}
+                    className={`md-nav-item ${activeTab === 'board' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('board'); setIsMobileDrawerOpen(false); }}
                   >
-                    <Car size={18} />
-                    <span>Viaturas &amp; Combustível</span>
-                    {reserveAlertVehicles.length > 0 && (
-                      <span className="md-nav-badge danger">⚠️ {reserveAlertVehicles.length}</span>
-                    )}
+                    <Table size={18} />
+                    <span>Tabela de Serviço</span>
+                    <span className="md-nav-badge">{missions.length}</span>
                   </button>
 
-                  <button
-                    className={`md-nav-item ${activeTab === 'teams' ? 'active' : ''}`}
-                    onClick={() => { setActiveTab('teams'); setIsMobileDrawerOpen(false); }}
-                  >
-                    <Users size={18} />
-                    <span>Equipes &amp; Administradores</span>
-                    <span className="md-nav-badge">{members.length}</span>
-                  </button>
-                </>
-              )}
+                  {canManageFleetAndTeams && (
+                    <>
+                      <button
+                        className={`md-nav-item ${activeTab === 'vehicles' ? 'active' : ''}`}
+                        onClick={() => { setActiveTab('vehicles'); setIsMobileDrawerOpen(false); }}
+                      >
+                        <Car size={18} />
+                        <span>Viaturas &amp; Combustível</span>
+                        {reserveAlertVehicles.length > 0 && (
+                          <span className="md-nav-badge danger">⚠️ {reserveAlertVehicles.length}</span>
+                        )}
+                      </button>
 
-              {canManageRentals && (
-                <button
-                  className={`md-nav-item ${activeTab === 'rentals' ? 'active' : ''}`}
-                  onClick={() => { setActiveTab('rentals'); setIsMobileDrawerOpen(false); }}
-                >
-                  <Camera size={18} />
-                  <span>Aluguel de Equipamentos</span>
-                </button>
-              )}
-
-              {canAccessMegaPrint && (
-                <button
-                  className={`md-nav-item ${activeTab === 'megaprint' ? 'active' : ''}`}
-                  onClick={() => { setActiveTab('megaprint'); setIsMobileDrawerOpen(false); }}
-                >
-                  <Printer size={18} />
-                  <span>Mega Print (Vendas)</span>
-                </button>
-              )}
-
-              {isAdminUser ? (
-                <button
-                  className={`md-nav-item ${activeTab === 'admin' ? 'active' : ''}`}
-                  onClick={() => { setActiveTab('admin'); setIsMobileDrawerOpen(false); }}
-                >
-                  <ShieldCheck size={18} />
-                  <span>Central ADM</span>
-                  {pendingExtraHoursRequests.length > 0 && (
-                    <span className="md-nav-badge danger">⏱️ {pendingExtraHoursRequests.length}</span>
+                      <button
+                        className={`md-nav-item ${activeTab === 'teams' ? 'active' : ''}`}
+                        onClick={() => { setActiveTab('teams'); setIsMobileDrawerOpen(false); }}
+                      >
+                        <Users size={18} />
+                        <span>Equipes &amp; Administradores</span>
+                        <span className="md-nav-badge">{members.length}</span>
+                      </button>
+                    </>
                   )}
-                </button>
-              ) : (
-                <button
-                  className={`md-nav-item ${activeTab === 'me' ? 'active' : ''}`}
-                  onClick={() => { setActiveTab('me'); setIsMobileDrawerOpen(false); }}
-                >
-                  <Sparkles size={18} />
-                  <span>Meu Espaço (Colaborador)</span>
-                </button>
-              )}
+
+                  {canManageRentals && (
+                    <button
+                      className={`md-nav-item ${activeTab === 'rentals' ? 'active' : ''}`}
+                      onClick={() => { setActiveTab('rentals'); setIsMobileDrawerOpen(false); }}
+                    >
+                      <Camera size={18} />
+                      <span>Aluguel de Equipamentos</span>
+                    </button>
+                  )}
+
+                  {canAccessMegaPrint && (
+                    <button
+                      className={`md-nav-item ${activeTab === 'megaprint' ? 'active' : ''}`}
+                      onClick={() => { setActiveTab('megaprint'); setIsMobileDrawerOpen(false); }}
+                    >
+                      <Printer size={18} />
+                      <span>Mega Print (Vendas)</span>
+                    </button>
+                  )}
+
+                  {isAdminUser ? (
+                    <button
+                      className={`md-nav-item ${activeTab === 'admin' ? 'active' : ''}`}
+                      onClick={() => { setActiveTab('admin'); setIsMobileDrawerOpen(false); }}
+                    >
+                      <ShieldCheck size={18} />
+                      <span>Central ADM</span>
+                      {pendingExtraHoursRequests.length > 0 && (
+                        <span className="md-nav-badge danger">⏱️ {pendingExtraHoursRequests.length}</span>
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      className={`md-nav-item ${activeTab === 'me' ? 'active' : ''}`}
+                      onClick={() => { setActiveTab('me'); setIsMobileDrawerOpen(false); }}
+                    >
+                      <Sparkles size={18} />
+                      <span>Meu Espaço (Colaborador)</span>
+                    </button>
+                  )}
                 </>
               )}
             </nav>
@@ -3425,8 +3428,8 @@ export default function App() {
                   {allElecReserve
                     ? '⚡ ALERTA DE BATERIA BAIXA (≤ 10%):'
                     : hasElecReserve
-                    ? '⚡🚨 ALERTA DE BATERIA / RESERVA CRÍTICA (≤ 10%):'
-                    : '🚨 ALERTA DE RESERVA DE COMBUSTÍVEL (≤ 10%):'}
+                      ? '⚡🚨 ALERTA DE BATERIA / RESERVA CRÍTICA (≤ 10%):'
+                      : '🚨 ALERTA DE RESERVA DE COMBUSTÍVEL (≤ 10%):'}
                 </strong>{' '}
                 {reserveAlertVehicles
                   .map(({ vehicle: rv, telemetry: rt }) => {
@@ -3439,8 +3442,8 @@ export default function App() {
                   {allElecReserve
                     ? 'Recarga imediata da bateria necessária!'
                     : hasElecReserve
-                    ? 'Recarga / Abastecimento imediato necessário!'
-                    : 'Abastecimento imediato necessário!'}
+                      ? 'Recarga / Abastecimento imediato necessário!'
+                      : 'Abastecimento imediato necessário!'}
                 </strong>
               </span>
             </div>
@@ -3915,12 +3918,12 @@ export default function App() {
               (updated.memberId && m.id === updated.memberId) ||
                 (!updated.memberId && m.name && m.name.toLowerCase() === updated.name.toLowerCase())
                 ? {
-                    ...m,
-                    photoUrl: updated.avatar,
-                    name: updated.name,
-                    phone: updated.phone || m.phone,
-                    pixKey: updated.pixKey !== undefined ? updated.pixKey : m.pixKey,
-                  }
+                  ...m,
+                  photoUrl: updated.avatar,
+                  name: updated.name,
+                  phone: updated.phone || m.phone,
+                  pixKey: updated.pixKey !== undefined ? updated.pixKey : m.pixKey,
+                }
                 : m
             )
           );

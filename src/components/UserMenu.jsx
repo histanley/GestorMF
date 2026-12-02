@@ -21,6 +21,7 @@ import {
 
 export default function UserMenu({
   currentUser,
+  isMegaPrintOnly = false,
   onLogout,
   onOpenSettings,
   onOpenProfile,
@@ -35,6 +36,11 @@ export default function UserMenu({
 
   const userRole = normalizeRole(currentUser?.role);
   const roleInfo = ROLE_CONFIG[userRole] || ROLE_CONFIG[ROLES.USER];
+  const isPrintUser = Boolean(
+    isMegaPrintOnly ||
+    String(currentUser?.company || '').toLowerCase().includes('print') ||
+    String(currentUser?.department || '').toLowerCase().includes('print')
+  );
 
   // Fecha dropdown ao clicar fora
   useEffect(() => {
@@ -110,8 +116,8 @@ export default function UserMenu({
                 <span className={`role-pill ${roleInfo.badgeClass}`}>
                   {roleInfo.label}
                 </span>
-                <span className="dropdown-dept-tag">
-                  {currentUser?.department || 'Operações'}
+                <span className={`dropdown-dept-tag ${isPrintUser ? 'is-print-dept' : ''}`}>
+                  {isPrintUser ? 'Mega Print' : (currentUser?.company || currentUser?.department || 'MegaFilmes')}
                 </span>
               </div>
             </div>
@@ -150,28 +156,30 @@ export default function UserMenu({
               <ShieldCheck size={15} className="item-icon-left" />
               <div className="item-text-group">
                 <span>Permissões do Seu Nível</span>
-                <small>Consultar privilégios operacionais</small>
+                <small>Consultar privilégios reais (RBAC v6.0)</small>
               </div>
             </button>
 
-            {/* Alternância de Notificações Sonoras */}
-            <div className="dropdown-toggle-item">
-              <div className="toggle-item-left">
-                <Bell size={15} className="item-icon-left" />
-                <div className="item-text-group">
-                  <span>Alertas Sonoros de Frotas</span>
-                  <small>Aviso de reserva ≤ 10%</small>
+            {/* Alternância de Notificações Sonoras (Frotas - oculta para usuários exclusivos Mega Print) */}
+            {!isMegaPrintOnly && (
+              <div className="dropdown-toggle-item">
+                <div className="toggle-item-left">
+                  <Bell size={15} className="item-icon-left" />
+                  <div className="item-text-group">
+                    <span>Alertas Sonoros de Frotas</span>
+                    <small>Aviso de reserva ≤ 10%</small>
+                  </div>
                 </div>
+                <label className="custom-switch">
+                  <input
+                    type="checkbox"
+                    checked={soundAlerts}
+                    onChange={(e) => setSoundAlerts(e.target.checked)}
+                  />
+                  <span className="slider round" />
+                </label>
               </div>
-              <label className="custom-switch">
-                <input
-                  type="checkbox"
-                  checked={soundAlerts}
-                  onChange={(e) => setSoundAlerts(e.target.checked)}
-                />
-                <span className="slider round" />
-              </label>
-            </div>
+            )}
 
             {/* Modo Compacto de Exibição */}
             <div className="dropdown-toggle-item">

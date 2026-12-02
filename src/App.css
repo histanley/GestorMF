@@ -65404,3 +65404,190 @@ body.light-theme .tab-btn-meu-espaco.active .tab-icon-box svg {
 
 
 
+
+/* ========================================================================== */
+/* RBAC V6.0: MATRIZ DE PERMISSÕES MODERNIZADA & PERFIL MEGA PRINT            */
+/* ========================================================================== */
+.permissions-modal-dialog {
+  position: relative;
+  max-width: 960px !important;
+}
+
+.permissions-modal-dialog::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  background: linear-gradient(
+    90deg,
+    #8b5cf6 0%,
+    #06b6d4 25%,
+    #3b82f6 50%,
+    #f59e0b 75%,
+    #8b5cf6 100%
+  );
+  background-size: 200% 100%;
+  animation: mpCmykWaveFlow 4.5s linear infinite;
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.4), 0 0 18px rgba(139, 92, 246, 0.35);
+  pointer-events: none;
+  z-index: 8;
+}
+
+.permissions-modal-dialog.is-megaprint-rbac::before {
+  background: linear-gradient(
+    90deg,
+    #00AEEF 0%,
+    #6366f1 10%,
+    #EC008C 20%,
+    #f97316 32%,
+    #FFF200 42%,
+    #00AEEF 50%,
+    #6366f1 60%,
+    #EC008C 70%,
+    #f97316 82%,
+    #FFF200 92%,
+    #00AEEF 100%
+  );
+  background-size: 200% 100%;
+  animation: mpCmykWaveFlow 4s linear infinite;
+  box-shadow: 0 0 12px rgba(0, 174, 239, 0.5), 0 0 18px rgba(236, 0, 140, 0.4);
+}
+
+.perm-header-icon-box.is-print-icon {
+  background: rgba(6, 182, 212, 0.16) !important;
+  border-color: rgba(6, 182, 212, 0.45) !important;
+  color: #22d3ee !important;
+}
+
+.perm-unit-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.18), rgba(236, 72, 153, 0.18));
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  color: #22d3ee;
+}
+
+.perm-scope-switcher-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.perm-scope-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.perm-scope-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.perm-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.36rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.75);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.perm-scope-btn.is-active {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: #8b5cf6;
+  color: #e9d5ff;
+}
+
+.perm-scope-btn.is-print.is-active {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(236, 72, 153, 0.18));
+  border-color: #22d3ee;
+  color: #22d3ee;
+}
+
+.th-role-card {
+  gap: 6px !important;
+  padding: 8px 6px !important;
+}
+
+.th-role-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.badge-perm-yes,
+.badge-perm-no {
+  white-space: nowrap;
+}
+
+.dropdown-dept-tag.is-print-dept {
+  background: rgba(6, 182, 212, 0.16) !important;
+  border: 1px solid rgba(34, 211, 238, 0.38) !important;
+  color: #22d3ee !important;
+  font-weight: 700 !important;
+}
+
+body.light-theme .perm-unit-chip {
+  background: #ecfeff;
+  border-color: #67e8f9;
+  color: #0e7490;
+}
+
+body.light-theme .perm-scope-switcher-row {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .perm-scope-label {
+  color: #475569;
+}
+
+body.light-theme .perm-scope-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body.light-theme .perm-scope-btn.is-active {
+  background: #f5f3ff;
+  border-color: #8b5cf6;
+  color: #6d28d9;
+}
+
+body.light-theme .perm-scope-btn.is-print.is-active {
+  background: #ecfeff;
+  border-color: #0891b2;
+  color: #0e7490;
+}
+
+body.light-theme .dropdown-dept-tag.is-print-dept {
+  background: #ecfeff !important;
+  border-color: #67e8f9 !important;
+  color: #0e7490 !important;
+}
