@@ -31,6 +31,8 @@ import {
   Camera,
   HardDrive,
   UserCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   OFFICIAL_COMPANY_ROLES,
@@ -309,6 +311,16 @@ export default function MissionModal({
   const [searchNoResultsPrompt, setSearchNoResultsPrompt] = useState(false);
   const [guestInput, setGuestInput] = useState('');
   const [guestRoleInput, setGuestRoleInput] = useState('');
+  // Controle de recolher/expandir para todas as 7 seções do formulário
+  const [collapsedSections, setCollapsedSections] = useState({});
+  const toggleSection = (stepNum) => {
+    setCollapsedSections((prev) => ({ ...prev, [stepNum]: !prev[stepNum] }));
+  };
+  const allSectionsCollapsed = [1, 2, 3, 4, 5, 6, 7].every((n) => Boolean(collapsedSections[n]));
+  const toggleAllSections = () => {
+    const nextVal = !allSectionsCollapsed;
+    setCollapsedSections({ 1: nextVal, 2: nextVal, 3: nextVal, 4: nextVal, 5: nextVal, 6: nextVal, 7: nextVal });
+  };
   // Recursos forçados/compartilhados (viaturas e colaboradores com autorização de sobreposição)
   const [forcedResources, setForcedResources] = useState(() => new Set());
   const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
@@ -532,6 +544,7 @@ export default function MissionModal({
   // Inicializa dados ao abrir para edição ou com coordenada inicial
   useEffect(() => {
     if (!isOpen) return;
+    setCollapsedSections({});
     if (editingMission) {
       const normalizedAllocs = getMissionAllocations(editingMission, allVehiclesPool, members);
       const initialAllocations =
@@ -1721,10 +1734,15 @@ export default function MissionModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.description) {
+    if (!formData.description || !formData.date || !formData.departureTime || (formData.isMultiDay && !formData.endDate)) {
+      setCollapsedSections((prev) => ({ ...prev, 1: false }));
       await alertDialog({
-        title: 'Campo Obrigatório',
-        message: 'Por favor, informe a descrição do serviço/missão para continuar.',
+        title: 'Campos Obrigatórios',
+        message: !formData.description
+          ? 'Por favor, informe a descrição do serviço/missão para continuar.'
+          : !formData.date || !formData.departureTime
+          ? 'Por favor, informe a data da missão e o horário de saída da base.'
+          : 'Por favor, informe a data final da missão de múltiplos dias.',
         variant: 'warning',
       });
       return;
@@ -2086,6 +2104,15 @@ export default function MissionModal({
           </div>
 
           <div className="mm-header-controls">
+            <button
+              type="button"
+              className="mm-toggle-all-btn"
+              onClick={toggleAllSections}
+              title={allSectionsCollapsed ? 'Expandir todas as 7 seções' : 'Minimizar todas as 7 seções'}
+            >
+              {allSectionsCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+              <span>{allSectionsCollapsed ? 'Expandir Seções' : 'Recolher Seções'}</span>
+            </button>
             <div className="mission-code-badge-modal" title="Código automático: Ano + Mês + Dia + Ordem do Dia">
               <strong>#{previewMissionCode}</strong>
             </div>
@@ -2097,14 +2124,29 @@ export default function MissionModal({
           {/* ============================================================== */}
           {/* PASSO 1: INFORMAÇÕES DA MISSÃO                                 */}
           {/* ============================================================== */}
-          <div className="mm-card-panel">
-            <div className="mm-card-header">
+          <div className={`mm-card-panel ${collapsedSections[1] ? 'is-collapsed' : ''}`}>
+            <div className="mm-card-header mm-card-header-collapsible" onClick={() => toggleSection(1)}>
               <span className="mm-step-pill">1</span>
-              <div>
+              <div style={{ flex: 1 }}>
                 <h3 className="mm-card-title">Informações do Serviço</h3>
                 <p className="mm-card-subtitle">Pauta, data da execução e previsão dos horários de base</p>
               </div>
+              <button
+                type="button"
+                className="mm-section-toggle-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSection(1);
+                }}
+                aria-expanded={!collapsedSections[1]}
+                title={collapsedSections[1] ? 'Expandir seção' : 'Minimizar seção'}
+              >
+                {collapsedSections[1] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
             </div>
+
+            {!collapsedSections[1] && (
+              <div className="mm-card-body">
 
             {/* SELETOR RÁPIDO DE TIPO DE MISSÃO / TEMPLATE */}
             <div className="mm-template-selector-box">
@@ -2900,19 +2942,36 @@ export default function MissionModal({
                 </div>
               )}
             </div>
+              </div>
+            )}
           </div>
 
           {/* ============================================================== */}
           {/* PASSO 2: DESTINO, COORDENADAS & CÁLCULO DE ROTA               */}
           {/* ============================================================== */}
-          <div className="mm-card-panel">
-            <div className="mm-card-header">
+          <div className={`mm-card-panel ${collapsedSections[2] ? 'is-collapsed' : ''}`}>
+            <div className="mm-card-header mm-card-header-collapsible" onClick={() => toggleSection(2)}>
               <span className="mm-step-pill">2</span>
-              <div>
+              <div style={{ flex: 1 }}>
                 <h3 className="mm-card-title">Destino &amp; Coordenadas GPS</h3>
                 <p className="mm-card-subtitle">Local do evento e busca automática no mapa para cálculo de rota</p>
               </div>
+              <button
+                type="button"
+                className="mm-section-toggle-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSection(2);
+                }}
+                aria-expanded={!collapsedSections[2]}
+                title={collapsedSections[2] ? 'Expandir seção' : 'Minimizar seção'}
+              >
+                {collapsedSections[2] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
             </div>
+
+            {!collapsedSections[2] && (
+              <div className="mm-card-body">
 
             <div className="form-row mm-two-cols">
               <div className="form-group flex-1">
@@ -3198,13 +3257,15 @@ export default function MissionModal({
                 </div>
               )}
             </div>
+              </div>
+            )}
           </div>
 
           {/* ============================================================== */}
           {/* PASSO 3: ALOCAÇÃO DE VIATURAS & MOTORISTAS                     */}
           {/* ============================================================== */}
-          <div className="mm-card-panel">
-            <div className="mm-card-header">
+          <div className={`mm-card-panel ${collapsedSections[3] ? 'is-collapsed' : ''}`}>
+            <div className="mm-card-header mm-card-header-collapsible" onClick={() => toggleSection(3)}>
               <span className="mm-step-pill">3</span>
               <div style={{ flex: 1 }}>
                 <h3 className="mm-card-title">Alocação de Viaturas &amp; Condutores</h3>
@@ -3214,14 +3275,33 @@ export default function MissionModal({
                 <button
                   type="button"
                   className="btn-add-vehicle-slot"
-                  onClick={handleAddVehicleAllocation}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (collapsedSections[3]) setCollapsedSections((prev) => ({ ...prev, 3: false }));
+                    handleAddVehicleAllocation();
+                  }}
                   title="Adicionar mais uma viatura e motorista para esta mesma missão"
                 >
                   <Plus size={14} />
                   <span>Adicionar Viatura</span>
                 </button>
               )}
+              <button
+                type="button"
+                className="mm-section-toggle-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSection(3);
+                }}
+                aria-expanded={!collapsedSections[3]}
+                title={collapsedSections[3] ? 'Expandir seção' : 'Minimizar seção'}
+              >
+                {collapsedSections[3] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
             </div>
+
+            {!collapsedSections[3] && (
+              <div className="mm-card-body">
 
             {/* Seletor de Tipo de Transporte da Missão */}
             <div style={{ marginBottom: '16px', padding: '12px 14px', background: 'rgba(255, 255, 255, 0.03)', borderRadius: '10px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
@@ -3638,6 +3718,8 @@ export default function MissionModal({
                 })()}
               </div>
             )}
+              </div>
+            )}
           </div>
 
           {/* ============================================================== */}
@@ -3647,7 +3729,7 @@ export default function MissionModal({
             const isEditionNotApplicable = !hasMissionPostProduction(formData);
             return (
               <div
-                className={`mm-card-panel ${isEditionNotApplicable ? 'step-not-applicable' : ''}`}
+                className={`mm-card-panel ${isEditionNotApplicable ? 'step-not-applicable' : ''} ${collapsedSections[4] ? 'is-collapsed' : ''}`}
                 style={
                   isEditionNotApplicable
                     ? {
@@ -3657,7 +3739,7 @@ export default function MissionModal({
                     : { transition: 'all 0.3s ease' }
                 }
               >
-                <div className="mm-card-header">
+                <div className="mm-card-header mm-card-header-collapsible" onClick={() => toggleSection(4)}>
                   <span
                     className="mm-step-pill"
                     style={
@@ -3693,7 +3775,22 @@ export default function MissionModal({
                         : 'Defina o status de edição, prazos de entrega e designe os editores responsáveis'}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    className="mm-section-toggle-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSection(4);
+                    }}
+                    aria-expanded={!collapsedSections[4]}
+                    title={collapsedSections[4] ? 'Expandir seção' : 'Minimizar seção'}
+                  >
+                    {collapsedSections[4] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+                  </button>
                 </div>
+
+                {!collapsedSections[4] && (
+                  <div className="mm-card-body">
 
                 {/* CONTEÚDO DE PÓS-PRODUÇÃO */}
                 <div
@@ -3998,6 +4095,8 @@ export default function MissionModal({
                     </div>
                   )}
                 </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -4039,8 +4138,12 @@ export default function MissionModal({
             });
 
             return (
-              <div className="mm-card-panel">
-                <div className="mm-card-header" style={{ alignItems: 'flex-start' }}>
+              <div className={`mm-card-panel ${collapsedSections[5] ? 'is-collapsed' : ''}`}>
+                <div
+                  className="mm-card-header mm-card-header-collapsible"
+                  style={{ alignItems: 'flex-start' }}
+                  onClick={() => toggleSection(5)}
+                >
                   <span className="mm-step-pill">5</span>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
@@ -4054,7 +4157,22 @@ export default function MissionModal({
                     </div>
                     <p className="mm-card-subtitle">Escale os cinegrafistas, assistentes e profissionais que irão a campo</p>
                   </div>
+                  <button
+                    type="button"
+                    className="mm-section-toggle-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSection(5);
+                    }}
+                    aria-expanded={!collapsedSections[5]}
+                    title={collapsedSections[5] ? 'Expandir seção' : 'Minimizar seção'}
+                  >
+                    {collapsedSections[5] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+                  </button>
                 </div>
+
+                {!collapsedSections[5] && (
+                  <div className="mm-card-body">
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   {activeTeamConflicts.length > 0 && (
@@ -4970,6 +5088,8 @@ export default function MissionModal({
                     )}
                   </div>
                 </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -4977,30 +5097,46 @@ export default function MissionModal({
           {/* ============================================================== */}
           {/* PASSO 6: BRIEFING, ROTEIRO & INSTRUÇÕES DE GRAVAÇÃO            */}
           {/* ============================================================== */}
-          <div className="mm-card-panel">
-            <div className="mm-card-header">
+          <div className={`mm-card-panel ${collapsedSections[6] ? 'is-collapsed' : ''}`}>
+            <div className="mm-card-header mm-card-header-collapsible" onClick={() => toggleSection(6)}>
               <span className="mm-step-pill">6</span>
-              <div>
+              <div style={{ flex: 1 }}>
                 <h3 className="mm-card-title">Briefing, Roteiro &amp; Instruções de Gravação</h3>
                 <p className="mm-card-subtitle">Diretrizes da pauta, roteiro, recomendações do cliente e observações gerais de campo</p>
               </div>
+              <button
+                type="button"
+                className="mm-section-toggle-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSection(6);
+                }}
+                aria-expanded={!collapsedSections[6]}
+                title={collapsedSections[6] ? 'Expandir seção' : 'Minimizar seção'}
+              >
+                {collapsedSections[6] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
             </div>
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <textarea
-                rows="2"
-                placeholder="Ex: Foco em depoimentos na primeira hora; atenção ao áudio de lapela no palestrante; traje esporte fino..."
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              ></textarea>
-            </div>
+            {!collapsedSections[6] && (
+              <div className="mm-card-body">
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <textarea
+                    rows="2"
+                    placeholder="Ex: Foco em depoimentos na primeira hora; atenção ao áudio de lapela no palestrante; traje esporte fino..."
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  ></textarea>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* ============================================================== */}
           {/* PASSO 7: EQUIPAMENTOS & KITS DE PRODUÇÃO (POR PESSOA)          */}
           {/* ============================================================== */}
-          <div className="mm-card-panel mm-equip-allocation-panel">
-            <div className="mm-card-header">
+          <div className={`mm-card-panel mm-equip-allocation-panel ${collapsedSections[7] ? 'is-collapsed' : ''}`}>
+            <div className="mm-card-header mm-card-header-collapsible" onClick={() => toggleSection(7)}>
               <span className="mm-step-pill">7</span>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
@@ -5014,7 +5150,22 @@ export default function MissionModal({
                   Especifique os equipamentos de campo que cada colaborador levará sob sua responsabilidade, além dos itens coletivos da van.
                 </p>
               </div>
+              <button
+                type="button"
+                className="mm-section-toggle-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSection(7);
+                }}
+                aria-expanded={!collapsedSections[7]}
+                title={collapsedSections[7] ? 'Expandir seção' : 'Minimizar seção'}
+              >
+                {collapsedSections[7] ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
             </div>
+
+            {!collapsedSections[7] && (
+              <div className="mm-card-body">
 
             {/* Aviso se nenhum colaborador foi escalado no passo 5 */}
             {formData.teamIds.length === 0 && (
@@ -5466,6 +5617,8 @@ export default function MissionModal({
                 );
               })()}
             </div>
+              </div>
+            )}
           </div>
 
           {/* Rodapé com Ações */}
