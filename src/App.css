@@ -68662,3 +68662,47 @@ body.light-theme .ranking-reset-filters-btn {
     min-width: 0;
   }
 }
+
+
+/* ==========================================================================
+   CORREÇÃO DE ESPAÇAMENTOS & ORGANIZAÇÃO DA PÁGINA DE INTELIGÊNCIA & RANKING
+   ========================================================================== */
+.ac-ranking-view {
+  margin-top: 8px;
+}
+
+.team-ranking-dashboard {
+  gap: 22px !important;
+}
+
+.ranking-megaprint-universe {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+}
+
+.ranking-roles-showcase {
+  margin-bottom: 0 !important;
+}
+
+.ranking-leader-cards-grid {
+  gap: 16px !important;
+  align-items: stretch;
+}
+
+.ranking-table-header-row {
+  padding: 6px 2px 12px !important;
+  margin: 0 !important;
+}
+
+.ranking-members-grid {
+  gap: 12px !important;
+}
+
+@media (max-width: 760px) {
+  .team-ranking-dashboard,
+  .ranking-megaprint-universe {
+    gap: 16px !important;
+  }
+}
