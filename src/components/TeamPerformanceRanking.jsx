@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Trophy,
   Medal,
@@ -34,6 +34,12 @@ import {
   Briefcase,
   Radio,
   Sliders,
+  Printer,
+  FileText,
+  ShoppingBag,
+  Ruler,
+  RefreshCw,
+  Package,
 } from 'lucide-react';
 import {
   OFFICIAL_COMPANY_ROLES,
@@ -48,6 +54,14 @@ import {
   getCareerProgression,
   MAX_CAREER_XP,
 } from '../utils/companyRoles';
+import { apiGetMegaPrintData } from '../utils/api';
+import {
+  MP_MAX_CAREER_XP,
+  MP_OFFICIAL_SPECIALTIES,
+  buildMegaPrintLeaderboard,
+  filterMegaPrintDataByPeriod,
+} from '../utils/megaPrintGamification';
+import { MegaPrintXpModal } from './MegaPrintCollaboratorSpace';
 
 // Formata data ISO para PT-BR (dd/mm/aaaa)
 function formatDateBR(dateStr) {
@@ -68,6 +82,43 @@ export default function TeamPerformanceRanking({
   const [sortCriteria, setSortCriteria] = useState('score'); // score, missions, driving, distance, multiday, extrahours, completed, role_...
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedMemberDetail, setSelectedMemberDetail] = useState(null);
+
+  // ============================================================================
+  // SISTEMA DE GAMIFICAÇÃO INDEPENDENTE DA MEGA PRINT (VISUALIZADO PELO ADMIN)
+  // ============================================================================
+  const isMegaPrintMode = companyFilter === 'Mega Print';
+  const [mpData, setMpData] = useState({ quotes: [], sales: [], items: [], clients: [] });
+  const [mpLoaded, setMpLoaded] = useState(false);
+  const [mpLoading, setMpLoading] = useState(false);
+  const [mpSpecialtyFilter, setMpSpecialtyFilter] = useState('all');
+  const [mpSortCriteria, setMpSortCriteria] = useState('score');
+  const [selectedMpMemberDetail, setSelectedMpMemberDetail] = useState(null);
+
+  const loadMegaPrintGamificationData = useCallback(async () => {
+    setMpLoading(true);
+    try {
+      const res = await apiGetMegaPrintData();
+      if (res && res.success) {
+        setMpData({
+          quotes: Array.isArray(res.quotes) ? res.quotes : [],
+          sales: Array.isArray(res.sales) ? res.sales : [],
+          items: Array.isArray(res.items) ? res.items : [],
+          clients: Array.isArray(res.clients) ? res.clients : [],
+        });
+        setMpLoaded(true);
+      }
+    } catch (err) {
+      console.warn('Erro ao carregar dados da Mega Print para gamificação:', err);
+    } finally {
+      setMpLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isMegaPrintMode && !mpLoaded && !mpLoading) {
+      loadMegaPrintGamificationData();
+    }
+  }, [isMegaPrintMode, mpLoaded, mpLoading, loadMegaPrintGamificationData]);
 
   // Normaliza texto para busca insensível a acentos
   const normalize = (txt) =>
@@ -227,10 +278,98 @@ export default function TeamPerformanceRanking({
     return [...membersStats].sort((a, b) => (b.roleCounts['Transmissão (Streamer)'] || 0) - (a.roleCounts['Transmissão (Streamer)'] || 0))[0] || null;
   }, [membersStats]);
 
+  // --------------------------------------------------------------------------
+  // 4. MÉTRICAS E RANKING INDEPENDENTE DA MEGA PRINT (CMYK)
+  // --------------------------------------------------------------------------
+  const mpScopedData = useMemo(
+    () => filterMegaPrintDataByPeriod(mpData, periodFilter),
+    [mpData, periodFilter]
+  );
+
+  const mpLeaderboardAll = useMemo(
+    () => buildMegaPrintLeaderboard(members, mpData, periodFilter),
+    [members, mpData, periodFilter]
+  );
+
+  const mpRankedMembers = useMemo(() => {
+    let list = [...mpLeaderboardAll];
+
+    if (mpSpecialtyFilter !== 'all') {
+      list = list.filter((row) => {
+        const mData = row.profile?.specialtyMetrics?.[mpSpecialtyFilter];
+        return (mData?.count || 0) > 0;
+      });
+    }
+
+    if (searchTerm.trim()) {
+      const q = normalize(searchTerm);
+      list = list.filter((row) => {
+        const inName = normalize(row.name).includes(q);
+        const inRole = normalize(row.role).includes(q);
+        return inName || inRole;
+      });
+    }
+
+    list.sort((a, b) => {
+      if (mpSortCriteria === 'sales') {
+        return b.mySalesCount - a.mySalesCount || b.score - a.score;
+      }
+      if (mpSortCriteria === 'quotes') {
+        return b.myQuotesCount - a.myQuotesCount || b.score - a.score;
+      }
+      if (mpSortCriteria === 'm2') {
+        return b.myM2 - a.myM2 || b.score - a.score;
+      }
+      if (mpSortCriteria === 'delivered') {
+        return b.myDeliveredCount - a.myDeliveredCount || b.score - a.score;
+      }
+      if (mpSortCriteria === 'trophies') {
+        return b.unlockedCount - a.unlockedCount || b.score - a.score;
+      }
+      if (mpSortCriteria.startsWith('spec_')) {
+        const specId = mpSortCriteria.replace('spec_', '');
+        const bPts = b.profile?.specialtyMetrics?.[specId]?.points || 0;
+        const aPts = a.profile?.specialtyMetrics?.[specId]?.points || 0;
+        return bPts - aPts || b.score - a.score;
+      }
+      return b.score - a.score || b.mySalesCount - a.mySalesCount;
+    });
+
+    return list;
+  }, [mpLeaderboardAll, mpSpecialtyFilter, searchTerm, mpSortCriteria]);
+
+  const mpTop1 = mpRankedMembers[0] || null;
+  const mpTop2 = mpRankedMembers[1] || null;
+  const mpTop3 = mpRankedMembers[2] || null;
+  const mpMaxScore = mpTop1 ? Math.max(mpTop1.score, 100) : 100;
+
+  const mpBestSales = useMemo(
+    () => [...mpLeaderboardAll].sort((a, b) => b.mySalesCount - a.mySalesCount || b.myRevenue - a.myRevenue)[0] || null,
+    [mpLeaderboardAll]
+  );
+
+  const mpBestM2 = useMemo(
+    () => [...mpLeaderboardAll].sort((a, b) => b.myM2 - a.myM2 || b.myDeliveredCount - a.myDeliveredCount)[0] || null,
+    [mpLeaderboardAll]
+  );
+
+  const mpBestTrophies = useMemo(
+    () => [...mpLeaderboardAll].sort((a, b) => b.unlockedCount - a.unlockedCount || b.score - a.score)[0] || null,
+    [mpLeaderboardAll]
+  );
+
+  const mpShopTotals = useMemo(() => {
+    const quotesCount = (mpScopedData.quotes || []).length;
+    const salesList = mpScopedData.sales || [];
+    const deliveredCount = salesList.filter((s) => s.production_status === 'Entregue').length;
+    const totalRevenue = salesList.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+    return { quotesCount, salesCount: salesList.length, deliveredCount, totalRevenue };
+  }, [mpScopedData]);
+
   return (
     <div className="team-ranking-dashboard">
       {/* ============================================================== */}
-      {/* 1. BARRA SUPERIOR DE FILTROS E INTELIGÊNCIA OPERACIONAL        */}
+      {/* 1. BARRA SUPERIOR DE FILTROS E ALTERNÂNCIA DE GAMIFICAÇÃO      */}
       {/* ============================================================== */}
       <div className="ranking-toolbar-panel">
         <div className="ranking-toolbar-left">
@@ -239,12 +378,53 @@ export default function TeamPerformanceRanking({
             <span>Exclusivo para Administradores</span>
           </div>
 
-          <div
-            className="ranking-completed-only-badge"
-            title="Apenas missões formalmente finalizadas e entregues geram pontos no ranking. Missões agendadas ou em andamento não computam."
-          >
-            <CheckCircle size={13} className="text-emerald" />
-            <span>Apenas Missões Concluídas</span>
+          {isMegaPrintMode ? (
+            <div
+              className="ranking-completed-only-badge mp-scope-cmyk-pill"
+              title="Pontuação CMYK calculada com base em Orçamentos, Artes Anexadas, Metragem (m²) e Entregas Mega Print."
+            >
+              <Printer size={13} className="text-cyan" />
+              <span>Gamificação CMYK Mega Print</span>
+            </div>
+          ) : (
+            <div
+              className="ranking-completed-only-badge"
+              title="Apenas missões formalmente finalizadas e entregues geram pontos no ranking. Missões agendadas ou em andamento não computam."
+            >
+              <CheckCircle size={13} className="text-emerald" />
+              <span>Apenas Missões Concluídas</span>
+            </div>
+          )}
+
+          {/* Alternador Rápido dos Dois Sistemas de Gamificação */}
+          <div className="ranking-gamification-switcher" role="group" aria-label="Sistema de Gamificação">
+            <button
+              type="button"
+              className={`rgs-btn ${companyFilter === 'all' ? 'is-active' : ''}`}
+              onClick={() => setCompanyFilter('all')}
+              title="Visão Geral MegaFilmes (Todas as Empresas)"
+            >
+              <Building size={13} />
+              <span>Todas</span>
+            </button>
+            <button
+              type="button"
+              className={`rgs-btn rgs-filmes ${companyFilter === 'MegaFilmes' ? 'is-active' : ''}`}
+              onClick={() => setCompanyFilter('MegaFilmes')}
+              title="Carregar Gamificação Oficial MegaFilmes (Audiovisual)"
+            >
+              <Film size={13} />
+              <span>MegaFilmes</span>
+            </button>
+            <button
+              type="button"
+              className={`rgs-btn rgs-print ${companyFilter === 'Mega Print' ? 'is-active' : ''}`}
+              onClick={() => setCompanyFilter('Mega Print')}
+              title="Carregar Gamificação Oficial Mega Print (CMYK)"
+            >
+              <Printer size={13} />
+              <span>Mega Print CMYK</span>
+            </button>
           </div>
 
           <div className="ranking-filter-pill-group">
@@ -269,13 +449,14 @@ export default function TeamPerformanceRanking({
         </div>
 
         <div className="ranking-toolbar-right">
-          {/* Filtro por Empresa */}
+          {/* Filtro por Empresa (Select sincronizado) */}
           <div className="ranking-select-wrap">
             <Building size={14} />
             <select
               value={companyFilter}
               onChange={(e) => setCompanyFilter(e.target.value)}
               className="ranking-select"
+              title="Alternar Empresa / Sistema de Gamificação"
             >
               <option value="all">Todas as Empresas</option>
               <option value="MegaFilmes">MegaFilmes</option>
@@ -283,47 +464,104 @@ export default function TeamPerformanceRanking({
             </select>
           </div>
 
-          {/* Filtro por Modalidade / Função Oficial */}
-          <div className="ranking-select-wrap">
-            <Briefcase size={14} />
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="ranking-select"
-            >
-              <option value="all">Todas as Funções ({OFFICIAL_COMPANY_ROLES.length})</option>
-              {OFFICIAL_COMPANY_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_ICONS_MAP[r] || '💼'} {r}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isMegaPrintMode ? (
+            <>
+              {/* Filtro por Especialidade Mega Print */}
+              <div className="ranking-select-wrap">
+                <Briefcase size={14} />
+                <select
+                  value={mpSpecialtyFilter}
+                  onChange={(e) => setMpSpecialtyFilter(e.target.value)}
+                  className="ranking-select"
+                >
+                  <option value="all">Todas Especialidades ({MP_OFFICIAL_SPECIALTIES.length})</option>
+                  {MP_OFFICIAL_SPECIALTIES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.icon} {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {/* Critério de Ordenação */}
-          <div className="ranking-select-wrap">
-            <TrendingUp size={14} />
-            <select
-              value={sortCriteria}
-              onChange={(e) => setSortCriteria(e.target.value)}
-              className="ranking-select"
-            >
-              <option value="score">🏆 Maior Pontuação (Score XP)</option>
-              <option value="missions">🎯 Mais Missões de Campo</option>
-              <option value="driving">🚗 Mais Vezes Dirigindo</option>
-              <option value="distance">🛣️ Mais Km Conduzidos</option>
-              <option value="multiday">🧭 Mais Viagens Longas (+1 dia)</option>
-              <option value="extrahours">⚡ Mais Horas Extras Dedicadas</option>
-              <option value="completed">✅ Mais Missões Concluídas</option>
-              <optgroup label="Classificar por Atuação em Função:">
-                {OFFICIAL_COMPANY_ROLES.map((r) => (
-                  <option key={r} value={`role_${r}`}>
-                    {ROLE_ICONS_MAP[r] || '💼'} Mais Atuações: {r}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </div>
+              {/* Critério de Ordenação Mega Print */}
+              <div className="ranking-select-wrap">
+                <TrendingUp size={14} />
+                <select
+                  value={mpSortCriteria}
+                  onChange={(e) => setMpSortCriteria(e.target.value)}
+                  className="ranking-select"
+                >
+                  <option value="score">🏆 Maior Pontuação (XP CMYK)</option>
+                  <option value="sales">🛍️ Mais Vendas Fechadas</option>
+                  <option value="quotes">📄 Mais Orçamentos Emitidos</option>
+                  <option value="m2">📐 Maior Metragem (m²)</option>
+                  <option value="delivered">📦 Mais Entregas Concluídas</option>
+                  <option value="trophies">🏅 Mais Troféus Desbloqueados</option>
+                  <optgroup label="Classificar por Especialidade Gráfica:">
+                    {MP_OFFICIAL_SPECIALTIES.map((s) => (
+                      <option key={s.id} value={`spec_${s.id}`}>
+                        {s.icon} Maior XP: {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                className="ranking-mp-refresh-btn"
+                onClick={loadMegaPrintGamificationData}
+                disabled={mpLoading}
+                title="Atualizar pontuações e vendas da Mega Print"
+              >
+                <RefreshCw size={14} className={mpLoading ? 'spin' : ''} />
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Filtro por Modalidade / Função Oficial MegaFilmes */}
+              <div className="ranking-select-wrap">
+                <Briefcase size={14} />
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  className="ranking-select"
+                >
+                  <option value="all">Todas as Funções ({OFFICIAL_COMPANY_ROLES.length})</option>
+                  {OFFICIAL_COMPANY_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_ICONS_MAP[r] || '💼'} {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Critério de Ordenação MegaFilmes */}
+              <div className="ranking-select-wrap">
+                <TrendingUp size={14} />
+                <select
+                  value={sortCriteria}
+                  onChange={(e) => setSortCriteria(e.target.value)}
+                  className="ranking-select"
+                >
+                  <option value="score">🏆 Maior Pontuação (Score XP)</option>
+                  <option value="missions">🎯 Mais Missões de Campo</option>
+                  <option value="driving">🚗 Mais Vezes Dirigindo</option>
+                  <option value="distance">🛣️ Mais Km Conduzidos</option>
+                  <option value="multiday">🧭 Mais Viagens Longas (+1 dia)</option>
+                  <option value="extrahours">⚡ Mais Horas Extras Dedicadas</option>
+                  <option value="completed">✅ Mais Missões Concluídas</option>
+                  <optgroup label="Classificar por Atuação em Função:">
+                    {OFFICIAL_COMPANY_ROLES.map((r) => (
+                      <option key={r} value={`role_${r}`}>
+                        {ROLE_ICONS_MAP[r] || '💼'} Mais Atuações: {r}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+            </>
+          )}
 
           {/* Campo de Busca Rápida */}
           <div className="ranking-search-wrap">
@@ -343,6 +581,458 @@ export default function TeamPerformanceRanking({
           </div>
         </div>
       </div>
+
+      {isMegaPrintMode ? (
+        /* ============================================================== */
+        /* SISTEMA DE GAMIFICAÇÃO OFICIAL MEGA PRINT (VISÃO ADMINISTRADOR) */
+        /* ============================================================== */
+        <div className="ranking-megaprint-universe">
+          {/* Barra Rápida de Filtro pelas 12 Especialidades Oficiais Mega Print */}
+          <div className="ranking-role-pills-bar">
+            <span className="ranking-role-pills-label">Especialidades CMYK:</span>
+            <button
+              type="button"
+              className={`ranking-role-quick-btn ${mpSpecialtyFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setMpSpecialtyFilter('all')}
+            >
+              <span>🖨️ Todas ({MP_OFFICIAL_SPECIALTIES.length})</span>
+            </button>
+            {MP_OFFICIAL_SPECIALTIES.map((spec) => {
+              const isAct = mpSpecialtyFilter === spec.id;
+              return (
+                <button
+                  key={spec.id}
+                  type="button"
+                  className={`ranking-role-quick-btn ${isAct ? 'active' : ''}`}
+                  style={{
+                    borderColor: isAct ? spec.color : 'rgba(255,255,255,0.08)',
+                    background: isAct ? `${spec.color}25` : 'rgba(255,255,255,0.03)',
+                    color: isAct ? '#ffffff' : '#cbd5e1',
+                  }}
+                  onClick={() => setMpSpecialtyFilter(spec.id)}
+                >
+                  <span>{spec.icon}</span>
+                  <span>{spec.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {mpLoading && !mpLoaded ? (
+            <div className="ranking-empty-state">
+              <RefreshCw size={36} className="spin text-cyan" />
+              <h4>Carregando Sistema de Gamificação Mega Print CMYK...</h4>
+              <p>Apurando orçamentos, vendas, metragem (m²), artes e entregas da gráfica.</p>
+            </div>
+          ) : (
+            <>
+              {/* Destaques de Liderança Mega Print */}
+              <div className="ranking-leader-cards-grid">
+                <div className="leader-kpi-card leader-card-gold">
+                  <div className="leader-kpi-icon-wrap">
+                    <Crown size={22} />
+                  </div>
+                  <div className="leader-kpi-body">
+                    <span className="leader-kpi-label">Líder Geral Mega Print (CMYK)</span>
+                    <strong className="leader-kpi-name">{mpTop1 ? mpTop1.name : 'Nenhum'}</strong>
+                    <div className="leader-kpi-metric">
+                      <span className="kpi-bold-metric">{mpTop1 ? mpTop1.score : 0} XP</span>
+                      <span className="kpi-sub-metric">
+                        ({mpTop1 ? `${mpTop1.icon} ${mpTop1.title}` : 'Sem registros'})
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="leader-kpi-card leader-card-blue">
+                  <div className="leader-kpi-icon-wrap">
+                    <ShoppingBag size={22} />
+                  </div>
+                  <div className="leader-kpi-body">
+                    <span className="leader-kpi-label">Campeão Comercial (Vendas)</span>
+                    <strong className="leader-kpi-name">
+                      {mpBestSales && mpBestSales.mySalesCount > 0 ? mpBestSales.name : 'Em apuração'}
+                    </strong>
+                    <div className="leader-kpi-metric">
+                      <span className="kpi-bold-metric">
+                        {mpBestSales ? mpBestSales.mySalesCount : 0} vendas
+                      </span>
+                      <span className="kpi-sub-metric">
+                        ({mpBestSales ? mpBestSales.myQuotesCount : 0} orçamentos)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="leader-kpi-card leader-card-purple">
+                  <div className="leader-kpi-icon-wrap">
+                    <Ruler size={22} />
+                  </div>
+                  <div className="leader-kpi-body">
+                    <span className="leader-kpi-label">Gigante da Metragem &amp; Produção</span>
+                    <strong className="leader-kpi-name">
+                      {mpBestM2 && (mpBestM2.myM2 > 0 || mpBestM2.shopM2 > 0) ? mpBestM2.name : 'Sem registros'}
+                    </strong>
+                    <div className="leader-kpi-metric">
+                      <span className="kpi-bold-metric">
+                        {(mpBestM2 ? (mpBestM2.myM2 > 0 ? mpBestM2.myM2 : mpBestM2.shopM2) : 0).toFixed(1)} m²
+                      </span>
+                      <span className="kpi-sub-metric">
+                        ({mpShopTotals.deliveredCount} entregas concluídas)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="leader-kpi-card leader-card-amber">
+                  <div className="leader-kpi-icon-wrap">
+                    <Award size={22} />
+                  </div>
+                  <div className="leader-kpi-body">
+                    <span className="leader-kpi-label">Colecionador de Insígnias CMYK</span>
+                    <strong className="leader-kpi-name">
+                      {mpBestTrophies ? mpBestTrophies.name : 'Nenhum'}
+                    </strong>
+                    <div className="leader-kpi-metric">
+                      <span className="kpi-bold-metric">
+                        {mpBestTrophies ? `${mpBestTrophies.unlockedCount}/${mpBestTrophies.totalAchievementsCount}` : '0/16'} troféus
+                      </span>
+                      <span className="kpi-sub-metric">
+                        ({mpShopTotals.salesCount} OS • {mpShopTotals.quotesCount} orç.)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pódio Mega Print (quando >= 2 colaboradores) */}
+              {mpRankedMembers.length >= 2 && !searchTerm && (
+                <div className="ranking-podium-section mp-ranking-podium">
+                  <div className="podium-title-row">
+                    <Trophy size={18} className="text-cyan" />
+                    <h3>Pódio de Reconhecimento Mega Print CMYK</h3>
+                    <span className="podium-sub-pill">Clique para abrir o Extrato Completo CMYK</span>
+                  </div>
+
+                  <div className="ranking-podium-container">
+                    {mpTop2 && (
+                      <div
+                        className="podium-step podium-step-silver"
+                        onClick={() => setSelectedMpMemberDetail(mpTop2)}
+                        title="Clique para abrir o Extrato Completo CMYK"
+                      >
+                        <div className="podium-card-content">
+                          <div className="podium-medal-badge silver-medal">
+                            <Medal size={20} />
+                            <span>2º Lugar</span>
+                          </div>
+                          <div className="podium-avatar-wrap silver-glow" style={{ borderColor: mpTop2.color }}>
+                            {mpTop2.photoUrl ? (
+                              <img src={mpTop2.photoUrl} alt={mpTop2.name} className="podium-avatar-img" />
+                            ) : (
+                              <div className="podium-avatar-placeholder">{mpTop2.name.slice(0, 2).toUpperCase()}</div>
+                            )}
+                            <div
+                              className="podium-insignia-badge"
+                              title={`${mpTop2.icon} ${mpTop2.title}`}
+                              style={{ borderColor: mpTop2.color, background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)' }}
+                            >
+                              <span className="pib-icon">{mpTop2.icon}</span>
+                            </div>
+                          </div>
+                          <h4 className="podium-member-name">{mpTop2.name}</h4>
+                          <span className="podium-member-role">{mpTop2.role}</span>
+                          <span className="podium-member-tier" style={{ color: mpTop2.color }}>
+                            {mpTop2.icon} Nível {mpTop2.level} • {mpTop2.title}
+                          </span>
+                          <div className="podium-score-pill">
+                            <Zap size={13} />
+                            <strong>{mpTop2.score} XP CMYK</strong>
+                          </div>
+                          <div className="podium-quick-stats">
+                            <span>🛍️ {mpTop2.mySalesCount} vendas</span>
+                            <span>📄 {mpTop2.myQuotesCount} orç.</span>
+                            <span>🏆 {mpTop2.unlockedCount}/{mpTop2.totalAchievementsCount}</span>
+                          </div>
+                        </div>
+                        <div className="podium-pedestal pedestal-silver">
+                          <span className="pedestal-number">2</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {mpTop1 && (
+                      <div
+                        className="podium-step podium-step-gold"
+                        onClick={() => setSelectedMpMemberDetail(mpTop1)}
+                        title="Clique para abrir o Extrato Completo CMYK"
+                      >
+                        <div className="podium-card-content">
+                          <div className="podium-crown-icon">
+                            <Crown size={28} />
+                          </div>
+                          <div className="podium-medal-badge gold-medal">
+                            <Trophy size={20} />
+                            <span>1º Lugar • Campeão CMYK</span>
+                          </div>
+                          <div className="podium-avatar-wrap gold-glow" style={{ borderColor: mpTop1.color }}>
+                            {mpTop1.photoUrl ? (
+                              <img src={mpTop1.photoUrl} alt={mpTop1.name} className="podium-avatar-img" />
+                            ) : (
+                              <div className="podium-avatar-placeholder">{mpTop1.name.slice(0, 2).toUpperCase()}</div>
+                            )}
+                            <div
+                              className="podium-insignia-badge"
+                              title={`${mpTop1.icon} ${mpTop1.title}`}
+                              style={{ borderColor: mpTop1.color, background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)' }}
+                            >
+                              <span className="pib-icon">{mpTop1.icon}</span>
+                            </div>
+                          </div>
+                          <h4 className="podium-member-name">{mpTop1.name}</h4>
+                          <span className="podium-member-role">{mpTop1.role}</span>
+                          <span className="podium-member-tier" style={{ color: mpTop1.color }}>
+                            {mpTop1.icon} Nível {mpTop1.level} • {mpTop1.title}
+                          </span>
+                          <div className="podium-score-pill gold-score">
+                            <Sparkles size={14} />
+                            <strong>{mpTop1.score} XP CMYK</strong>
+                          </div>
+                          <div className="podium-quick-stats">
+                            <span>🛍️ {mpTop1.mySalesCount} vendas</span>
+                            <span>📄 {mpTop1.myQuotesCount} orç.</span>
+                            <span>🏆 {mpTop1.unlockedCount}/{mpTop1.totalAchievementsCount}</span>
+                          </div>
+                        </div>
+                        <div className="podium-pedestal pedestal-gold">
+                          <span className="pedestal-number">1</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {mpTop3 && (
+                      <div
+                        className="podium-step podium-step-bronze"
+                        onClick={() => setSelectedMpMemberDetail(mpTop3)}
+                        title="Clique para abrir o Extrato Completo CMYK"
+                      >
+                        <div className="podium-card-content">
+                          <div className="podium-medal-badge bronze-medal">
+                            <Award size={20} />
+                            <span>3º Lugar</span>
+                          </div>
+                          <div className="podium-avatar-wrap bronze-glow" style={{ borderColor: mpTop3.color }}>
+                            {mpTop3.photoUrl ? (
+                              <img src={mpTop3.photoUrl} alt={mpTop3.name} className="podium-avatar-img" />
+                            ) : (
+                              <div className="podium-avatar-placeholder">{mpTop3.name.slice(0, 2).toUpperCase()}</div>
+                            )}
+                            <div
+                              className="podium-insignia-badge"
+                              title={`${mpTop3.icon} ${mpTop3.title}`}
+                              style={{ borderColor: mpTop3.color, background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)' }}
+                            >
+                              <span className="pib-icon">{mpTop3.icon}</span>
+                            </div>
+                          </div>
+                          <h4 className="podium-member-name">{mpTop3.name}</h4>
+                          <span className="podium-member-role">{mpTop3.role}</span>
+                          <span className="podium-member-tier" style={{ color: mpTop3.color }}>
+                            {mpTop3.icon} Nível {mpTop3.level} • {mpTop3.title}
+                          </span>
+                          <div className="podium-score-pill">
+                            <Zap size={13} />
+                            <strong>{mpTop3.score} XP CMYK</strong>
+                          </div>
+                          <div className="podium-quick-stats">
+                            <span>🛍️ {mpTop3.mySalesCount} vendas</span>
+                            <span>📄 {mpTop3.myQuotesCount} orç.</span>
+                            <span>🏆 {mpTop3.unlockedCount}/{mpTop3.totalAchievementsCount}</span>
+                          </div>
+                        </div>
+                        <div className="podium-pedestal pedestal-bronze">
+                          <span className="pedestal-number">3</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Classificação Geral da Equipe Mega Print */}
+              <div className="ranking-table-header-row">
+                <div className="rth-title">
+                  <Printer size={17} className="text-cyan" />
+                  <h3>Classificação Geral Mega Print ({mpRankedMembers.length} Colaboradores)</h3>
+                </div>
+                <div className="rth-meta">
+                  <span>Sistema Próprio: <strong>Gamificação CMYK Mega Print</strong></span>
+                </div>
+              </div>
+
+              {mpRankedMembers.length === 0 ? (
+                <div className="ranking-empty-state">
+                  <Printer size={36} />
+                  <h4>Nenhum colaborador Mega Print encontrado</h4>
+                  <p>Verifique os filtros aplicados ou vincule colaboradores à empresa Mega Print em Equipes.</p>
+                </div>
+              ) : (
+                <div className="ranking-members-grid">
+                  {mpRankedMembers.map((member, index) => {
+                    const rankPosition = index + 1;
+                    const prog = member.progression;
+                    const activeSpecs = member.profile?.activeSpecialtiesSummary || [];
+                    const relPercent = Math.min(Math.round((member.score / mpMaxScore) * 100), 100);
+                    let rankClass = 'rank-regular';
+                    if (rankPosition === 1) rankClass = 'rank-gold';
+                    else if (rankPosition === 2) rankClass = 'rank-silver';
+                    else if (rankPosition === 3) rankClass = 'rank-bronze';
+
+                    return (
+                      <div
+                        key={member.id}
+                        className={`ranking-member-card ${rankClass}`}
+                        onClick={() => setSelectedMpMemberDetail(member)}
+                      >
+                        <div className="rmc-position-col">
+                          <div className={`rmc-rank-badge ${rankClass}`}>
+                            {rankPosition === 1 ? '🥇' : rankPosition === 2 ? '🥈' : rankPosition === 3 ? '🥉' : `#${rankPosition}`}
+                          </div>
+                        </div>
+
+                        <div className="rmc-avatar-col">
+                          <div className="rmc-avatar-wrap-insignia">
+                            {member.photoUrl ? (
+                              <img src={member.photoUrl} alt={member.name} className="rmc-avatar-img" />
+                            ) : (
+                              <div className="rmc-avatar-placeholder">{member.name.slice(0, 2).toUpperCase()}</div>
+                            )}
+                            <div
+                              className="rmc-avatar-insignia-badge"
+                              title={`${prog.icon} Nível ${prog.level} • ${prog.title}`}
+                              style={{ borderColor: prog.color, background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)' }}
+                            >
+                              <span className="rmc-insignia-icon">{prog.icon}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rmc-info-col">
+                          <div className="rmc-name-row">
+                            <strong className="rmc-name">{member.name}</strong>
+                            <span
+                              className="rmc-tier-badge"
+                              style={{
+                                color: prog.color,
+                                borderColor: `${prog.color}45`,
+                                background: `${prog.color}15`,
+                              }}
+                            >
+                              {prog.icon} Nível {prog.level} • {prog.title}
+                            </span>
+                            <span className="rmc-company-tag mp-tag-cmyk">Mega Print</span>
+                          </div>
+
+                          <div className="rmc-roles-wrap">
+                            <span className="rmc-primary-role">{member.role}</span>
+                          </div>
+
+                          {/* Chips das Especialidades Gráficas Pontuadas */}
+                          <div className="rmc-roles-chips-strip">
+                            {activeSpecs.slice(0, 5).map((sp) => (
+                              <span
+                                key={sp.id}
+                                className="rmc-role-chip-tag"
+                                style={{ borderColor: `${sp.color}45`, background: `${sp.color}14` }}
+                                title={`${sp.name}: +${sp.points} XP CMYK`}
+                              >
+                                <span className="rmc-role-chip-icon">{sp.icon}</span>
+                                <span className="rmc-role-chip-name">{sp.name}:</span>
+                                <strong className="rmc-role-chip-count" style={{ color: sp.color }}>
+                                  +{sp.points} XP
+                                </strong>
+                              </span>
+                            ))}
+                          </div>
+
+                          {/* Barra Rumo a 10.000 XP CMYK */}
+                          <div className="rmc-progress-track">
+                            <div
+                              className="rmc-progress-fill mp-cmyk-progress-fill"
+                              style={{ width: `${Math.max(prog.overallPercent, relPercent > 0 ? 4 : 3)}%` }}
+                            />
+                          </div>
+                          <div className="rmc-progress-meta-row">
+                            <span className="rmc-progress-meta-text">
+                              Meta {MP_MAX_CAREER_XP.toLocaleString('pt-BR')} XP: <strong>{prog.overallPercent}%</strong> ({member.score} XP)
+                            </span>
+                            <span className="rmc-progress-meta-next" style={{ color: prog.color }}>
+                              {prog.level >= 10
+                                ? '🌟 Hall da Fama CMYK'
+                                : `Faltam ${prog.remainingForNext} XP para ${prog.nextTier?.title || 'próxima patente'}`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="rmc-metrics-col">
+                          <div className="rmc-metric-pill" title="Orçamentos emitidos">
+                            <span className="rmc-metric-num text-cyan">📄 {member.myQuotesCount}</span>
+                            <span className="rmc-metric-txt">Orçamentos</span>
+                          </div>
+                          <div className="rmc-metric-pill" title="Vendas aprovadas">
+                            <span className="rmc-metric-num text-amber">🛍️ {member.mySalesCount}</span>
+                            <span className="rmc-metric-txt">Vendas</span>
+                          </div>
+                          <div className="rmc-metric-pill" title="Metragem produzida">
+                            <span className="rmc-metric-num text-green">
+                              📐 {(member.myM2 > 0 ? member.myM2 : member.shopM2).toFixed(1)}
+                            </span>
+                            <span className="rmc-metric-txt">m² Prod.</span>
+                          </div>
+                          <div className="rmc-metric-pill" title="Insígnias CMYK desbloqueadas">
+                            <span className="rmc-metric-num text-purple">
+                              🏆 {member.unlockedCount}/{member.totalAchievementsCount}
+                            </span>
+                            <span className="rmc-metric-txt">Troféus</span>
+                          </div>
+                        </div>
+
+                        <div className="rmc-score-col">
+                          <div className="rmc-score-box">
+                            <span className="rmc-score-val">{member.score}</span>
+                            <span className="rmc-score-lbl">XP CMYK</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-view-member-ray"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedMpMemberDetail(member);
+                            }}
+                            title="Abrir Extrato Completo CMYK, 10 Patentes e 16 Conquistas"
+                          >
+                            <Eye size={13} />
+                            <span>Extrato CMYK</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Modal Completo de Extrato CMYK do Colaborador Selecionado pelo Admin */}
+          <MegaPrintXpModal
+            isOpen={Boolean(selectedMpMemberDetail)}
+            onClose={() => setSelectedMpMemberDetail(null)}
+            member={selectedMpMemberDetail}
+            profile={selectedMpMemberDetail?.profile || null}
+          />
+        </div>
+      ) : (
+        <>
 
       {/* ============================================================== */}
       {/* BARRA RÁPIDA DE FILTRO POR MODALIDADES / 11 FUNÇÕES OFICIAIS   */}
@@ -1222,6 +1912,8 @@ export default function TeamPerformanceRanking({
           </div>
         );
       })()}
+        </>
+      )}
     </div>
   );
 }

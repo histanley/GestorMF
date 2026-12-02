@@ -1,7 +1,8 @@
 // ==============================================================================
 // SISTEMA DE GAMIFICAÇÃO INDEPENDENTE — MEGA PRINT COMUNICAÇÃO VISUAL
 // Escala CMYK (0 a 10.000 XP), 10 Patentes Gráficas, 4 Trilhas CMYK,
-// 12 Conquistas Desbloqueáveis, Desafios da Oficina e Ranking da Equipe.
+// 12 Especialidades Oficiais da Gráfica, 16 Conquistas Desbloqueáveis,
+// Desafios da Oficina, Filtro Temporal e Ranking da Equipe Mega Print.
 // ==============================================================================
 
 export const MP_MAX_CAREER_XP = 10000;
@@ -12,13 +13,15 @@ export const MP_CAREER_TIERS = [
     min: 0,
     max: 250,
     title: 'Aprendiz de Plotter',
-    color: '#00AEEF', // Ciano
+    color: '#00AEEF', // Ciano CMYK
     icon: '🌱',
     insigniaClass: 'mp-insignia-1',
     badgeLabel: 'Nível 1 • Integração Gráfica',
     description:
       'Início da jornada na Mega Print. Fase de ambientação com mídias, medidas em m², fechamento de arquivos e organização da fila de produção.',
-    skillsDemonstrated: 'Cuidado com insumos, conferência de medidas e agilidade no atendimento.'
+    skillsDemonstrated: 'Cuidado com insumos, conferência de medidas e agilidade no atendimento.',
+    overcomeMessage:
+      'Você superou com êxito a fase de ambientação gráfica! Provou precisão nas medidas, zelo pelos materiais e rápida adaptação à esteira da Mega Print.'
   },
   {
     level: 2,
@@ -31,20 +34,24 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 2 • Pré-Impressão & Orçamentos',
     description:
       'Domínio inicial de gabaritos, criação de orçamentos comerciais e preparo técnico de artes sem erros de margem ou sangria.',
-    skillsDemonstrated: 'Fechamento correto em PDF/CDR, orçamentos rápidos e anexo preciso de artes.'
+    skillsDemonstrated: 'Fechamento correto em PDF/CDR, orçamentos rápidos e anexo preciso de artes.',
+    overcomeMessage:
+      'Você superou o estágio de Arte-Finalista Júnior! Conquistou autonomia na elaboração de propostas e preparo técnico de arquivos para impressão.'
   },
   {
     level: 3,
     min: 600,
     max: 1200,
     title: 'Operador de Impressão',
-    color: '#EC008C', // Magenta
+    color: '#EC008C', // Magenta CMYK
     icon: '🖨️',
     insigniaClass: 'mp-insignia-3',
     badgeLabel: 'Nível 3 • Ritmo de Máquina',
     description:
       'Firmeza técnica nas impressoras digitais e plotters de recorte. Controle apurado de perfis CMYK e zero desperdício de lona ou vinil.',
-    skillsDemonstrated: 'Fidelidade de cores CMYK, produtividade contínua e zelo pelas cabeças de impressão.'
+    skillsDemonstrated: 'Fidelidade de cores CMYK, produtividade contínua e zelo pelas cabeças de impressão.',
+    overcomeMessage:
+      'Patente de Operador de Impressão superada com louvor! Você provou ritmo constante de máquina e fidelidade visual em cada tiragem.'
   },
   {
     level: 4,
@@ -57,7 +64,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 4 • Refile, Ilhós & Solda',
     description:
       'Acabamento fino e polivalência. Domina laminação, aplicação de adesivos, bainha, ilhós e entrega impecável no balcão ou instalação.',
-    skillsDemonstrated: 'Refile milimétrico, zero refação, entrega pontual e atendimento consultivo.'
+    skillsDemonstrated: 'Refile milimétrico, zero refação, entrega pontual e atendimento consultivo.',
+    overcomeMessage:
+      'Patente de Especialista em Acabamento superada com mérito! Você se consolidou como profissional completo da pré-impressão à entrega final.'
   },
   {
     level: 5,
@@ -70,7 +79,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 5 • Grandes Formatos & Volume',
     description:
       'Alta capacidade de entrega em grandes metragens (m²), lonas para fachadas, adesivos perfurados e projetos corporativos complexos.',
-    skillsDemonstrated: 'Gestão de grandes formatos, cálculo preciso de insumos e velocidade de giro.'
+    skillsDemonstrated: 'Gestão de grandes formatos, cálculo preciso de insumos e velocidade de giro.',
+    overcomeMessage:
+      'Você dominou a escala de Grandes Formatos! Sua produtividade em m² e controle técnico elevam o faturamento e a capacidade da gráfica.'
   },
   {
     level: 6,
@@ -83,7 +94,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 6 • Elite Visual & Técnica',
     description:
       'Referência estética e produtiva da gráfica. Resolve demandas urgentes sob pressão e garante padrão visual premium em cada peça.',
-    skillsDemonstrated: 'Composição visual de alto impacto, resolução técnica e apoio aos colegas.'
+    skillsDemonstrated: 'Composição visual de alto impacto, resolução técnica e apoio aos colegas.',
+    overcomeMessage:
+      'Você alcançou e superou a elite visual da Mega Print! Tornou-se referência de qualidade estética e agilidade sob pressão.'
   },
   {
     level: 7,
@@ -96,7 +109,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 7 • Conversão & Negócios',
     description:
       'Alta taxa de aprovação de propostas comerciais. Converte orçamentos em vendas recorrentes com precisão na precificação e prazos.',
-    skillsDemonstrated: 'Negociação consultiva, fechamento de grandes contas e fidelização de clientes.'
+    skillsDemonstrated: 'Negociação consultiva, fechamento de grandes contas e fidelização de clientes.',
+    overcomeMessage:
+      'Patente Estratégica superada! Seu poder de conversão comercial e gestão de contas transforma oportunidades em vendas sólidas.'
   },
   {
     level: 8,
@@ -109,7 +124,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 8 • Pilar da Mega Print',
     description:
       'Confiabilidade máxima da liderança. Coordena entregas estratégicas, garante padrão de excelência e mantém a esteira fluida.',
-    skillsDemonstrated: 'Visão completa da gráfica, liderança prática e excelência constante.'
+    skillsDemonstrated: 'Visão completa da gráfica, liderança prática e excelência constante.',
+    overcomeMessage:
+      'Você se consagrou como Guardião da Qualidade! Um pilar de confiança da Mega Print com entregas rigorosas e visão 360° da produção.'
   },
   {
     level: 9,
@@ -122,7 +139,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 9 • Maestria Completa',
     description:
       'Domínio total da cadeia gráfica: atendimento, orçamento, arte-final, impressão digital, acabamento e expedição sem falhas.',
-    skillsDemonstrated: 'Maestria técnica e comercial, inovação em materiais e prestígio na equipe.'
+    skillsDemonstrated: 'Maestria técnica e comercial, inovação em materiais e prestígio na equipe.',
+    overcomeMessage:
+      'Maestria absoluta comprovada! Você domina cada engrenagem da comunicação visual com prestígio e liderança exemplar.'
   },
   {
     level: 10,
@@ -135,7 +154,9 @@ export const MP_CAREER_TIERS = [
     badgeLabel: 'Nível 10 • Hall da Fama Mega Print',
     description:
       'O topo absoluto da Mega Print Comunicação Visual. Centenas de produções entregues, milhares de metros impressos e respeito unânime.',
-    skillsDemonstrated: 'Legado permanente, excelência inquestionável e consagração máxima.'
+    skillsDemonstrated: 'Legado permanente, excelência inquestionável e consagração máxima.',
+    overcomeMessage:
+      'Consagração definitiva no Hall da Fama da Mega Print Comunicação Visual!'
   }
 ];
 
@@ -189,6 +210,118 @@ export const MP_TRACKS = [
   }
 ];
 
+// 12 Especialidades Oficiais da Mega Print (equivalente às 12 funções operacionais)
+export const MP_OFFICIAL_SPECIALTIES = [
+  {
+    id: 'orcamentista',
+    name: 'Orçamentista Comercial',
+    icon: '📄',
+    color: '#EC008C',
+    xpRate: 25,
+    rateLabel: '25 XP/orç.',
+    desc: 'Elaboração de propostas comerciais e cotações de materiais gráficos'
+  },
+  {
+    id: 'fechamento',
+    name: 'Conversão & Fechamento',
+    icon: '🤝',
+    color: '#f97316',
+    xpRate: 50,
+    rateLabel: '50 XP/venda',
+    desc: 'Aprovação de propostas e entrada de novos pedidos comerciais'
+  },
+  {
+    id: 'grande_formato',
+    name: 'Impressão Grande Formato',
+    icon: '🖨️',
+    color: '#00AEEF',
+    xpRate: 20,
+    rateLabel: '20 XP/OS m²',
+    desc: 'Plotagem e impressão digital em lonas, vinis e adesivos por m²'
+  },
+  {
+    id: 'comunicacao_visual',
+    name: 'Comunicação Visual & ACM',
+    icon: '🏗️',
+    color: '#f59e0b',
+    xpRate: 30,
+    rateLabel: '30 XP/OS',
+    desc: 'Placas em ACM, letra caixa, totens, fachadas e envelopamento'
+  },
+  {
+    id: 'arte_final',
+    name: 'Arte Final & Pré-Impressão',
+    icon: '🎨',
+    color: '#38bdf8',
+    xpRate: 15,
+    rateLabel: '15 XP/arte',
+    desc: 'Conferência técnica, fechamento de arquivo e anexo de arte na OS'
+  },
+  {
+    id: 'acabamento',
+    name: 'Acabamento & Refile',
+    icon: '✂️',
+    color: '#a855f7',
+    xpRate: 18,
+    rateLabel: '18 XP/OS',
+    desc: 'Refile, laminação, ilhós, solda de lona, recorte e aplicação'
+  },
+  {
+    id: 'grafica_rapida',
+    name: 'Gráfica Rápida & Brindes',
+    icon: '🎁',
+    color: '#f43f5e',
+    xpRate: 15,
+    rateLabel: '15 XP/OS',
+    desc: 'Cartões de visita, panfletos, rótulos, canecas e personalizados'
+  },
+  {
+    id: 'expedicao',
+    name: 'Expedição & Balcão',
+    icon: '🏷️',
+    color: '#06b6d4',
+    xpRate: 15,
+    rateLabel: '15 XP/OS',
+    desc: 'Conferência de saída e liberação de pedidos prontos para retirada'
+  },
+  {
+    id: 'entrega_final',
+    name: 'Entrega Concluída',
+    icon: '📦',
+    color: '#10b981',
+    xpRate: 35,
+    rateLabel: '35 XP/OS',
+    desc: 'Finalização completa e entrega confirmada ao cliente'
+  },
+  {
+    id: 'urgencia',
+    name: 'Pronta Resposta & Urgência',
+    icon: '⚡',
+    color: '#fb923c',
+    xpRate: 25,
+    rateLabel: '25 XP/OS',
+    desc: 'Execução ágil de ordens de alto ticket ou prazo imediato'
+  },
+  {
+    id: 'fidelizacao',
+    name: 'Atendimento & Clientes',
+    icon: '🧲',
+    color: '#22d3ee',
+    xpRate: 12,
+    rateLabel: '12 XP/cliente',
+    desc: 'Carteira de clientes únicos atendidos com excelência'
+  },
+  {
+    id: 'metragem',
+    name: 'Volume em Metragem (m²)',
+    icon: '📐',
+    color: '#eab308',
+    xpRate: 3,
+    rateLabel: '3 XP/m²',
+    desc: 'Metragem total produzida em impressões digitais e adesivos'
+  }
+];
+
 function cleanName(val) {
   return String(val || '')
     .normalize('NFD')
@@ -202,7 +335,6 @@ function namesMatch(a, b) {
   const nb = cleanName(b);
   if (!na || !nb) return false;
   if (na === nb) return true;
-  // Compara primeiro e último nome ou inclusão clara quando há apelido/abreviação
   const firstA = na.split(/\s+/)[0];
   const firstB = nb.split(/\s+/)[0];
   if (firstA.length >= 4 && firstA === firstB && (na.includes(nb) || nb.includes(na))) {
@@ -230,6 +362,44 @@ function calcItemsM2(itemsArr) {
     }
     return acc;
   }, 0);
+}
+
+function matchesPeriod(dateStr, periodFilter = 'all') {
+  if (!periodFilter || periodFilter === 'all') return true;
+  const clean = String(dateStr || '').slice(0, 10);
+  if (!clean) return true;
+
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
+  const currentYearMonth = `${currentYear}-${currentMonth}`;
+
+  const pastDate = (days) => {
+    const d = new Date();
+    d.setDate(d.getDate() - days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  if (periodFilter === 'month') return clean.startsWith(currentYearMonth);
+  if (periodFilter === '30days') return clean >= pastDate(30);
+  if (periodFilter === '90days') return clean >= pastDate(90);
+  if (periodFilter === 'year') return clean.startsWith(String(currentYear));
+  return true;
+}
+
+/**
+ * Filtra orçamentos e vendas da Mega Print por período temporal.
+ */
+export function filterMegaPrintDataByPeriod({ quotes = [], sales = [], items = [], clients = [] } = {}, periodFilter = 'all') {
+  if (!periodFilter || periodFilter === 'all') {
+    return { quotes, sales, items, clients };
+  }
+  return {
+    quotes: (quotes || []).filter((q) => matchesPeriod(q.issue_date || q.created_at, periodFilter)),
+    sales: (sales || []).filter((s) => matchesPeriod(s.sale_date || s.delivery_date || s.created_at, periodFilter)),
+    items,
+    clients
+  };
 }
 
 /**
@@ -284,6 +454,31 @@ export function getMegaPrintCareerProgression(score = 0) {
   };
 }
 
+function classifyOrderSpecialties(parsedItems = []) {
+  let hasLargeFormat = false;
+  let hasVisualComm = false;
+  let hasQuickPrint = false;
+  let hasFinishingDetail = false;
+
+  parsedItems.forEach((it) => {
+    const txt = cleanName(`${it.name || ''} ${it.category || ''} ${it.finishing || ''}`);
+    if (it.calc_type === 'm2' || txt.includes('lona') || txt.includes('adesivo') || txt.includes('vinil') || txt.includes('banner') || txt.includes('perfurado')) {
+      hasLargeFormat = true;
+    }
+    if (txt.includes('acm') || txt.includes('placa') || txt.includes('letra caixa') || txt.includes('totem') || txt.includes('fachada') || txt.includes('envelopamento') || txt.includes('pvc')) {
+      hasVisualComm = true;
+    }
+    if (txt.includes('cartao') || txt.includes('panfleto') || txt.includes('rotulo') || txt.includes('caneca') || txt.includes('copo') || txt.includes('folha') || it.calc_type === 'unit') {
+      hasQuickPrint = true;
+    }
+    if (String(it.finishing || '').trim() || txt.includes('refile') || txt.includes('ilhos') || txt.includes('bainha') || txt.includes('laminacao') || txt.includes('recorte')) {
+      hasFinishingDetail = true;
+    }
+  });
+
+  return { hasLargeFormat, hasVisualComm, hasQuickPrint, hasFinishingDetail };
+}
+
 /**
  * Calcula o perfil gamificado completo de um colaborador da Mega Print
  * utilizando exclusivamente os dados do módulo Mega Print (orçamentos, vendas, fila e m²).
@@ -306,6 +501,8 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
     const parsedItems = parseItems(s.items_json);
     const totalM2 = calcItemsM2(parsedItems);
     const isMine = namesMatch(s.seller_name, memberName);
+    const classes = classifyOrderSpecialties(parsedItems);
+    const st = s.production_status || 'Aguardando Arte';
     return {
       ...s,
       parsedItems,
@@ -313,7 +510,10 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       isMine,
       totalVal: Number(s.total) || 0,
       hasArt: Boolean(s.art_url && String(s.art_url).trim()),
-      isDelivered: s.production_status === 'Entregue'
+      isDelivered: st === 'Entregue',
+      isReadyOrDelivered: st === 'Pronto para Retirada' || st === 'Entregue',
+      isFinishingOrDone: st === 'Acabamento' || st === 'Pronto para Retirada' || st === 'Entregue' || classes.hasFinishingDetail,
+      ...classes
     };
   });
 
@@ -323,7 +523,7 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   const mySalesWithArt = mySales.filter((s) => s.hasArt);
   const shopSalesWithArt = enrichedSales.filter((s) => s.hasArt);
 
-  // Metragem (m²) produzida: individual + cota de operação da gráfica quando sem vendedor individual
+  // Metragem (m²) produzida
   const myM2 = mySales.reduce((acc, s) => acc + s.totalM2, 0);
   const shopM2 = enrichedSales.reduce((acc, s) => acc + s.totalM2, 0);
   const myRevenue = mySales.reduce((acc, s) => acc + s.totalVal, 0);
@@ -347,6 +547,79 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   const comboXP = comboOrders * MP_XP_WEIGHTS.cmykComboBonus;
 
   const totalScore = quotesXP + salesClosedXP + artXP + deliveredXP + m2XP + highTicketXP + comboXP;
+
+  // Contagem & XP das 12 Especialidades Oficiais da Mega Print
+  const baseOrdersPool = mySales.length > 0 ? mySales : [];
+  const largeFormatCount = baseOrdersPool.filter((s) => s.hasLargeFormat).length;
+  const visualCommCount = baseOrdersPool.filter((s) => s.hasVisualComm).length;
+  const quickPrintCount = baseOrdersPool.filter((s) => s.hasQuickPrint).length;
+  const finishingCount = baseOrdersPool.filter((s) => s.isFinishingOrDone).length + Math.max(0, enrichedSales.filter((s) => !s.isMine && s.isFinishingOrDone).length);
+  const readyCount = baseOrdersPool.filter((s) => s.isReadyOrDelivered).length;
+
+  const specialtyMetrics = {
+    orcamentista: {
+      count: myQuotes.length,
+      points: quotesXP
+    },
+    fechamento: {
+      count: mySales.length,
+      points: salesClosedXP
+    },
+    grande_formato: {
+      count: largeFormatCount,
+      points: largeFormatCount * 20
+    },
+    comunicacao_visual: {
+      count: visualCommCount,
+      points: visualCommCount * 30
+    },
+    arte_final: {
+      count: mySalesWithArt.length + Math.max(0, shopSalesWithArt.length - mySalesWithArt.length),
+      points: artXP
+    },
+    acabamento: {
+      count: finishingCount,
+      points: baseOrdersPool.filter((s) => s.isFinishingOrDone).length * 18 + Math.max(0, enrichedSales.filter((s) => !s.isMine && s.isFinishingOrDone).length) * 6
+    },
+    grafica_rapida: {
+      count: quickPrintCount,
+      points: quickPrintCount * 15
+    },
+    expedicao: {
+      count: readyCount,
+      points: readyCount * 15
+    },
+    entrega_final: {
+      count: myDeliveredSales.length + Math.max(0, shopDeliveredSales.length - myDeliveredSales.length),
+      points: deliveredXP
+    },
+    urgencia: {
+      count: highTicketOrders,
+      points: highTicketXP
+    },
+    fidelizacao: {
+      count: uniqueClients.size,
+      points: uniqueClients.size * 12
+    },
+    metragem: {
+      count: Number((myM2 > 0 ? myM2 : shopM2).toFixed(1)),
+      unitDisplay: `${(myM2 > 0 ? myM2 : shopM2).toFixed(1)}m²`,
+      points: m2XP
+    }
+  };
+
+  const activeSpecialtiesSummary = MP_OFFICIAL_SPECIALTIES
+    .map((spec) => {
+      const mData = specialtyMetrics[spec.id] || { count: 0, points: 0 };
+      return {
+        ...spec,
+        count: mData.count,
+        unitDisplay: mData.unitDisplay || `${mData.count}x`,
+        points: mData.points
+      };
+    })
+    .filter((s) => s.count > 0 && s.points > 0)
+    .sort((a, b) => b.points - a.points || b.count - a.count);
 
   // Trilhas CMYK individuais
   const trackScores = {
@@ -377,14 +650,7 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
     }
   };
 
-  const trackPointsMap = {
-    cyan: trackScores.cyan.xp,
-    magenta: trackScores.magenta.xp,
-    yellow: trackScores.yellow.xp,
-    key: trackScores.key.xp
-  };
-
-  const activeCmykTracksCount = Object.values(trackPointsMap).filter((v) => v > 0).length;
+  const activeCmykTracksCount = Object.values(trackScores).filter((v) => v.xp > 0).length;
 
   // Histórico cronológico para o Extrato de XP
   const xpHistory = [];
@@ -455,10 +721,13 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
 
   xpHistory.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
-  // 12 Conquistas & Troféus Exclusivos da Mega Print
+  // 16 Conquistas & Insígnias Exclusivas da Mega Print
   const effectiveM2 = Math.max(myM2, shopM2);
   const effectiveDelivered = Math.max(myDeliveredSales.length, shopDeliveredSales.length);
   const effectiveArts = Math.max(mySalesWithArt.length, shopSalesWithArt.length);
+  const allVisualCommCount = enrichedSales.filter((s) => s.hasVisualComm).length;
+  const allQuickPrintCount = enrichedSales.filter((s) => s.hasQuickPrint).length;
+  const allFinishingCount = enrichedSales.filter((s) => s.isFinishingOrDone).length;
 
   const allAchievements = [
     {
@@ -469,7 +738,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Comum',
       color: '#00AEEF',
       desc: 'Elaborar o primeiro orçamento comercial ou anexar uma arte na Mega Print',
-      requirement: '1 orçamento ou 1 arte anexada',
       current: myQuotes.length + effectiveArts,
       target: 1,
       isUnlocked: myQuotes.length + effectiveArts >= 1
@@ -478,11 +746,10 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       id: 'mp-first-sale',
       icon: '🖨️',
       name: 'Plotter Aquecida',
-      category: 'Produção',
+      category: 'Impressão',
       rarity: 'Comum',
       color: '#EC008C',
-      desc: 'Ter sua primeira venda convertida e enviada para a fila de impressão',
-      requirement: '1 venda fechada na gráfica',
+      desc: 'Ter a primeira venda convertida e enviada para a fila de impressão',
       current: Math.max(mySales.length, enrichedSales.length > 0 ? 1 : 0),
       target: 1,
       isUnlocked: mySales.length >= 1 || enrichedSales.length >= 1
@@ -495,7 +762,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Comum',
       color: '#38bdf8',
       desc: 'Organizar arquivos e anexar arte gráfica em 3 ordens de serviço',
-      requirement: '3 OS com arte anexada',
       current: effectiveArts,
       target: 3,
       isUnlocked: effectiveArts >= 3
@@ -508,23 +774,45 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Comum',
       color: '#eab308',
       desc: 'Alcançar a marca de 10 m² produzidos na comunicação visual',
-      requirement: '10 m² produzidos',
       current: Number(effectiveM2.toFixed(1)),
       target: 10,
       isUnlocked: effectiveM2 >= 10
     },
     {
-      id: 'mp-m2-50',
+      id: 'mp-finishing-3',
+      icon: '✂️',
+      name: 'Mestre do Refile',
+      category: 'Acabamento',
+      rarity: 'Rara',
+      color: '#a855f7',
+      desc: 'Realizar acabamento, ilhós, bainha ou recorte em 3 pedidos da esteira',
+      current: Math.max(baseOrdersPool.filter((s) => s.isFinishingOrDone).length, allFinishingCount),
+      target: 3,
+      isUnlocked: Math.max(baseOrdersPool.filter((s) => s.isFinishingOrDone).length, allFinishingCount) >= 3
+    },
+    {
+      id: 'mp-visual-comm',
       icon: '🏗️',
-      name: 'Gigante da Fachada',
-      category: 'Metragem',
-      rarity: 'Épica',
-      color: '#f97316',
-      desc: 'Superar 50 m² impressos e instalados com padrão Mega Print',
-      requirement: '50 m² produzidos',
-      current: Number(effectiveM2.toFixed(1)),
-      target: 50,
-      isUnlocked: effectiveM2 >= 50
+      name: 'Arquiteto de Fachadas',
+      category: 'ACM & Estruturas',
+      rarity: 'Rara',
+      color: '#f59e0b',
+      desc: 'Produzir placas em ACM, letra caixa, totem ou envelopamento na oficina',
+      current: Math.max(visualCommCount, allVisualCommCount),
+      target: 1,
+      isUnlocked: Math.max(visualCommCount, allVisualCommCount) >= 1
+    },
+    {
+      id: 'mp-quick-print',
+      icon: '🎁',
+      name: 'Gráfica Express',
+      category: 'Gráfica Rápida',
+      rarity: 'Comum',
+      color: '#fb7185',
+      desc: 'Entregar pedidos de gráfica rápida, cartões, rótulos ou personalizados',
+      current: Math.max(quickPrintCount, allQuickPrintCount),
+      target: 2,
+      isUnlocked: Math.max(quickPrintCount, allQuickPrintCount) >= 2
     },
     {
       id: 'mp-closer-5',
@@ -534,7 +822,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Rara',
       color: '#ec4899',
       desc: 'Converter 5 orçamentos em vendas confirmadas na Mega Print',
-      requirement: '5 vendas aprovadas',
       current: mySales.length,
       target: 5,
       isUnlocked: mySales.length >= 5
@@ -547,7 +834,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Rara',
       color: '#10b981',
       desc: 'Concluir e entregar 5 pedidos com sucesso ao cliente final',
-      requirement: '5 pedidos entregues',
       current: effectiveDelivered,
       target: 5,
       isUnlocked: effectiveDelivered >= 5
@@ -560,7 +846,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Rara',
       color: '#a855f7',
       desc: 'Fechar um pedido de alto valor igual ou superior a R$ 1.000,00',
-      requirement: '1 pedido >= R$ 1.000',
       current: highTicketOrders,
       target: 1,
       isUnlocked: highTicketOrders >= 1
@@ -573,10 +858,21 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Rara',
       color: '#06b6d4',
       desc: 'Atender 5 clientes distintos entre orçamentos e vendas',
-      requirement: '5 clientes atendidos',
       current: Math.max(uniqueClients.size, clients.length),
       target: 5,
       isUnlocked: Math.max(uniqueClients.size, clients.length) >= 5
+    },
+    {
+      id: 'mp-m2-50',
+      icon: '🚀',
+      name: 'Gigante da Metragem',
+      category: 'Metragem',
+      rarity: 'Épica',
+      color: '#f97316',
+      desc: 'Superar 50 m² impressos e entregues com padrão Mega Print',
+      current: Number(effectiveM2.toFixed(1)),
+      target: 50,
+      isUnlocked: effectiveM2 >= 50
     },
     {
       id: 'mp-cmyk-combo',
@@ -586,10 +882,21 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Épica',
       color: '#f43f5e',
       desc: 'Pontuar simultaneamente nas 4 trilhas CMYK (Arte, Vendas, m² e Entrega)',
-      requirement: '4 trilhas CMYK ativas',
       current: activeCmykTracksCount,
       target: 4,
       isUnlocked: activeCmykTracksCount >= 4
+    },
+    {
+      id: 'mp-polyvalent-4',
+      icon: '🛡️',
+      name: 'Especialista Multitarefa',
+      category: 'Versatilidade',
+      rarity: 'Épica',
+      color: '#22d3ee',
+      desc: 'Atuar ativamente em pelo menos 5 especialidades gráficas da oficina',
+      current: activeSpecialtiesSummary.length,
+      target: 5,
+      isUnlocked: activeSpecialtiesSummary.length >= 5
     },
     {
       id: 'mp-master-xp',
@@ -599,7 +906,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Épica',
       color: '#fbbf24',
       desc: 'Alcançar 1.200 XP e conquistar a patente Especialista em Acabamento',
-      requirement: '1.200 XP acumulados',
       current: totalScore,
       target: 1200,
       isUnlocked: totalScore >= 1200
@@ -612,7 +918,6 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Lendária',
       color: '#34d399',
       desc: 'Ultrapassar 4.600 XP e entrar para a elite histórica da Mega Print',
-      requirement: '4.600 XP acumulados',
       current: totalScore,
       target: 4600,
       isUnlocked: totalScore >= 4600
@@ -630,6 +935,7 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
     myApprovedQuotesCount: myApprovedQuotes.length,
     mySalesCount: mySales.length,
     myDeliveredCount: myDeliveredSales.length,
+    myArtsCount: mySalesWithArt.length,
     shopDeliveredCount: shopDeliveredSales.length,
     myM2: Number(myM2.toFixed(2)),
     shopM2: Number(shopM2.toFixed(2)),
@@ -638,6 +944,8 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
     catalogItemsCount: (items || []).length,
     activeCmykTracksCount,
     trackScores,
+    specialtyMetrics,
+    activeSpecialtiesSummary,
     breakdown: {
       quotesXP,
       salesClosedXP,
@@ -645,7 +953,11 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       deliveredXP,
       m2XP,
       highTicketXP,
-      comboXP
+      comboXP,
+      specialtiesTotalXP: quotesXP + salesClosedXP + artXP + deliveredXP,
+      productionTotalXP: salesClosedXP + deliveredXP,
+      artFinishingTotalXP: artXP + comboXP,
+      volumeCommercialTotalXP: m2XP + highTicketXP
     },
     allAchievements,
     badges,
@@ -656,30 +968,43 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
 }
 
 /**
- * Calcula o Ranking Exclusivo dos Colaboradores da Mega Print.
+ * Calcula o Ranking Exclusivo dos Colaboradores da Mega Print com suporte a período.
  */
-export function buildMegaPrintLeaderboard(members = [], mpData = {}) {
+export function buildMegaPrintLeaderboard(members = [], mpData = {}, periodFilter = 'all') {
   const mpMembers = (members || []).filter((m) =>
     String(m.company || '').toLowerCase().includes('print')
   );
+  const scopedData = filterMegaPrintDataByPeriod(mpData, periodFilter);
 
   return mpMembers
     .map((m) => {
-      const profile = calculateMegaPrintProfile(m, mpData);
+      const profile = calculateMegaPrintProfile(m, scopedData);
       return {
         id: m.id,
         name: m.name,
+        company: m.company || 'Mega Print',
         role: m.role || 'Colaborador Mega Print',
+        secondaryRoles: m.secondaryRoles || [],
         photoUrl: m.photoUrl,
+        canDrive: Boolean(m.canDrive ?? m.hasCnh),
+        cnhCategory: m.cnhCategory,
         score: profile.score,
         level: profile.progression.level,
         title: profile.progression.title,
         icon: profile.progression.icon,
         color: profile.progression.color,
+        progression: profile.progression,
         myQuotesCount: profile.myQuotesCount,
         mySalesCount: profile.mySalesCount,
+        myDeliveredCount: profile.myDeliveredCount,
+        myArtsCount: profile.myArtsCount,
         myM2: profile.myM2,
-        unlockedCount: profile.unlockedCount
+        shopM2: profile.shopM2,
+        myRevenue: profile.myRevenue,
+        uniqueClientsCount: profile.uniqueClientsCount,
+        unlockedCount: profile.unlockedCount,
+        totalAchievementsCount: profile.totalAchievementsCount,
+        profile
       };
     })
     .sort((a, b) => b.score - a.score || b.mySalesCount - a.mySalesCount || a.name.localeCompare(b.name));
