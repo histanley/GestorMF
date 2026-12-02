@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   Trophy,
   Medal,
@@ -22,6 +22,7 @@ import {
   Users,
   CheckCircle,
   ChevronRight,
+  ChevronDown,
   X,
   Search,
   Filter,
@@ -154,6 +155,135 @@ function PodiumStepCard({
       <div className={`podium-pedestal pedestal-${variant} podium-v3-pedestal`}>
         <span className="pedestal-number">{rank}</span>
       </div>
+    </div>
+  );
+}
+
+// Menu Dropdown Compacto e Elegante para Modalidades / Especialidades
+function RankingCategoryMenu({
+  label,
+  allLabel = 'Todas',
+  value,
+  options = [],
+  onChange,
+  hintText = 'Clique no menu para filtrar',
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isOpen]);
+
+  const activeOption = options.find((opt) => opt.id === value) || null;
+
+  return (
+    <div className={`ranking-menu-wrap ${isOpen ? 'is-open' : ''}`} ref={menuRef}>
+      <div className="ranking-menu-bar">
+        <button
+          type="button"
+          className={`ranking-menu-trigger ${value !== 'all' ? 'has-selection' : ''}`}
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-expanded={isOpen}
+        >
+          <span className="rmt-icon">
+            <Layers size={15} />
+          </span>
+          <span className="rmt-label">{label}:</span>
+          <span
+            className="rmt-active-value"
+            style={activeOption?.color ? { color: activeOption.color } : undefined}
+          >
+            {activeOption ? `${activeOption.icon} ${activeOption.name}` : `${allLabel} (${options.length})`}
+          </span>
+          <ChevronDown size={15} className={`rmt-chevron ${isOpen ? 'is-rotated' : ''}`} />
+        </button>
+
+        <div className="rmt-right-meta">
+          {value !== 'all' ? (
+            <button
+              type="button"
+              className="rmt-reset-chip"
+              onClick={() => {
+                onChange('all');
+                setIsOpen(false);
+              }}
+            >
+              <X size={12} />
+              <span>Limpar filtro</span>
+            </button>
+          ) : (
+            <span className="rmt-hint-text">{hintText}</span>
+          )}
+        </div>
+      </div>
+
+      {isOpen && (
+        <div className="ranking-menu-popover">
+          <div className="rmp-head">
+            <span>{label} — Escolha uma opção</span>
+            <button
+              type="button"
+              className="rmp-close"
+              onClick={() => setIsOpen(false)}
+              aria-label="Fechar menu"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="rmp-grid">
+            <button
+              type="button"
+              className={`rmp-option ${value === 'all' ? 'is-selected' : ''}`}
+              onClick={() => {
+                onChange('all');
+                setIsOpen(false);
+              }}
+            >
+              <span className="rmp-opt-icon">🌐</span>
+              <span className="rmp-opt-name">{allLabel} ({options.length})</span>
+              {value === 'all' && <Check size={14} className="rmp-opt-check" />}
+            </button>
+            {options.map((opt) => {
+              const isSelected = value === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`rmp-option ${isSelected ? 'is-selected' : ''}`}
+                  style={
+                    isSelected && opt.color
+                      ? { borderColor: opt.color, background: `${opt.color}1c` }
+                      : undefined
+                  }
+                  onClick={() => {
+                    onChange(opt.id);
+                    setIsOpen(false);
+                  }}
+                >
+                  <span className="rmp-opt-icon">{opt.icon}</span>
+                  <span className="rmp-opt-name">{opt.name}</span>
+                  {isSelected && <Check size={14} className="rmp-opt-check" style={{ color: opt.color }} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -834,56 +964,20 @@ export default function TeamPerformanceRanking({
         /* SISTEMA DE GAMIFICAÇÃO OFICIAL MEGA PRINT (VISÃO ADMINISTRADOR) */
         /* ============================================================== */
         <div className="ranking-megaprint-universe">
-          {/* Painel Organizado de Especialidades CMYK Mega Print */}
-          <div className="ranking-roles-showcase">
-            <div className="rrs-header">
-              <div className="rrs-title-group">
-                <span className="rrs-label">Especialidades CMYK</span>
-                <span className="rrs-count-chip">
-                  {mpSpecialtyFilter === 'all'
-                    ? `Todas (${MP_OFFICIAL_SPECIALTIES.length})`
-                    : `Ativa: ${MP_OFFICIAL_SPECIALTIES.find((s) => s.id === mpSpecialtyFilter)?.name || mpSpecialtyFilter}`}
-                </span>
-              </div>
-              {mpSpecialtyFilter !== 'all' && (
-                <button
-                  type="button"
-                  className="rrs-clear-btn"
-                  onClick={() => setMpSpecialtyFilter('all')}
-                >
-                  <X size={12} /> Ver todas
-                </button>
-              )}
-            </div>
-            <div className="rrs-grid">
-              <button
-                type="button"
-                className={`ranking-role-quick-btn rrs-chip ${mpSpecialtyFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setMpSpecialtyFilter('all')}
-              >
-                <span className="rrs-chip-icon">🖨️</span>
-                <span className="rrs-chip-text">Todas as Especialidades</span>
-              </button>
-              {MP_OFFICIAL_SPECIALTIES.map((spec) => {
-                const isAct = mpSpecialtyFilter === spec.id;
-                return (
-                  <button
-                    key={spec.id}
-                    type="button"
-                    className={`ranking-role-quick-btn rrs-chip ${isAct ? 'active' : ''}`}
-                    style={{
-                      borderColor: isAct ? spec.color : undefined,
-                      background: isAct ? `${spec.color}22` : undefined,
-                    }}
-                    onClick={() => setMpSpecialtyFilter(spec.id)}
-                  >
-                    <span className="rrs-chip-icon">{spec.icon}</span>
-                    <span className="rrs-chip-text">{spec.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {/* Menu Organizado de Especialidades CMYK Mega Print */}
+          <RankingCategoryMenu
+            label="Especialidades CMYK"
+            allLabel="Todas as Especialidades"
+            value={mpSpecialtyFilter}
+            options={MP_OFFICIAL_SPECIALTIES.map((s) => ({
+              id: s.id,
+              name: s.name,
+              icon: s.icon,
+              color: s.color,
+            }))}
+            onChange={setMpSpecialtyFilter}
+            hintText="Explore a pontuação por especialidade gráfica"
+          />
 
           {mpLoading && !mpLoaded ? (
             <div className="ranking-empty-state">
@@ -1210,84 +1304,39 @@ export default function TeamPerformanceRanking({
         <>
 
       {/* ============================================================== */}
-      {/* PAINEL ORGANIZADO DE FILTRO POR MODALIDADE / FUNÇÃO NA EQUIPE  */}
+      {/* MENU ORGANIZADO DE MODALIDADES / FUNÇÕES NA EQUIPE             */}
       {/* ============================================================== */}
-      <div className="ranking-roles-showcase">
-        <div className="rrs-header">
-          <div className="rrs-title-group">
-            <span className="rrs-label">
-              {companyFilter === 'MegaFilmes' ? 'Modalidades MegaFilmes' : 'Modalidades & Funções'}
-            </span>
-            <span className="rrs-count-chip">
-              {roleFilter === 'all'
-                ? `${OFFICIAL_COMPANY_ROLES.length + (companyFilter === 'all' ? mpAvailableRoles.filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r)).length + customTeamRoles.length : 0)} funções`
-                : `Ativa: ${roleFilter}`}
-            </span>
-          </div>
-          {roleFilter !== 'all' && (
-            <button
-              type="button"
-              className="rrs-clear-btn"
-              onClick={() => setRoleFilter('all')}
-            >
-              <X size={12} /> Ver todas
-            </button>
-          )}
-        </div>
-
-        <div className="rrs-grid">
-          <button
-            type="button"
-            className={`ranking-role-quick-btn rrs-chip ${roleFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setRoleFilter('all')}
-          >
-            <span className="rrs-chip-icon">🌐</span>
-            <span className="rrs-chip-text">Todas as Funções</span>
-          </button>
-          {OFFICIAL_COMPANY_ROLES.map((roleName) => {
-            const isAct = roleFilter === roleName;
-            const icon = ROLE_ICONS_MAP[roleName] || '💼';
-            const color = ROLE_COLORS_MAP[roleName] || '#3b82f6';
-            return (
-              <button
-                key={roleName}
-                type="button"
-                className={`ranking-role-quick-btn rrs-chip ${isAct ? 'active' : ''}`}
-                style={{
-                  borderColor: isAct ? color : undefined,
-                  background: isAct ? `${color}22` : undefined,
-                }}
-                onClick={() => setRoleFilter(roleName)}
-              >
-                <span className="rrs-chip-icon">{icon}</span>
-                <span className="rrs-chip-text">{roleName}</span>
-              </button>
-            );
-          })}
-          {companyFilter === 'all' &&
-            [...mpAvailableRoles.filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r)), ...customTeamRoles].map((roleName) => {
-              const isAct = roleFilter === roleName;
-              const icon = MP_ROLE_ICONS_MAP[roleName] || '🖨️';
-              const color = MP_ROLE_COLORS_MAP[roleName] || '#00AEEF';
-              return (
-                <button
-                  key={`mp-pill-${roleName}`}
-                  type="button"
-                  className={`ranking-role-quick-btn rrs-chip ${isAct ? 'active' : ''}`}
-                  style={{
-                    borderColor: isAct ? color : undefined,
-                    background: isAct ? `${color}22` : undefined,
-                  }}
-                  onClick={() => setRoleFilter(roleName)}
-                  title={`Função Mega Print: ${roleName}`}
-                >
-                  <span className="rrs-chip-icon">{icon}</span>
-                  <span className="rrs-chip-text">{roleName}</span>
-                </button>
-              );
-            })}
-        </div>
-      </div>
+      <RankingCategoryMenu
+        label={companyFilter === 'MegaFilmes' ? 'Modalidades MegaFilmes' : 'Modalidades & Funções'}
+        allLabel="Todas as Funções"
+        value={roleFilter}
+        options={[
+          ...OFFICIAL_COMPANY_ROLES.map((r) => ({
+            id: r,
+            name: r,
+            icon: ROLE_ICONS_MAP[r] || '💼',
+            color: ROLE_COLORS_MAP[r] || '#3b82f6',
+          })),
+          ...(companyFilter === 'all'
+            ? [
+                ...mpAvailableRoles.filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r)).map((r) => ({
+                  id: r,
+                  name: r,
+                  icon: MP_ROLE_ICONS_MAP[r] || '🖨️',
+                  color: MP_ROLE_COLORS_MAP[r] || '#00AEEF',
+                })),
+                ...customTeamRoles.map((r) => ({
+                  id: r,
+                  name: r,
+                  icon: '💼',
+                  color: '#64748b',
+                })),
+              ]
+            : []),
+        ]}
+        onChange={setRoleFilter}
+        hintText="Abra o menu para filtrar por função ou modalidade"
+      />
 
       {/* ============================================================== */}
       {/* 2. DESTAQUES DE LIDERANÇA / CARDS EXECUTIVOS                   */}

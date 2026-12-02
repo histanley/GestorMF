@@ -68706,3 +68706,463 @@ body.light-theme .ranking-reset-filters-btn {
     gap: 16px !important;
   }
 }
+
+
+/* ==========================================================================
+   MENU COMPACTO DE MODALIDADES / ESPECIALIDADES (RANKING)
+   ========================================================================== */
+.ranking-menu-wrap {
+  position: relative;
+  z-index: 35;
+  width: 100%;
+}
+
+.ranking-menu-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(17, 24, 39, 0.84) 0%, rgba(11, 16, 28, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.ranking-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.78);
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.ranking-menu-trigger:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.ranking-menu-trigger.has-selection {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.rmt-icon {
+  display: inline-flex;
+  color: #38bdf8;
+}
+
+.rmt-label {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.rmt-active-value {
+  color: #f8fafc;
+  font-weight: 800;
+}
+
+.rmt-chevron {
+  color: #94a3b8;
+  transition: transform 0.2s ease;
+}
+
+.rmt-chevron.is-rotated {
+  transform: rotate(180deg);
+}
+
+.rmt-right-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rmt-hint-text {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.rmt-reset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  font-size: 0.73rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rmt-reset-chip:hover {
+  background: rgba(245, 158, 11, 0.24);
+}
+
+.ranking-menu-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(16, 23, 39, 0.98) 0%, rgba(10, 15, 28, 0.99) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 24px 54px -12px rgba(0, 0, 0, 0.85);
+  z-index: 60;
+}
+
+.rmp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.rmp-head span {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.rmp-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rmp-close:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+
+.rmp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+
+.rmp-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rmp-option:hover {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #f8fafc;
+}
+
+.rmp-option.is-selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.rmp-opt-icon {
+  flex-shrink: 0;
+  font-size: 0.95rem;
+}
+
+.rmp-opt-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rmp-opt-check {
+  flex-shrink: 0;
+}
+
+body.light-theme .ranking-menu-bar,
+body.light-theme .ranking-menu-popover {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 12px 32px -10px rgba(15, 23, 42, 0.12);
+}
+
+body.light-theme .ranking-menu-trigger {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+body.light-theme .rmt-active-value {
+  color: #0f172a;
+}
+
+body.light-theme .rmp-option {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+
+body.light-theme .rmp-option:hover {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+body.light-theme .rmp-option.is-selected {
+  color: #0f172a;
+}
+
+body.light-theme .rmt-reset-chip {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+/* ==========================================================================
+   ALINHAMENTO SEM QUEBRA NOS CARDS DE EQUIPE + ALTURA IGUAL VIATURAS/EQUIPES
+   ========================================================================== */
+.vehicles-cards-grid,
+.team-cards-grid {
+  grid-auto-rows: 1fr;
+  align-items: stretch !important;
+}
+
+.vehicles-cards-grid .vehicle-card,
+.vehicles-cards-grid .vehicle-empty-slot-card,
+.team-cards-grid .team-card {
+  height: 100% !important;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.vehicle-card .veh-card-actions {
+  margin-top: auto !important;
+  padding-top: 12px !important;
+}
+
+.vehicles-cards-grid .vehicle-empty-slot-card {
+  min-height: 0;
+  justify-content: space-between;
+}
+
+.vehicles-cards-grid .vehicle-empty-slot-card .ves-footer {
+  margin-top: auto;
+}
+
+.team-cards-grid .team-card .member-body {
+  margin-top: auto;
+}
+
+.team-cards-grid .team-card .member-card-footer {
+  margin-top: 10px;
+}
+
+/* Corrige flex-direction: row herdado em .active-mission-banner e evita quebra de linhas */
+.team-card .active-mission-banner,
+.team-card .active-mission-banner.exec-mission-banner,
+.team-card .active-mission-banner.prep-mission-banner {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  width: 100% !important;
+  padding: 11px 13px !important;
+  margin-top: 10px !important;
+  border-radius: 12px !important;
+  box-sizing: border-box !important;
+}
+
+.team-card .active-mission-banner.prep-mission-banner {
+  border: 1px solid rgba(245, 158, 11, 0.34) !important;
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.11) 0%, rgba(15, 23, 42, 0.55) 100%) !important;
+}
+
+.team-card .active-mission-banner.exec-mission-banner {
+  border: 1px solid rgba(239, 68, 68, 0.38) !important;
+  background: linear-gradient(145deg, rgba(239, 68, 68, 0.12) 0%, rgba(15, 23, 42, 0.58) 100%) !important;
+}
+
+.team-card .amb-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+.team-card .amb-phase-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.team-card .exec-mission-banner .amb-phase-chip {
+  color: #f87171;
+}
+
+.team-card .amb-time-chip {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: #fde68a;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.team-card .exec-mission-banner .amb-time-chip {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fecaca;
+}
+
+.team-card .amb-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.team-card .amb-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: nowrap;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.team-card .amb-meta > span:first-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-card .amb-driver-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.member-status-indicator.occupied-prep,
+.member-status-indicator.occupied-exec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px !important;
+  border-radius: 999px !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.member-status-indicator.occupied-prep {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(217, 119, 6, 0.1)) !important;
+  border: 1px solid rgba(245, 158, 11, 0.38) !important;
+  color: #fcd34d !important;
+}
+
+.member-status-indicator.occupied-prep .pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fbbf24 !important;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+}
+
+.member-status-indicator.occupied-exec {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(220, 38, 38, 0.1)) !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+  color: #fca5a5 !important;
+}
+
+body.light-theme .team-card .active-mission-banner.prep-mission-banner {
+  background: #fffbeb !important;
+  border-color: #fde68a !important;
+}
+
+body.light-theme .team-card .active-mission-banner.exec-mission-banner {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+
+body.light-theme .team-card .amb-phase-chip { color: #b45309; }
+body.light-theme .team-card .exec-mission-banner .amb-phase-chip { color: #b91c1c; }
+body.light-theme .team-card .amb-time-chip { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+body.light-theme .team-card .amb-title { color: #0f172a; }
+body.light-theme .team-card .amb-meta { color: #64748b; }
+body.light-theme .member-status-indicator.occupied-prep {
+  background: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+
+@media (max-width: 640px) {
+  .rmp-grid {
+    grid-template-columns: 1fr;
+  }
+}
