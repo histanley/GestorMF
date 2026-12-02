@@ -56509,10 +56509,11 @@ body.light-theme .tab-badge-orange {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  padding: 1.5rem;
-  max-width: 1400px;
+  padding: 16px 20px;
+  max-width: 100%;
   margin: 0 auto;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .megaprint-header {
@@ -63991,9 +63992,11 @@ body.light-theme .cs-month-switcher span {
 }
 
 .mp-space-container {
-  max-width: 1380px;
+  max-width: 100%;
+  width: 100%;
   margin: 0 auto;
-  padding: 0.5rem 0 2.5rem;
+  padding: 16px 20px 2.5rem;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
