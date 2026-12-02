@@ -130,6 +130,13 @@ function ensureMegaPrintTables($db)
             $db->exec("ALTER TABLE megaprint_sales ADD COLUMN production_notes TEXT NULL");
         } catch (Exception $e) {}
     });
+
+    // Migração V4 para registro histórico de operadores por etapa (Arte, Impressão, Acabamento, Entrega)
+    runVersionedMigration($db, 'schema_megaprint_v4_stage_history', function ($db) {
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN stage_history LONGTEXT NULL");
+        } catch (Exception $e) {}
+    });
 }
 
 // Catálogo padrão profissional de produtos e serviços gráficos da Mega Print
@@ -683,6 +690,7 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     $sales = $stmtS->fetchAll(PDO::FETCH_ASSOC);
     foreach ($sales as &$s) {
         $s['items'] = json_decode($s['items_json'] ?? '[]', true) ?: [];
+        $s['stage_history'] = json_decode($s['stage_history'] ?? '[]', true) ?: [];
         $s['total'] = (float)$s['total'];
         $s['paid_amount'] = (float)$s['paid_amount'];
     }
@@ -954,6 +962,36 @@ if ($method === 'POST' && $action === 'update_sale_status') {
     if (isset($data['delivery_date'])) {
         $updates[] = "delivery_date = ?";
         $params[] = $data['delivery_date'];
+    }
+
+    // Registra histórico de operador por etapa (Arte Anexada, Em Produção, Acabamento, Pronto para Retirada, Entregue)
+    $stageEvent = $data['stage_event'] ?? null;
+    if (empty($stageEvent) && isset($data['production_status'])) {
+        $stageEvent = ['stage' => $data['production_status']];
+    } elseif (empty($stageEvent) && isset($data['art_url']) && trim((string)$data['art_url']) !== '') {
+        $stageEvent = ['stage' => 'Arte Anexada'];
+    }
+
+    if (is_array($stageEvent) && !empty($stageEvent['stage'])) {
+        try {
+            $stmtCur = $db->prepare("SELECT stage_history FROM megaprint_sales WHERE id = ?");
+            $stmtCur->execute([$id]);
+            $curRow = $stmtCur->fetch(PDO::FETCH_ASSOC);
+            $histArr = [];
+            if (!empty($curRow['stage_history'])) {
+                $decH = json_decode($curRow['stage_history'], true);
+                if (is_array($decH)) $histArr = $decH;
+            }
+            $histArr[] = [
+                'stage'     => (string)$stageEvent['stage'],
+                'actorId'   => $stageEvent['actorId'] ?? ($user['id'] ?? null),
+                'actorName' => $stageEvent['actorName'] ?? ($user['name'] ?? 'Colaborador Mega Print'),
+                'actorRole' => $stageEvent['actorRole'] ?? ($user['title'] ?? ($user['role'] ?? '')),
+                'timestamp' => date('c')
+            ];
+            $updates[] = "stage_history = ?";
+            $params[] = json_encode($histArr, JSON_UNESCAPED_UNICODE);
+        } catch (Exception $eSt) {}
     }
 
     if (!empty($updates)) {

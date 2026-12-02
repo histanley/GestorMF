@@ -46,6 +46,7 @@ import {
   MP_MAX_CAREER_XP,
   MP_TRACKS,
   MP_OFFICIAL_SPECIALTIES,
+  MP_ROLE_ICONS_MAP,
   calculateMegaPrintProfile,
   buildMegaPrintShopQuests
 } from '../utils/megaPrintGamification';
@@ -421,16 +422,30 @@ export function MegaPrintXpModal({ isOpen, onClose, member, profile }) {
               const count = mData.count || 0;
               const pts = mData.points || 0;
               const hasPts = pts > 0;
+              const isAssignedRole = Array.isArray(profile.linkedSpecialtyIds) && profile.linkedSpecialtyIds.includes(spec.id);
 
               return (
                 <div
                   key={spec.id}
-                  className={`cs-xp-role-card ${hasPts ? 'has-points' : ''}`}
-                  style={hasPts ? { borderColor: `${spec.color}55` } : undefined}
+                  className={`cs-xp-role-card ${hasPts ? 'has-points' : ''} ${isAssignedRole ? 'is-assigned-role' : ''}`}
+                  style={hasPts || isAssignedRole ? { borderColor: `${spec.color}55` } : undefined}
                 >
                   <div className="cs-xp-role-card-top">
                     <span className="cs-xp-role-card-icon">{spec.icon}</span>
                     <div className="cs-xp-role-card-meta">
+                      {isAssignedRole && (
+                        <span
+                          className="cs-role-badge main"
+                          style={{
+                            color: '#00AEEF',
+                            borderColor: 'rgba(0, 174, 239, 0.45)',
+                            background: 'rgba(0, 174, 239, 0.14)'
+                          }}
+                          title="Especialidade diretamente vinculada à sua função na Mega Print"
+                        >
+                          ⭐ Sua Função
+                        </span>
+                      )}
                       {hasPts && (
                         <span
                           className="cs-role-badge sec"
@@ -820,14 +835,14 @@ export default function MegaPrintCollaboratorSpace({
 
             <div className="cs-upc-roles-wrap">
               <span className="cs-upc-role-main" title="Função Principal na Mega Print">
-                🎨 {myMember.role || 'Equipe Mega Print'}
+                {MP_ROLE_ICONS_MAP[myMember.role] || '🎨'} {myMember.role || 'Equipe Mega Print'}
                 <span className="cs-upc-role-tag main">Principal</span>
               </span>
 
               {Array.isArray(myMember.secondaryRoles) &&
                 myMember.secondaryRoles.map((secRole) => (
                   <span key={secRole} className="cs-upc-role-sec">
-                    ✨ {secRole}
+                    {MP_ROLE_ICONS_MAP[secRole] || '✨'} {secRole}
                     <span className="cs-upc-role-tag sec">Adicional</span>
                   </span>
                 ))}
@@ -1025,7 +1040,7 @@ export default function MegaPrintCollaboratorSpace({
                   <button
                     key={spec.id}
                     type="button"
-                    className="cs-upc-role-chip"
+                    className={`cs-upc-role-chip ${spec.isAssignedRole ? 'is-assigned-role' : ''}`}
                     onClick={() => setIsXpModalOpen(true)}
                     title={`${spec.name}: ${spec.unitDisplay} gerando +${spec.points} XP CMYK.`}
                   >
@@ -1033,6 +1048,22 @@ export default function MegaPrintCollaboratorSpace({
                     <span className="chip-txt">{spec.name}</span>
                     <strong className="chip-pts" style={{ color: spec.color }}>
                       +{spec.points} XP
+                    </strong>
+                  </button>
+                ))
+              ) : Array.isArray(profile.linkedSpecialtyIds) && profile.linkedSpecialtyIds.length > 0 ? (
+                MP_OFFICIAL_SPECIALTIES.filter((sp) => profile.linkedSpecialtyIds.includes(sp.id)).map((spec) => (
+                  <button
+                    key={spec.id}
+                    type="button"
+                    className="cs-upc-role-chip is-assigned-role"
+                    onClick={() => setIsXpModalOpen(true)}
+                    title={`Especialidade vinculada à sua função (${spec.rateLabel}). Atue em orçamentos, artes ou produção para pontuar!`}
+                  >
+                    <span className="chip-ico">{spec.icon}</span>
+                    <span className="chip-txt">{spec.name}</span>
+                    <strong className="chip-pts" style={{ color: spec.color }}>
+                      {spec.rateLabel}
                     </strong>
                   </button>
                 ))

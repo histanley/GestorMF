@@ -322,6 +322,187 @@ export const MP_OFFICIAL_SPECIALTIES = [
   }
 ];
 
+// ==============================================================================
+// FUNÇÕES / CARGOS OFICIAIS DOS COLABORADORES MEGA PRINT NO SISTEMA
+// Integra o módulo de Equipes, Central ADM (Ranking) e Gamificação CMYK
+// ==============================================================================
+
+export const MP_COMPANY_ROLES = [
+  'Orçamentista / Vendedor(a)',
+  'Arte-Finalista / Pré-Impressão',
+  'Operador(a) de Impressão / Plotter',
+  'Especialista em Acabamento',
+  'Instalador(a) / Comunicação Visual',
+  'Atendimento & Balcão',
+  'Expedição & Entregas',
+];
+
+export const MP_ROLE_ICONS_MAP = {
+  'Orçamentista / Vendedor(a)': '📄',
+  'Arte-Finalista / Pré-Impressão': '🎨',
+  'Operador(a) de Impressão / Plotter': '🖨️',
+  'Especialista em Acabamento': '✂️',
+  'Instalador(a) / Comunicação Visual': '🏗️',
+  'Atendimento & Balcão': '🤝',
+  'Expedição & Entregas': '📦',
+  'Designer Gráfico': '🎨',
+  'Operador de Totem': '🖼️',
+  'Motorista / Produção': '🚗',
+  'Assistente Geral': '🛠️',
+  'Social Mídia': '📱',
+};
+
+export const MP_ROLE_COLORS_MAP = {
+  'Orçamentista / Vendedor(a)': '#EC008C',
+  'Arte-Finalista / Pré-Impressão': '#00AEEF',
+  'Operador(a) de Impressão / Plotter': '#EAB308',
+  'Especialista em Acabamento': '#a855f7',
+  'Instalador(a) / Comunicação Visual': '#f97316',
+  'Atendimento & Balcão': '#22d3ee',
+  'Expedição & Entregas': '#10b981',
+  'Designer Gráfico': '#38bdf8',
+  'Operador de Totem': '#0ea5e9',
+  'Motorista / Produção': '#10b981',
+  'Assistente Geral': '#64748b',
+  'Social Mídia': '#a855f7',
+};
+
+export const MP_ROLE_TO_SPECIALTIES_MAP = {
+  'Orçamentista / Vendedor(a)': ['orcamentista', 'fechamento', 'fidelizacao', 'urgencia'],
+  'Arte-Finalista / Pré-Impressão': ['arte_final', 'grafica_rapida'],
+  'Designer Gráfico': ['arte_final', 'comunicacao_visual', 'grafica_rapida'],
+  'Operador(a) de Impressão / Plotter': ['grande_formato', 'metragem', 'grafica_rapida'],
+  'Especialista em Acabamento': ['acabamento', 'grande_formato'],
+  'Instalador(a) / Comunicação Visual': ['comunicacao_visual', 'acabamento', 'urgencia'],
+  'Atendimento & Balcão': ['fidelizacao', 'expedicao', 'orcamentista'],
+  'Expedição & Entregas': ['expedicao', 'entrega_final'],
+  'Operador de Totem': ['comunicacao_visual', 'entrega_final'],
+  'Motorista / Produção': ['entrega_final', 'expedicao'],
+  'Assistente Geral': ['acabamento', 'expedicao'],
+  'Social Mídia': ['arte_final', 'fidelizacao'],
+};
+
+export function isMegaPrintRole(roleName = '') {
+  const clean = cleanName(roleName);
+  if (!clean) return false;
+  return (
+    MP_COMPANY_ROLES.some((r) => cleanName(r) === clean) ||
+    clean.includes('orcament') ||
+    clean.includes('vendedor') ||
+    clean.includes('arte') ||
+    clean.includes('pre-impress') ||
+    clean.includes('plotter') ||
+    clean.includes('impress') ||
+    clean.includes('acabament') ||
+    clean.includes('refile') ||
+    clean.includes('instalad') ||
+    clean.includes('fachada') ||
+    clean.includes('acm') ||
+    clean.includes('atendiment') ||
+    clean.includes('balcao') ||
+    clean.includes('expedic') ||
+    clean.includes('grafic')
+  );
+}
+
+export function normalizeToMegaPrintRole(roleStr) {
+  if (!roleStr) return 'Atendimento & Balcão';
+  const clean = cleanName(roleStr);
+  if (clean.includes('orcament') || clean.includes('vendedor') || clean.includes('comercial')) {
+    return 'Orçamentista / Vendedor(a)';
+  }
+  if (clean.includes('arte-final') || clean.includes('arte final') || clean.includes('pre-impress')) {
+    return 'Arte-Finalista / Pré-Impressão';
+  }
+  if (clean.includes('plotter') || clean.includes('impress')) {
+    return 'Operador(a) de Impressão / Plotter';
+  }
+  if (clean.includes('acabament') || clean.includes('refile') || clean.includes('ilhos') || clean.includes('solda')) {
+    return 'Especialista em Acabamento';
+  }
+  if (clean.includes('instalad') || clean.includes('fachada') || clean.includes('acm') || clean.includes('comunicacao visual')) {
+    return 'Instalador(a) / Comunicação Visual';
+  }
+  if (clean.includes('atendiment') || clean.includes('balcao')) {
+    return 'Atendimento & Balcão';
+  }
+  if (clean.includes('expedic') || clean.includes('entreg')) {
+    return 'Expedição & Entregas';
+  }
+  if (clean.includes('design')) return 'Designer Gráfico';
+  return String(roleStr).trim();
+}
+
+export function getMegaPrintRoleMeta(roleName = '') {
+  const norm = normalizeToMegaPrintRole(roleName);
+  return {
+    name: String(roleName || norm).trim(),
+    normalized: norm,
+    icon: MP_ROLE_ICONS_MAP[roleName] || MP_ROLE_ICONS_MAP[norm] || '🖨️',
+    color: MP_ROLE_COLORS_MAP[roleName] || MP_ROLE_COLORS_MAP[norm] || '#00AEEF',
+    specialtyIds: getMegaPrintSpecialtiesForRole(roleName),
+  };
+}
+
+export function getMegaPrintSpecialtiesForRole(roleName = '') {
+  if (!roleName) return [];
+  if (MP_ROLE_TO_SPECIALTIES_MAP[roleName]) {
+    return MP_ROLE_TO_SPECIALTIES_MAP[roleName];
+  }
+  const norm = normalizeToMegaPrintRole(roleName);
+  if (MP_ROLE_TO_SPECIALTIES_MAP[norm]) {
+    return MP_ROLE_TO_SPECIALTIES_MAP[norm];
+  }
+  const clean = cleanName(roleName);
+  const matched = new Set();
+  if (clean.includes('orcam') || clean.includes('vend') || clean.includes('comerc')) {
+    matched.add('orcamentista');
+    matched.add('fechamento');
+  }
+  if (clean.includes('design') || clean.includes('arte') || clean.includes('criac')) {
+    matched.add('arte_final');
+  }
+  if (clean.includes('plot') || clean.includes('impr') || clean.includes('maquina') || clean.includes('lona')) {
+    matched.add('grande_formato');
+    matched.add('metragem');
+  }
+  if (clean.includes('acab') || clean.includes('refile') || clean.includes('corte')) {
+    matched.add('acabamento');
+  }
+  if (clean.includes('instal') || clean.includes('fachada') || clean.includes('acm') || clean.includes('adesiv')) {
+    matched.add('comunicacao_visual');
+  }
+  if (clean.includes('atend') || clean.includes('client') || clean.includes('balc')) {
+    matched.add('fidelizacao');
+  }
+  if (clean.includes('exped') || clean.includes('entreg') || clean.includes('motoboy') || clean.includes('motorista')) {
+    matched.add('expedicao');
+    matched.add('entrega_final');
+  }
+  return Array.from(matched);
+}
+
+export function getMegaPrintMemberRoles(member) {
+  if (!member) {
+    return { primaryRole: '', secondaryRoles: [], allRoles: [], linkedSpecialtyIds: [] };
+  }
+  const primaryRole = String(member.role || '').trim();
+  const secondaryRoles = Array.isArray(member.secondaryRoles)
+    ? member.secondaryRoles.map((r) => String(r || '').trim()).filter(Boolean)
+    : [];
+  const allRoles = Array.from(new Set([primaryRole, ...secondaryRoles].filter(Boolean)));
+  const specSet = new Set();
+  allRoles.forEach((r) => {
+    getMegaPrintSpecialtiesForRole(r).forEach((sp) => specSet.add(sp));
+  });
+  return {
+    primaryRole,
+    secondaryRoles,
+    allRoles,
+    linkedSpecialtyIds: Array.from(specSet),
+  };
+}
+
 function cleanName(val) {
   return String(val || '')
     .normalize('NFD')
@@ -481,11 +662,13 @@ function classifyOrderSpecialties(parsedItems = []) {
 
 /**
  * Calcula o perfil gamificado completo de um colaborador da Mega Print
- * utilizando exclusivamente os dados do módulo Mega Print (orçamentos, vendas, fila e m²).
+ * utilizando os dados do módulo Mega Print (orçamentos, vendas, fila por operador, m²)
+ * e as funções oficiais atribuídas ao colaborador.
  */
 export function calculateMegaPrintProfile(member, { quotes = [], sales = [], items = [], clients = [] } = {}) {
   const memberName = member?.name || 'Colaborador Mega Print';
   const memberIdStr = String(member?.id || member?.userId || '');
+  const memberRolesInfo = getMegaPrintMemberRoles(member);
 
   // Orçamentos atribuídos ao colaborador
   const myQuotes = (quotes || []).filter((q) => {
@@ -496,18 +679,40 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
 
   const myApprovedQuotes = myQuotes.filter((q) => q.status === 'Aprovado' || q.sale_id);
 
-  // Vendas atribuídas diretamente ao colaborador + participação na oficina
+  // Vendas atribuídas diretamente ao colaborador + atuações registradas por etapa (Arte, Impressão, Acabamento, Entrega)
   const enrichedSales = (sales || []).map((s) => {
     const parsedItems = parseItems(s.items_json);
     const totalM2 = calcItemsM2(parsedItems);
     const isMine = namesMatch(s.seller_name, memberName);
     const classes = classifyOrderSpecialties(parsedItems);
     const st = s.production_status || 'Aguardando Arte';
+    const stageHist = parseItems(s.stage_history);
+    const myStages = stageHist.filter(
+      (ev) =>
+        ev &&
+        ((memberIdStr && ev.actorId && String(ev.actorId) === memberIdStr) ||
+          namesMatch(ev.actorName, memberName))
+    );
+    const didAttachArt = myStages.some((ev) => cleanName(ev.stage).includes('arte'));
+    const didProduction = myStages.some((ev) => cleanName(ev.stage).includes('produc'));
+    const didFinishing = myStages.some((ev) => cleanName(ev.stage).includes('acabament'));
+    const didReady = myStages.some((ev) => cleanName(ev.stage).includes('pronto'));
+    const didDeliver = myStages.some((ev) => cleanName(ev.stage).includes('entreg'));
+    const hasMyStageAction = myStages.length > 0;
+
     return {
       ...s,
       parsedItems,
+      stageHist,
+      myStages,
       totalM2,
       isMine,
+      didAttachArt,
+      didProduction,
+      didFinishing,
+      didReady,
+      didDeliver,
+      hasMyStageAction,
       totalVal: Number(s.total) || 0,
       hasArt: Boolean(s.art_url && String(s.art_url).trim()),
       isDelivered: st === 'Entregue',
@@ -518,43 +723,66 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   });
 
   const mySales = enrichedSales.filter((s) => s.isMine);
+  const myStageOrders = enrichedSales.filter((s) => !s.isMine && s.hasMyStageAction);
+  const myDirectArtsCount = enrichedSales.filter((s) => s.didAttachArt || (s.isMine && s.hasArt)).length;
+  const myDirectProductionCount = enrichedSales.filter((s) => s.didProduction).length;
+  const myDirectFinishingCount = enrichedSales.filter((s) => s.didFinishing || (s.isMine && s.isFinishingOrDone)).length;
+  const myDirectReadyCount = enrichedSales.filter((s) => s.didReady || (s.isMine && s.isReadyOrDelivered)).length;
+  const myDirectDeliveredCount = enrichedSales.filter((s) => s.didDeliver || (s.isMine && s.isDelivered)).length;
+  const stageActionsCount = enrichedSales.reduce((acc, s) => acc + s.myStages.length, 0);
+
   const shopDeliveredSales = enrichedSales.filter((s) => s.isDelivered);
   const myDeliveredSales = mySales.filter((s) => s.isDelivered);
   const mySalesWithArt = mySales.filter((s) => s.hasArt);
   const shopSalesWithArt = enrichedSales.filter((s) => s.hasArt);
 
-  // Metragem (m²) produzida
-  const myM2 = mySales.reduce((acc, s) => acc + s.totalM2, 0);
+  // Metragem (m²) produzida (vendas próprias + ordens onde executou produção/acabamento)
+  const myM2 = enrichedSales
+    .filter((s) => s.isMine || s.didProduction || s.didFinishing)
+    .reduce((acc, s) => acc + s.totalM2, 0);
   const shopM2 = enrichedSales.reduce((acc, s) => acc + s.totalM2, 0);
   const myRevenue = mySales.reduce((acc, s) => acc + s.totalVal, 0);
-  const highTicketOrders = mySales.filter((s) => s.totalVal >= 1000).length;
+  const highTicketOrders = enrichedSales.filter((s) => (s.isMine || s.hasMyStageAction) && s.totalVal >= 1000).length;
   const comboOrders = mySales.filter((s) => s.hasArt && s.isDelivered).length;
 
   // Clientes únicos atendidos
   const uniqueClients = new Set();
   myQuotes.forEach((q) => q.client_name && uniqueClients.add(cleanName(q.client_name)));
-  mySales.forEach((s) => s.client_name && uniqueClients.add(cleanName(s.client_name)));
+  enrichedSales.forEach((s) => (s.isMine || s.hasMyStageAction) && s.client_name && uniqueClients.add(cleanName(s.client_name)));
 
   // Pontuação detalhada por categoria & trilha CMYK
+  const stageArtOnlyCount = enrichedSales.filter((s) => !s.isMine && s.didAttachArt).length;
+  const stageProdOnlyCount = enrichedSales.filter((s) => !s.isMine && s.didProduction).length;
+  const stageFinishOnlyCount = enrichedSales.filter((s) => !s.isMine && s.didFinishing).length;
+  const stageReadyOnlyCount = enrichedSales.filter((s) => !s.isMine && s.didReady).length;
+  const stageDelivOnlyCount = enrichedSales.filter((s) => !s.isMine && s.didDeliver).length;
+
+  const passiveArtOthers = Math.max(0, shopSalesWithArt.length - mySalesWithArt.length - stageArtOnlyCount);
+  const passiveDelivOthers = Math.max(0, shopDeliveredSales.length - myDeliveredSales.length - stageDelivOnlyCount);
+
   const quotesXP = myQuotes.length * MP_XP_WEIGHTS.quoteCreated;
   const salesClosedXP = mySales.length * MP_XP_WEIGHTS.quoteApproved;
-  const artXP = mySalesWithArt.length * MP_XP_WEIGHTS.saleArtAttached + Math.max(0, shopSalesWithArt.length - mySalesWithArt.length) * 5;
+  const artXP =
+    (mySalesWithArt.length + stageArtOnlyCount) * MP_XP_WEIGHTS.saleArtAttached +
+    passiveArtOthers * 5;
+  const productionStageXP = stageProdOnlyCount * 20 + stageFinishOnlyCount * 18 + stageReadyOnlyCount * 15;
   const deliveredXP =
-    myDeliveredSales.length * MP_XP_WEIGHTS.saleDelivered +
-    Math.max(0, shopDeliveredSales.length - myDeliveredSales.length) * MP_XP_WEIGHTS.teamProductionShare;
+    (myDeliveredSales.length + stageDelivOnlyCount) * MP_XP_WEIGHTS.saleDelivered +
+    passiveDelivOthers * MP_XP_WEIGHTS.teamProductionShare;
   const m2XP = Math.round(myM2 * MP_XP_WEIGHTS.perM2Produced + Math.max(0, shopM2 - myM2) * 1);
   const highTicketXP = highTicketOrders * MP_XP_WEIGHTS.highTicketBonus;
   const comboXP = comboOrders * MP_XP_WEIGHTS.cmykComboBonus;
 
-  const totalScore = quotesXP + salesClosedXP + artXP + deliveredXP + m2XP + highTicketXP + comboXP;
+  const totalScore = quotesXP + salesClosedXP + artXP + productionStageXP + deliveredXP + m2XP + highTicketXP + comboXP;
 
   // Contagem & XP das 12 Especialidades Oficiais da Mega Print
-  const baseOrdersPool = mySales.length > 0 ? mySales : [];
-  const largeFormatCount = baseOrdersPool.filter((s) => s.hasLargeFormat).length;
+  const baseOrdersPool = enrichedSales.filter((s) => s.isMine || s.hasMyStageAction);
+  const largeFormatCount = baseOrdersPool.filter((s) => s.hasLargeFormat || s.didProduction).length;
   const visualCommCount = baseOrdersPool.filter((s) => s.hasVisualComm).length;
   const quickPrintCount = baseOrdersPool.filter((s) => s.hasQuickPrint).length;
-  const finishingCount = baseOrdersPool.filter((s) => s.isFinishingOrDone).length + Math.max(0, enrichedSales.filter((s) => !s.isMine && s.isFinishingOrDone).length);
-  const readyCount = baseOrdersPool.filter((s) => s.isReadyOrDelivered).length;
+  const passiveFinishingCount = Math.max(0, enrichedSales.filter((s) => !s.isMine && !s.didFinishing && s.isFinishingOrDone).length);
+  const finishingCount = myDirectFinishingCount + passiveFinishingCount;
+  const readyCount = myDirectReadyCount;
 
   const specialtyMetrics = {
     orcamentista: {
@@ -574,12 +802,12 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       points: visualCommCount * 30
     },
     arte_final: {
-      count: mySalesWithArt.length + Math.max(0, shopSalesWithArt.length - mySalesWithArt.length),
+      count: myDirectArtsCount + passiveArtOthers,
       points: artXP
     },
     acabamento: {
       count: finishingCount,
-      points: baseOrdersPool.filter((s) => s.isFinishingOrDone).length * 18 + Math.max(0, enrichedSales.filter((s) => !s.isMine && s.isFinishingOrDone).length) * 6
+      points: myDirectFinishingCount * 18 + passiveFinishingCount * 6
     },
     grafica_rapida: {
       count: quickPrintCount,
@@ -590,7 +818,7 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       points: readyCount * 15
     },
     entrega_final: {
-      count: myDeliveredSales.length + Math.max(0, shopDeliveredSales.length - myDeliveredSales.length),
+      count: myDirectDeliveredCount + passiveDelivOthers,
       points: deliveredXP
     },
     urgencia: {
@@ -611,21 +839,23 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   const activeSpecialtiesSummary = MP_OFFICIAL_SPECIALTIES
     .map((spec) => {
       const mData = specialtyMetrics[spec.id] || { count: 0, points: 0 };
+      const isAssignedRole = memberRolesInfo.linkedSpecialtyIds.includes(spec.id);
       return {
         ...spec,
         count: mData.count,
         unitDisplay: mData.unitDisplay || `${mData.count}x`,
-        points: mData.points
+        points: mData.points,
+        isAssignedRole
       };
     })
     .filter((s) => s.count > 0 && s.points > 0)
-    .sort((a, b) => b.points - a.points || b.count - a.count);
+    .sort((a, b) => Number(b.isAssignedRole) - Number(a.isAssignedRole) || b.points - a.points || b.count - a.count);
 
   // Trilhas CMYK individuais
   const trackScores = {
     cyan: {
       xp: artXP,
-      count: mySalesWithArt.length,
+      count: myDirectArtsCount,
       shopCount: shopSalesWithArt.length,
       unitLabel: 'arte(s)'
     },
@@ -637,16 +867,16 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       unitLabel: 'proposta(s)/venda(s)'
     },
     yellow: {
-      xp: m2XP,
+      xp: m2XP + stageProdOnlyCount * 20,
       count: Number(myM2.toFixed(1)),
       shopCount: Number(shopM2.toFixed(1)),
       unitLabel: 'm²'
     },
     key: {
-      xp: deliveredXP + comboXP,
-      count: myDeliveredSales.length,
+      xp: deliveredXP + comboXP + stageFinishOnlyCount * 18 + stageReadyOnlyCount * 15,
+      count: myDirectDeliveredCount + myStageOrders.length,
       shopCount: shopDeliveredSales.length,
-      unitLabel: 'entrega(s)'
+      unitLabel: 'entrega(s)/etapa(s)'
     }
   };
 
@@ -700,6 +930,30 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
         detail: tags.join(' • '),
         xp: orderXP
       });
+    } else if (s.hasMyStageAction) {
+      let stageXP = 0;
+      const stageTags = [];
+      if (s.didAttachArt) { stageXP += 15; stageTags.push('Arte Anexada (+15 XP)'); }
+      if (s.didProduction) { stageXP += 20; stageTags.push('Produção/Plotter (+20 XP)'); }
+      if (s.didFinishing) { stageXP += 18; stageTags.push('Acabamento (+18 XP)'); }
+      if (s.didReady) { stageXP += 15; stageTags.push('Expedição (+15 XP)'); }
+      if (s.didDeliver) { stageXP += 35; stageTags.push('Entrega Concluída (+35 XP)'); }
+      if (s.totalM2 > 0 && (s.didProduction || s.didFinishing)) {
+        const m2Pts = Math.round(s.totalM2 * MP_XP_WEIGHTS.perM2Produced);
+        stageXP += m2Pts;
+        stageTags.push(`${s.totalM2.toFixed(1)} m² (+${m2Pts} XP)`);
+      }
+      if (stageXP > 0) {
+        xpHistory.push({
+          id: `stage-${s.id}`,
+          date: s.sale_date || s.created_at || '',
+          track: s.didAttachArt ? 'cyan' : s.didProduction ? 'yellow' : 'key',
+          icon: s.didAttachArt ? '🎨' : s.didProduction ? '🖨️' : s.didFinishing ? '✂️' : '📦',
+          title: `Atuação na OS #${s.code} — ${s.client_name}`,
+          detail: stageTags.join(' • '),
+          xp: stageXP
+        });
+      }
     } else if (s.isDelivered || s.hasArt) {
       const coopXP =
         (s.isDelivered ? MP_XP_WEIGHTS.teamProductionShare : 0) +
@@ -929,13 +1183,19 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
 
   return {
     member,
+    assignedRoles: memberRolesInfo.allRoles,
+    primaryRole: memberRolesInfo.primaryRole,
+    secondaryRoles: memberRolesInfo.secondaryRoles,
+    linkedSpecialtyIds: memberRolesInfo.linkedSpecialtyIds,
+    stageActionsCount,
+    myDirectProductionCount,
     progression,
     score: totalScore,
     myQuotesCount: myQuotes.length,
     myApprovedQuotesCount: myApprovedQuotes.length,
     mySalesCount: mySales.length,
     myDeliveredCount: myDeliveredSales.length,
-    myArtsCount: mySalesWithArt.length,
+    myArtsCount: myDirectArtsCount,
     shopDeliveredCount: shopDeliveredSales.length,
     myM2: Number(myM2.toFixed(2)),
     shopM2: Number(shopM2.toFixed(2)),
@@ -950,13 +1210,14 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       quotesXP,
       salesClosedXP,
       artXP,
+      productionStageXP,
       deliveredXP,
       m2XP,
       highTicketXP,
       comboXP,
-      specialtiesTotalXP: quotesXP + salesClosedXP + artXP + deliveredXP,
-      productionTotalXP: salesClosedXP + deliveredXP,
-      artFinishingTotalXP: artXP + comboXP,
+      specialtiesTotalXP: quotesXP + salesClosedXP + artXP + productionStageXP + deliveredXP,
+      productionTotalXP: salesClosedXP + productionStageXP + deliveredXP,
+      artFinishingTotalXP: artXP + comboXP + stageFinishOnlyCount * 18,
       volumeCommercialTotalXP: m2XP + highTicketXP
     },
     allAchievements,
@@ -984,7 +1245,10 @@ export function buildMegaPrintLeaderboard(members = [], mpData = {}, periodFilte
         name: m.name,
         company: m.company || 'Mega Print',
         role: m.role || 'Colaborador Mega Print',
-        secondaryRoles: m.secondaryRoles || [],
+        secondaryRoles: Array.isArray(m.secondaryRoles) ? m.secondaryRoles : [],
+        allRoles: profile.assignedRoles || [m.role || 'Colaborador Mega Print'],
+        linkedSpecialtyIds: profile.linkedSpecialtyIds || [],
+        stageActionsCount: profile.stageActionsCount || 0,
         photoUrl: m.photoUrl,
         canDrive: Boolean(m.canDrive ?? m.hasCnh),
         cnhCategory: m.cnhCategory,
@@ -1004,6 +1268,7 @@ export function buildMegaPrintLeaderboard(members = [], mpData = {}, periodFilte
         uniqueClientsCount: profile.uniqueClientsCount,
         unlockedCount: profile.unlockedCount,
         totalAchievementsCount: profile.totalAchievementsCount,
+        isMegaPrintGamification: true,
         profile
       };
     })

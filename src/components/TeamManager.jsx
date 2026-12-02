@@ -57,6 +57,8 @@ import {
   apiGetActiveGpsLocations,
 } from '../utils/api';
 import { confirmDialog, alertDialog } from '../utils/dialog';
+import { OFFICIAL_COMPANY_ROLES, ROLE_ICONS_MAP } from '../utils/companyRoles';
+import { MP_COMPANY_ROLES, MP_ROLE_ICONS_MAP, isMegaPrintRole } from '../utils/megaPrintGamification';
 
 // ====================================================
 // Função utilitária: Recorta (quadrado central) e comprime
@@ -1785,9 +1787,40 @@ export default function TeamManager({
                     }}
                   >
                     {roles.length > 0 ? (
-                      roles.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))
+                      (() => {
+                        const mpRoles = roles.filter((r) => MP_COMPANY_ROLES.includes(r) || (isMegaPrintRole(r) && !OFFICIAL_COMPANY_ROLES.includes(r)));
+                        const mfRoles = roles.filter((r) => OFFICIAL_COMPANY_ROLES.includes(r));
+                        const customRoles = roles.filter((r) => !mpRoles.includes(r) && !mfRoles.includes(r));
+                        const isMpCompany = String(formData.company || '').toLowerCase().includes('print');
+
+                        const mpGroup = mpRoles.length > 0 && (
+                          <optgroup key="mp" label="🖨️ Funções Mega Print (Comunicação Visual & Gráfica)">
+                            {mpRoles.map((r) => (
+                              <option key={r} value={r}>
+                                {(MP_ROLE_ICONS_MAP[r] || '🖨️')} {r}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                        const mfGroup = mfRoles.length > 0 && (
+                          <optgroup key="mf" label="🎬 Funções MegaFilmes (Audiovisual & Produção)">
+                            {mfRoles.map((r) => (
+                              <option key={r} value={r}>
+                                {(ROLE_ICONS_MAP[r] || '🎬')} {r}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                        const customGroup = customRoles.length > 0 && (
+                          <optgroup key="custom" label="✨ Outras Funções">
+                            {customRoles.map((r) => (
+                              <option key={r} value={r}>💼 {r}</option>
+                            ))}
+                          </optgroup>
+                        );
+
+                        return isMpCompany ? [mpGroup, mfGroup, customGroup] : [mfGroup, mpGroup, customGroup];
+                      })()
                     ) : (
                       <option value="Colaborador">Colaborador</option>
                     )}
@@ -1828,8 +1861,17 @@ export default function TeamManager({
                 <div className="secondary-roles-chips-grid">
                   {roles
                     .filter((r) => r !== formData.role)
+                    .slice()
+                    .sort((a, b) => {
+                      const isMpCompany = String(formData.company || '').toLowerCase().includes('print');
+                      const aMp = MP_COMPANY_ROLES.includes(a) || isMegaPrintRole(a);
+                      const bMp = MP_COMPANY_ROLES.includes(b) || isMegaPrintRole(b);
+                      if (isMpCompany) return Number(bMp) - Number(aMp);
+                      return Number(aMp) - Number(bMp);
+                    })
                     .map((r) => {
                       const isSelected = (formData.secondaryRoles || []).includes(r);
+                      const roleIcon = MP_ROLE_ICONS_MAP[r] || ROLE_ICONS_MAP[r] || '';
                       return (
                         <button
                           key={r}
@@ -1847,7 +1889,9 @@ export default function TeamManager({
                           title={`Clique para ${isSelected ? 'remover' : 'adicionar'} ${r}`}
                         >
                           <span className="src-chip-icon">{isSelected ? '✓' : '+'}</span>
-                          <span className="src-chip-text">{r}</span>
+                          <span className="src-chip-text">
+                            {roleIcon ? `${roleIcon} ` : ''}{r}
+                          </span>
                         </button>
                       );
                     })}

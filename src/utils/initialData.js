@@ -35,6 +35,13 @@ export const DEFAULT_ROLES = [
   'Operador de Áudio',
   'Social Mídia',
   'Transmissão (Streamer)',
+  'Orçamentista / Vendedor(a)',
+  'Arte-Finalista / Pré-Impressão',
+  'Operador(a) de Impressão / Plotter',
+  'Especialista em Acabamento',
+  'Instalador(a) / Comunicação Visual',
+  'Atendimento & Balcão',
+  'Expedição & Entregas',
 ];
 
 export const INITIAL_VEHICLES = [];

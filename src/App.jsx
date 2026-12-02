@@ -65,6 +65,7 @@ import NotificationsCenter from './components/NotificationsCenter';
 import SendMessageModal from './components/SendMessageModal';
 import { registerDialogListener, confirmDialog, alertDialog } from './utils/dialog';
 import { normalizeMissionMultiEditors } from './utils/postProduction';
+import { MP_COMPANY_ROLES } from './utils/megaPrintGamification';
 
 import {
   getCurrentUser,
@@ -402,10 +403,12 @@ export default function App() {
     const saved = localStorage.getItem('gestormf_roles');
     const parsed = saved ? JSON.parse(saved) : DEFAULT_ROLES;
     const baseList = Array.isArray(parsed) ? parsed : DEFAULT_ROLES;
-    if (!baseList.includes('Operador de Totem')) {
-      return [...baseList, 'Operador de Totem'];
-    }
-    return baseList;
+    const requiredExtras = ['Operador de Totem', ...MP_COMPANY_ROLES];
+    const nextList = [...baseList];
+    requiredExtras.forEach((r) => {
+      if (!nextList.includes(r)) nextList.push(r);
+    });
+    return nextList;
   });
 
   const [missions, setMissions] = useState(() => {
@@ -1121,7 +1124,11 @@ export default function App() {
         if (sRes.success && sRes.settings) {
           setSettings((prev) => ({ ...prev, ...sRes.settings }));
           if (Array.isArray(sRes.roles) && sRes.roles.length > 0) {
-            const merged = sRes.roles.includes('Operador de Totem') ? sRes.roles : [...sRes.roles, 'Operador de Totem'];
+            const requiredExtras = ['Operador de Totem', ...MP_COMPANY_ROLES];
+            const merged = [...sRes.roles];
+            requiredExtras.forEach((r) => {
+              if (!merged.includes(r)) merged.push(r);
+            });
             setRoles(merged);
           }
         }

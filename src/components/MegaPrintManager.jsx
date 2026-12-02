@@ -701,10 +701,30 @@ export default function MegaPrintManager({
   }, [clients, clientSearch]);
 
   const handleAdvanceProductionStatus = async (sale, nextStatus) => {
+    const stageEvent = {
+      stage: nextStatus,
+      actorId: currentUser?.memberId || currentUser?.id || null,
+      actorName: currentUser?.name || 'Colaborador Mega Print',
+      actorRole: currentUser?.title || currentUser?.role || '',
+      timestamp: new Date().toISOString(),
+    };
     try {
-      const res = await apiUpdateSaleStatus(sale.id, { production_status: nextStatus });
+      const res = await apiUpdateSaleStatus(sale.id, {
+        production_status: nextStatus,
+        stage_event: stageEvent,
+      });
       if (res && res.success) {
-        setSales(prev => prev.map(s => s.id === sale.id ? { ...s, production_status: nextStatus } : s));
+        setSales(prev =>
+          prev.map(s =>
+            s.id === sale.id
+              ? {
+                  ...s,
+                  production_status: nextStatus,
+                  stage_history: [...(Array.isArray(s.stage_history) ? s.stage_history : []), stageEvent],
+                }
+              : s
+          )
+        );
       } else {
         loadData();
       }
@@ -744,17 +764,30 @@ export default function MegaPrintManager({
     if (!selectedSaleForArt) return;
 
     setIsSavingArt(true);
+    const stageEvent = artModalData.art_url && String(artModalData.art_url).trim()
+      ? {
+          stage: 'Arte Anexada',
+          actorId: currentUser?.memberId || currentUser?.id || null,
+          actorName: currentUser?.name || 'Colaborador Mega Print',
+          actorRole: currentUser?.title || currentUser?.role || '',
+          timestamp: new Date().toISOString(),
+        }
+      : null;
     try {
       const res = await apiUpdateSaleStatus(selectedSaleForArt.id, {
         art_url: artModalData.art_url,
-        production_notes: artModalData.production_notes
+        production_notes: artModalData.production_notes,
+        ...(stageEvent ? { stage_event: stageEvent } : {}),
       });
 
       if (res && res.success) {
         setSales(prev => prev.map(s => s.id === selectedSaleForArt.id ? {
           ...s,
           art_url: artModalData.art_url,
-          production_notes: artModalData.production_notes
+          production_notes: artModalData.production_notes,
+          ...(stageEvent
+            ? { stage_history: [...(Array.isArray(s.stage_history) ? s.stage_history : []), stageEvent] }
+            : {}),
         } : s));
         setIsArtModalOpen(false);
         setSelectedSaleForArt(null);
@@ -1783,68 +1816,68 @@ export default function MegaPrintManager({
             </div>
           )}
 
-        {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
-        {activeSubTab === 'queue' && (
-          <div className="mp-view-toggles">
-            <button
-              type="button"
-              className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
-              onClick={() => setQueueViewMode('kanban')}
-              title="Quadro Kanban por Estágios"
-            >
-              <Kanban size={13} />
-              <span>Kanban</span>
-            </button>
-            <button
-              type="button"
-              className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
-              onClick={() => setQueueViewMode('cards')}
-              title="Fila Detalhada em Cards com Barra"
-            >
-              <LayoutGrid size={13} />
-              <span>Cards</span>
-            </button>
-            <button
-              type="button"
-              className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
-              onClick={() => setQueueViewMode('table')}
-              title="Tabela Operacional Compacta"
-            >
-              <List size={13} />
-              <span>Tabela</span>
-            </button>
-          </div>
-        )}
+          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
+          {activeSubTab === 'queue' && (
+            <div className="mp-view-toggles">
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('kanban')}
+                title="Quadro Kanban por Estágios"
+              >
+                <Kanban size={13} />
+                <span>Kanban</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('cards')}
+                title="Fila Detalhada em Cards com Barra"
+              >
+                <LayoutGrid size={13} />
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('table')}
+                title="Tabela Operacional Compacta"
+              >
+                <List size={13} />
+                <span>Tabela</span>
+              </button>
+            </div>
+          )}
 
-        {/* CONTROLES DE VISUALIZAÇÃO (TABELA, CARDS, LISTA) - APENAS NA ABA ORÇAMENTOS */}
-        {activeSubTab === 'quotes' && isManagerOrAdmin && (
-          <div className="mp-view-toggles">
-            <button
-              type="button"
-              className={`mp-view-btn ${viewMode === 'table' ? 'active' : ''}`}
-              onClick={() => setViewMode('table')}
-              title="Visualização em Tabela"
-            >
-              Tabela
-            </button>
-            <button
-              type="button"
-              className={`mp-view-btn ${viewMode === 'cards' ? 'active' : ''}`}
-              onClick={() => setViewMode('cards')}
-              title="Visualização em Cards"
-            >
-              Card
-            </button>
-            <button
-              type="button"
-              className={`mp-view-btn ${viewMode === 'list' ? 'active' : ''}`}
-              onClick={() => setViewMode('list')}
-              title="Visualização em Lista Agrupada"
-            >
-              Lista
-            </button>
-          </div>
-        )}
+          {/* CONTROLES DE VISUALIZAÇÃO (TABELA, CARDS, LISTA) - APENAS NA ABA ORÇAMENTOS */}
+          {activeSubTab === 'quotes' && isManagerOrAdmin && (
+            <div className="mp-view-toggles">
+              <button
+                type="button"
+                className={`mp-view-btn ${viewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setViewMode('table')}
+                title="Visualização em Tabela"
+              >
+                Tabela
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => setViewMode('cards')}
+                title="Visualização em Cards"
+              >
+                Card
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${viewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setViewMode('list')}
+                title="Visualização em Lista Agrupada"
+              >
+                Lista
+              </button>
+            </div>
+          )}
         </div>
       )}
 

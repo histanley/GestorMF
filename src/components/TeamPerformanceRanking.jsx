@@ -58,6 +58,10 @@ import { apiGetMegaPrintData } from '../utils/api';
 import {
   MP_MAX_CAREER_XP,
   MP_OFFICIAL_SPECIALTIES,
+  MP_COMPANY_ROLES,
+  MP_ROLE_ICONS_MAP,
+  MP_ROLE_COLORS_MAP,
+  isMegaPrintRole,
   buildMegaPrintLeaderboard,
   filterMegaPrintDataByPeriod,
 } from '../utils/megaPrintGamification';
@@ -90,6 +94,7 @@ export default function TeamPerformanceRanking({
   const [mpData, setMpData] = useState({ quotes: [], sales: [], items: [], clients: [] });
   const [mpLoaded, setMpLoaded] = useState(false);
   const [mpLoading, setMpLoading] = useState(false);
+  const [mpRoleFilter, setMpRoleFilter] = useState('all');
   const [mpSpecialtyFilter, setMpSpecialtyFilter] = useState('all');
   const [mpSortCriteria, setMpSortCriteria] = useState('score');
   const [selectedMpMemberDetail, setSelectedMpMemberDetail] = useState(null);
@@ -115,10 +120,11 @@ export default function TeamPerformanceRanking({
   }, []);
 
   useEffect(() => {
-    if (isMegaPrintMode && !mpLoaded && !mpLoading) {
+    const hasMpMembers = (members || []).some((m) => String(m.company || '').toLowerCase().includes('print'));
+    if ((isMegaPrintMode || (companyFilter === 'all' && hasMpMembers)) && !mpLoaded && !mpLoading) {
       loadMegaPrintGamificationData();
     }
-  }, [isMegaPrintMode, mpLoaded, mpLoading, loadMegaPrintGamificationData]);
+  }, [isMegaPrintMode, companyFilter, members, mpLoaded, mpLoading, loadMegaPrintGamificationData]);
 
   // Normaliza texto para busca insensível a acentos
   const normalize = (txt) =>
@@ -170,11 +176,71 @@ export default function TeamPerformanceRanking({
   // --------------------------------------------------------------------------
   // 2. CÁLCULO DAS MÉTRICAS E SCORE GAMIFICADO FIEL POR COLABORADOR
   // --------------------------------------------------------------------------
+  const mpScopedData = useMemo(
+    () => filterMegaPrintDataByPeriod(mpData, periodFilter),
+    [mpData, periodFilter]
+  );
+
+  const mpLeaderboardAll = useMemo(
+    () => buildMegaPrintLeaderboard(members, mpData, periodFilter),
+    [members, mpData, periodFilter]
+  );
+
+  const mpLeaderboardById = useMemo(() => {
+    const map = new Map();
+    mpLeaderboardAll.forEach((row) => {
+      map.set(String(row.id), row);
+    });
+    return map;
+  }, [mpLeaderboardAll]);
+
+  // Funções disponíveis para colaboradores da Mega Print (Oficiais + atribuídas dinamicamente em Equipes)
+  const mpAvailableRoles = useMemo(() => {
+    const set = new Set(MP_COMPANY_ROLES);
+    (members || []).forEach((m) => {
+      if (String(m.company || '').toLowerCase().includes('print')) {
+        if (m.role && m.role.trim()) set.add(m.role.trim());
+        if (Array.isArray(m.secondaryRoles)) {
+          m.secondaryRoles.forEach((sr) => sr && sr.trim() && set.add(sr.trim()));
+        }
+      }
+    });
+    return Array.from(set);
+  }, [members]);
+
+  // Funções extras personalizadas presentes em colaboradores fora dos catálogos padrão
+  const customTeamRoles = useMemo(() => {
+    const set = new Set();
+    (members || []).forEach((m) => {
+      const candidates = [m.role, ...(Array.isArray(m.secondaryRoles) ? m.secondaryRoles : [])];
+      candidates.forEach((r) => {
+        const cleanR = String(r || '').trim();
+        if (cleanR && !OFFICIAL_COMPANY_ROLES.includes(cleanR) && !mpAvailableRoles.includes(cleanR)) {
+          set.add(cleanR);
+        }
+      });
+    });
+    return Array.from(set);
+  }, [members, mpAvailableRoles]);
+
   const membersStats = useMemo(() => {
     return members.map((member) => {
-      return calculateMemberPerformanceProfile(member, filteredMissions);
+      const baseProfile = calculateMemberPerformanceProfile(member, filteredMissions);
+      const isMpMember = String(member.company || '').toLowerCase().includes('print');
+      if (companyFilter === 'all' && isMpMember) {
+        const mpRow = mpLeaderboardById.get(String(member.id));
+        if (mpRow) {
+          return {
+            ...baseProfile,
+            isMpUnifiedCard: true,
+            mpRow,
+            score: mpRow.score,
+          };
+        }
+      }
+      return baseProfile;
     });
-  }, [members, filteredMissions]);
+  }, [members, filteredMissions, companyFilter, mpLeaderboardById]);
 
   // --------------------------------------------------------------------------
   // 3. FILTRAGEM POR EMPRESA, FUNÇÃO, BUSCA E ORDENAÇÃO DO RANKING
@@ -187,9 +253,14 @@ export default function TeamPerformanceRanking({
       list = list.filter((m) => m.company === companyFilter);
     }
 
-    // Filtro por Modalidade / Função Específica
+    // Filtro por Modalidade / Função Específica (MegaFilmes, Mega Print ou Personalizada)
     if (roleFilter !== 'all') {
+      const isMpTargetRole = MP_COMPANY_ROLES.includes(roleFilter) || (isMegaPrintRole(roleFilter) && !OFFICIAL_COMPANY_ROLES.includes(roleFilter)) || customTeamRoles.includes(roleFilter);
       list = list.filter((m) => {
+        const exactMain = String(m.role || '').trim() === roleFilter;
+        const exactSec = Array.isArray(m.secondaryRoles) && m.secondaryRoles.includes(roleFilter);
+        if (exactMain || exactSec) return true;
+        if (isMpTargetRole) return false;
         const isOfficialMain = normalizeToOfficialRole(m.role) === roleFilter;
         const hasSecondary = Array.isArray(m.secondaryRoles) &&
           m.secondaryRoles.map(normalizeToOfficialRole).includes(roleFilter);
@@ -281,23 +352,22 @@ export default function TeamPerformanceRanking({
   // --------------------------------------------------------------------------
   // 4. MÉTRICAS E RANKING INDEPENDENTE DA MEGA PRINT (CMYK)
   // --------------------------------------------------------------------------
-  const mpScopedData = useMemo(
-    () => filterMegaPrintDataByPeriod(mpData, periodFilter),
-    [mpData, periodFilter]
-  );
-
-  const mpLeaderboardAll = useMemo(
-    () => buildMegaPrintLeaderboard(members, mpData, periodFilter),
-    [members, mpData, periodFilter]
-  );
-
   const mpRankedMembers = useMemo(() => {
     let list = [...mpLeaderboardAll];
+
+    if (mpRoleFilter !== 'all') {
+      list = list.filter((row) => {
+        const allR = Array.isArray(row.allRoles) ? row.allRoles : [row.role, ...(row.secondaryRoles || [])];
+        return allR.some((r) => String(r || '').trim().toLowerCase() === mpRoleFilter.toLowerCase());
+      });
+    }
 
     if (mpSpecialtyFilter !== 'all') {
       list = list.filter((row) => {
         const mData = row.profile?.specialtyMetrics?.[mpSpecialtyFilter];
-        return (mData?.count || 0) > 0;
+        const hasSpecPts = (mData?.count || 0) > 0;
+        const hasLinkedRole = Array.isArray(row.linkedSpecialtyIds) && row.linkedSpecialtyIds.includes(mpSpecialtyFilter);
+        return hasSpecPts || hasLinkedRole;
       });
     }
 
@@ -305,7 +375,8 @@ export default function TeamPerformanceRanking({
       const q = normalize(searchTerm);
       list = list.filter((row) => {
         const inName = normalize(row.name).includes(q);
-        const inRole = normalize(row.role).includes(q);
+        const allR = Array.isArray(row.allRoles) ? row.allRoles : [row.role, ...(row.secondaryRoles || [])];
+        const inRole = allR.some((r) => normalize(r).includes(q));
         return inName || inRole;
       });
     }
@@ -336,7 +407,7 @@ export default function TeamPerformanceRanking({
     });
 
     return list;
-  }, [mpLeaderboardAll, mpSpecialtyFilter, searchTerm, mpSortCriteria]);
+  }, [mpLeaderboardAll, mpRoleFilter, mpSpecialtyFilter, searchTerm, mpSortCriteria]);
 
   const mpTop1 = mpRankedMembers[0] || null;
   const mpTop2 = mpRankedMembers[1] || null;
@@ -466,6 +537,24 @@ export default function TeamPerformanceRanking({
 
           {isMegaPrintMode ? (
             <>
+              {/* Filtro por Função / Cargo Mega Print */}
+              <div className="ranking-select-wrap">
+                <Users size={14} />
+                <select
+                  value={mpRoleFilter}
+                  onChange={(e) => setMpRoleFilter(e.target.value)}
+                  className="ranking-select"
+                  title="Filtrar por cargo / função do colaborador Mega Print"
+                >
+                  <option value="all">Todas Funções Mega Print ({mpAvailableRoles.length})</option>
+                  {mpAvailableRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {MP_ROLE_ICONS_MAP[r] || ROLE_ICONS_MAP[r] || '🖨️'} {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Filtro por Especialidade Mega Print */}
               <div className="ranking-select-wrap">
                 <Briefcase size={14} />
@@ -519,7 +608,7 @@ export default function TeamPerformanceRanking({
             </>
           ) : (
             <>
-              {/* Filtro por Modalidade / Função Oficial MegaFilmes */}
+              {/* Filtro por Modalidade / Função Oficial (MegaFilmes + Mega Print quando em Todas) */}
               <div className="ranking-select-wrap">
                 <Briefcase size={14} />
                 <select
@@ -527,12 +616,47 @@ export default function TeamPerformanceRanking({
                   onChange={(e) => setRoleFilter(e.target.value)}
                   className="ranking-select"
                 >
-                  <option value="all">Todas as Funções ({OFFICIAL_COMPANY_ROLES.length})</option>
-                  {OFFICIAL_COMPANY_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_ICONS_MAP[r] || '💼'} {r}
-                    </option>
-                  ))}
+                  {companyFilter === 'MegaFilmes' ? (
+                    <>
+                      <option value="all">Todas as Funções ({OFFICIAL_COMPANY_ROLES.length})</option>
+                      {OFFICIAL_COMPANY_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_ICONS_MAP[r] || '💼'} {r}
+                        </option>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      <option value="all">
+                        Todas as Funções ({OFFICIAL_COMPANY_ROLES.length + mpAvailableRoles.length + customTeamRoles.length})
+                      </option>
+                      <optgroup label={`🎬 Funções MegaFilmes (${OFFICIAL_COMPANY_ROLES.length})`}>
+                        {OFFICIAL_COMPANY_ROLES.map((r) => (
+                          <option key={`mf-${r}`} value={r}>
+                            {ROLE_ICONS_MAP[r] || '💼'} {r}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label={`🖨️ Funções Mega Print (${mpAvailableRoles.length})`}>
+                        {mpAvailableRoles
+                          .filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r))
+                          .map((r) => (
+                            <option key={`mp-${r}`} value={r}>
+                              {MP_ROLE_ICONS_MAP[r] || '🖨️'} {r}
+                            </option>
+                          ))}
+                      </optgroup>
+                      {customTeamRoles.length > 0 && (
+                        <optgroup label={`✨ Outras Funções (${customTeamRoles.length})`}>
+                          {customTeamRoles.map((r) => (
+                            <option key={`cust-${r}`} value={r}>
+                              💼 {r}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </>
+                  )}
                 </select>
               </div>
 
@@ -934,7 +1058,14 @@ export default function TeamPerformanceRanking({
                           </div>
 
                           <div className="rmc-roles-wrap">
-                            <span className="rmc-primary-role">{member.role}</span>
+                            <span className="rmc-primary-role">
+                              {MP_ROLE_ICONS_MAP[member.role] || ROLE_ICONS_MAP[member.role] || '🖨️'} {member.role}
+                            </span>
+                            {Array.isArray(member.secondaryRoles) && member.secondaryRoles.map((sr) => (
+                              <span key={sr} className="rmc-sec-role-pill">
+                                +{MP_ROLE_ICONS_MAP[sr] || ROLE_ICONS_MAP[sr] || ''} {sr}
+                              </span>
+                            ))}
                           </div>
 
                           {/* Chips das Especialidades Gráficas Pontuadas */}
@@ -1023,19 +1154,13 @@ export default function TeamPerformanceRanking({
             </>
           )}
 
-          {/* Modal Completo de Extrato CMYK do Colaborador Selecionado pelo Admin */}
-          <MegaPrintXpModal
-            isOpen={Boolean(selectedMpMemberDetail)}
-            onClose={() => setSelectedMpMemberDetail(null)}
-            member={selectedMpMemberDetail}
-            profile={selectedMpMemberDetail?.profile || null}
-          />
+          {/* Modal Completo de Extrato CMYK removido para bloco global abaixo */}
         </div>
       ) : (
         <>
 
       {/* ============================================================== */}
-      {/* BARRA RÁPIDA DE FILTRO POR MODALIDADES / 11 FUNÇÕES OFICIAIS   */}
+      {/* BARRA RÁPIDA DE FILTRO POR MODALIDADES / FUNÇÕES OFICIAIS       */}
       {/* ============================================================== */}
       <div className="ranking-role-pills-bar">
         <span className="ranking-role-pills-label">Modalidade:</span>
@@ -1067,6 +1192,29 @@ export default function TeamPerformanceRanking({
             </button>
           );
         })}
+        {companyFilter === 'all' &&
+          [...mpAvailableRoles.filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r)), ...customTeamRoles].map((roleName) => {
+            const isAct = roleFilter === roleName;
+            const icon = MP_ROLE_ICONS_MAP[roleName] || '🖨️';
+            const color = MP_ROLE_COLORS_MAP[roleName] || '#00AEEF';
+            return (
+              <button
+                key={`mp-pill-${roleName}`}
+                type="button"
+                className={`ranking-role-quick-btn ${isAct ? 'active' : ''}`}
+                style={{
+                  borderColor: isAct ? color : 'rgba(0, 174, 239, 0.22)',
+                  background: isAct ? `${color}25` : 'rgba(0, 174, 239, 0.06)',
+                  color: isAct ? '#ffffff' : '#cbd5e1',
+                }}
+                onClick={() => setRoleFilter(roleName)}
+                title={`Função Mega Print: ${roleName}`}
+              >
+                <span>{icon}</span>
+                <span>{roleName}</span>
+              </button>
+            );
+          })}
       </div>
 
       {/* ============================================================== */}
@@ -1360,7 +1508,9 @@ export default function TeamPerformanceRanking({
         <div className="ranking-members-grid">
           {rankedMembers.map((member, index) => {
             const rankPosition = index + 1;
-            const memberTier = getCareerProgression(member.score);
+            const isMpUnified = Boolean(member.isMpUnifiedCard && member.mpRow);
+            const mpRow = member.mpRow;
+            const memberTier = isMpUnified ? mpRow.progression : getCareerProgression(member.score);
             const progressPercent = Math.min(Math.round((member.score / maxScore) * 100), 100);
 
             let rankClass = 'rank-regular';
@@ -1372,7 +1522,13 @@ export default function TeamPerformanceRanking({
               <div
                 key={member.id}
                 className={`ranking-member-card ${rankClass}`}
-                onClick={() => setSelectedMemberDetail(member)}
+                onClick={() => {
+                  if (isMpUnified) {
+                    setSelectedMpMemberDetail(mpRow);
+                  } else {
+                    setSelectedMemberDetail(member);
+                  }
+                }}
               >
                 {/* Posição no ranking */}
                 <div className="rmc-position-col">
@@ -1435,29 +1591,46 @@ export default function TeamPerformanceRanking({
                     ))}
                   </div>
 
-                  {/* Chips Fiéis das 11 Funções Oficiais Cumpridas */}
+                  {/* Chips Fiéis das Funções Oficiais / Especialidades CMYK Cumpridas */}
                   <div className="rmc-roles-chips-strip">
-                    {OFFICIAL_COMPANY_ROLES.filter((r) => (member.roleCounts?.[r] || 0) > 0).map((r) => {
-                      const count = member.roleCounts[r];
-                      const pts = member.rolePoints?.[r] || (count * (ROLE_XP_POINTS[r] || 20));
-                      const icon = ROLE_ICONS_MAP[r] || '💼';
-                      const color = ROLE_COLORS_MAP[r] || '#3b82f6';
-                      return (
+                    {isMpUnified ? (
+                      (mpRow.profile?.activeSpecialtiesSummary || []).slice(0, 5).map((sp) => (
                         <span
-                          key={r}
+                          key={sp.id}
                           className="rmc-role-chip-tag"
-                          style={{
-                            borderColor: `${color}40`,
-                            background: `${color}12`,
-                          }}
-                          title={`${count}x como ${r} (+${pts} XP)`}
+                          style={{ borderColor: `${sp.color}45`, background: `${sp.color}14` }}
+                          title={`${sp.name}: +${sp.points} XP CMYK`}
                         >
-                          <span className="rmc-role-chip-icon">{icon}</span>
-                          <span className="rmc-role-chip-name">{r}:</span>
-                          <strong className="rmc-role-chip-count" style={{ color }}>{count}x</strong>
+                          <span className="rmc-role-chip-icon">{sp.icon}</span>
+                          <span className="rmc-role-chip-name">{sp.name}:</span>
+                          <strong className="rmc-role-chip-count" style={{ color: sp.color }}>
+                            +{sp.points} XP
+                          </strong>
                         </span>
-                      );
-                    })}
+                      ))
+                    ) : (
+                      OFFICIAL_COMPANY_ROLES.filter((r) => (member.roleCounts?.[r] || 0) > 0).map((r) => {
+                        const count = member.roleCounts[r];
+                        const pts = member.rolePoints?.[r] || (count * (ROLE_XP_POINTS[r] || 20));
+                        const icon = ROLE_ICONS_MAP[r] || '💼';
+                        const color = ROLE_COLORS_MAP[r] || '#3b82f6';
+                        return (
+                          <span
+                            key={r}
+                            className="rmc-role-chip-tag"
+                            style={{
+                              borderColor: `${color}40`,
+                              background: `${color}12`,
+                            }}
+                            title={`${count}x como ${r} (+${pts} XP)`}
+                          >
+                            <span className="rmc-role-chip-icon">{icon}</span>
+                            <span className="rmc-role-chip-name">{r}:</span>
+                            <strong className="rmc-role-chip-count" style={{ color }}>{count}x</strong>
+                          </span>
+                        );
+                      })
+                    )}
                   </div>
 
                   {/* Barra de Engajamento Rumo a 10.000 XP */}
@@ -1530,23 +1703,27 @@ export default function TeamPerformanceRanking({
                   )}
                 </div>
 
-                {/* Pontuação XP e Ação (XP em cima e Raio-X embaixo, perfeitamente alinhados) */}
+                {/* Pontuação XP e Ação (XP em cima e Raio-X / Extrato CMYK embaixo, perfeitamente alinhados) */}
                 <div className="rmc-score-col">
-                  <div className="rmc-score-box" title={`${member.score} XP (Pontos de Experiência)`}>
+                  <div className="rmc-score-box" title={`${member.score} ${isMpUnified ? 'XP CMYK' : 'XP (Pontos de Experiência)'}`}>
                     <span className="rmc-score-val">{member.score}</span>
-                    <span className="rmc-score-lbl">XP</span>
+                    <span className="rmc-score-lbl">{isMpUnified ? 'XP CMYK' : 'XP'}</span>
                   </div>
                   <button
                     type="button"
                     className="btn-view-member-ray"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setSelectedMemberDetail(member);
+                      if (isMpUnified) {
+                        setSelectedMpMemberDetail(mpRow);
+                      } else {
+                        setSelectedMemberDetail(member);
+                      }
                     }}
-                    title="Ver Raio-X Detalhado do Colaborador"
+                    title={isMpUnified ? 'Abrir Extrato Completo CMYK Mega Print' : 'Ver Raio-X Detalhado do Colaborador'}
                   >
                     <Eye size={13} />
-                    <span>Raio-X</span>
+                    <span>{isMpUnified ? 'Extrato CMYK' : 'Raio-X'}</span>
                   </button>
                 </div>
               </div>
@@ -1914,6 +2091,14 @@ export default function TeamPerformanceRanking({
       })()}
         </>
       )}
+
+      {/* Modal Completo de Extrato CMYK do Colaborador Selecionado (Mega Print CMYK ou visão unificada) */}
+      <MegaPrintXpModal
+        isOpen={Boolean(selectedMpMemberDetail)}
+        onClose={() => setSelectedMpMemberDetail(null)}
+        member={selectedMpMemberDetail}
+        profile={selectedMpMemberDetail?.profile || null}
+      />
     </div>
   );
 }
