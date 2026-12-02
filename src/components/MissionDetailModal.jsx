@@ -848,10 +848,24 @@ export default function MissionDetailModal({
                       mission.transportType !== 'no_vehicle' &&
                       ((mission.driverId && mem.id === mission.driverId) ||
                         (drv.name && mem.name.toLowerCase() === drv.name.toLowerCase()));
+                    const isCurrentViewer = Boolean(
+                      currentUser &&
+                        ((currentUser.memberId && String(mem.id) === String(currentUser.memberId)) ||
+                          (currentUser.id && (String(mem.userId || '') === String(currentUser.id) || String(mem.id) === String(currentUser.id))) ||
+                          (currentUser.name && mem.name && mem.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase()))
+                    );
+                    const assignedRoleRaw =
+                      mission.memberMissionRoles?.[mem.id] ||
+                      mission.memberMissionRoles?.[String(mem.id)];
+                    const assignedMissionRoles = Array.isArray(assignedRoleRaw)
+                      ? assignedRoleRaw.filter(Boolean)
+                      : assignedRoleRaw
+                      ? [String(assignedRoleRaw)]
+                      : [];
                     return (
                       <div
                         key={mem.id || idx}
-                        className={`mdm-team-member-card ${isDriver ? 'is-driver' : ''}`}
+                        className={`mdm-team-member-card ${isDriver ? 'is-driver' : ''} ${isCurrentViewer ? 'is-current-viewer' : ''}`}
                       >
                         <div className="mdm-tm-avatar">
                           {mem.photoUrl ? (
@@ -863,9 +877,17 @@ export default function MissionDetailModal({
                         <div className="mdm-tm-info">
                           <div className="mdm-tm-name-row">
                             <strong>{mem.name}</strong>
+                            {isCurrentViewer && <span className="mdm-tm-you-pill">Você</span>}
                             {isDriver && <span className="mdm-tm-driver-pill">🛞 Motorista</span>}
                           </div>
                           <span className="mdm-tm-role">{mem.role || 'Profissional'}</span>
+                          {assignedMissionRoles.length > 0 && (
+                            <div className="mdm-tm-mission-roles">
+                              {assignedMissionRoles.map((mr, mrIdx) => (
+                                <span key={mrIdx} className="mdm-tm-mission-role-chip">{mr}</span>
+                              ))}
+                            </div>
+                          )}
                           {mem.phone && (
                             <small className="mdm-tm-phone">
                               <Phone size={10} /> {mem.phone}

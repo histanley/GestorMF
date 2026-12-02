@@ -38,6 +38,9 @@ export function isMegaPrintNotification(n) {
   if (n.megaPrintSaleId || n.megaPrintQuoteId || n.megaPrintCategory) {
     return true;
   }
+  if (n.type === 'mission' || n.missionId || n.megaPrintAssignedMission) {
+    return false;
+  }
   const text = `${n.title || ''} ${n.message || ''} ${n.description || ''} ${n.details || ''}`.toLowerCase();
   return /mega\s*print|\b#?mp-\d|fila\s+de\s+produ[çc][ãa]o|gr[áa]fica\s+cmyk/.test(text);
 }
@@ -78,10 +81,27 @@ export function isMegaFilmesOperationalNotification(n) {
  */
 export function isNotificationVisibleForUser(n, options = {}) {
   if (!n) return false;
-  const { isMegaPrintOnly = false, canSeeRentals = true } = options;
+  const {
+    isMegaPrintOnly = false,
+    canSeeRentals = true,
+    assignedMissionIds = null,
+    currentUserId = null,
+  } = options;
 
   if (isMegaPrintOnly) {
     if (isMegaPrintNotification(n)) return true;
+
+    // Permite notificações de missão exclusivamente se o colaborador Mega Print fizer parte dela
+    if ((n.type === 'mission' || n.missionId) && !n.vehicleId && !n.rentalId) {
+      if (assignedMissionIds instanceof Set) {
+        return assignedMissionIds.has(String(n.missionId));
+      }
+      if (n.megaPrintAssignedMission && n.assignedUserId && currentUserId) {
+        return String(n.assignedUserId) === String(currentUserId);
+      }
+      return false;
+    }
+
     if (n.type === 'system_message' && !isMegaFilmesOperationalNotification(n)) {
       return true;
     }
@@ -191,6 +211,7 @@ export default function NotificationsCenter({
   notifications = [],
   currentUser = null,
   isMegaPrintOnly = false,
+  assignedMissionIds = null,
   onClose,
   onMarkAsRead,
   onMarkAllAsRead,
@@ -213,9 +234,14 @@ export default function NotificationsCenter({
   // Restringe rigidamente as notificações exibidas conforme perfil do usuário
   const visibleNotifications = useMemo(() => {
     return notifications.filter((n) =>
-      isNotificationVisibleForUser(n, { isMegaPrintOnly, canSeeRentals })
+      isNotificationVisibleForUser(n, {
+        isMegaPrintOnly,
+        canSeeRentals,
+        assignedMissionIds,
+        currentUserId: currentUser?.id,
+      })
     );
-  }, [notifications, isMegaPrintOnly, canSeeRentals]);
+  }, [notifications, isMegaPrintOnly, canSeeRentals, assignedMissionIds, currentUser?.id]);
 
   // Ordenação inteligente: Prioriza não lidas, urgentes/prazos críticos e recentes
   const sortedNotifications = useMemo(() => {
@@ -321,7 +347,7 @@ export default function NotificationsCenter({
 
   const filterTabs = useMemo(() => {
     if (isMegaPrintOnly) {
-      return [
+      const mpTabs = [
         { id: 'all', label: 'Todas', count: stats.total, icon: Bell },
         {
           id: 'unread',
@@ -343,8 +369,18 @@ export default function NotificationsCenter({
           icon: Calendar,
           accent: stats.mpDeadlines > 0 ? 'pending' : '',
         },
-        { id: 'messages', label: 'Avisos', count: stats.messages, icon: Mail },
       ];
+      if (stats.mission > 0) {
+        mpTabs.push({
+          id: 'mission',
+          label: 'Missões',
+          count: stats.mission,
+          icon: MapPin,
+          accent: 'megaprint',
+        });
+      }
+      mpTabs.push({ id: 'messages', label: 'Avisos', count: stats.messages, icon: Mail });
+      return mpTabs;
     }
 
     const tabs = [
@@ -430,11 +466,12 @@ export default function NotificationsCenter({
     }
 
     if (cat === 'mission') {
+      const isDirectMissionCard = isMegaPrintOnly || n.megaPrintAssignedMission;
       return {
-        label: 'Missão',
+        label: isDirectMissionCard ? 'Escala · Missão' : 'Missão',
         tone: n.isResolved ? 'success' : 'info',
         icon: <MapPin size={16} />,
-        cta: 'Visualizar missão no mapa',
+        cta: isDirectMissionCard ? 'Abrir detalhes da missão' : 'Visualizar missão no mapa',
       };
     }
 

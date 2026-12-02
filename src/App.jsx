@@ -40,6 +40,8 @@ import {
   ShoppingBag,
   Layers,
   BarChart3,
+  Calendar,
+  CheckCircle2,
 } from 'lucide-react';
 
 import MapView from './components/MapView';
@@ -396,17 +398,8 @@ export default function App() {
     };
   }, [currentUser, isMegaPrintOnlyUser]);
 
-  // Isolamento rigoroso para colaboradores da Mega Print:
-  // remove imediatamente quaisquer notificações antigas de missões/frota/aluguéis do histórico local
-  useEffect(() => {
-    if (!currentUser || !isMegaPrintOnlyUser) return;
-    setNotifications((prev) => {
-      const filtered = prev.filter((n) =>
-        isNotificationVisibleForUser(n, { isMegaPrintOnly: true, canSeeRentals: false })
-      );
-      return filtered.length === prev.length ? prev : filtered;
-    });
-  }, [currentUser, isMegaPrintOnlyUser]);
+  // Nota: O isolamento rigoroso de notificações Mega Print (permitindo apenas pedidos/prazos Mega Print e missões escaladas ao próprio colaborador)
+  // é aplicado logo abaixo após o cálculo de assignedMissionIds.
 
   // Sincroniza notificações exclusivas da Mega Print (Novos Pedidos e Prazos de Entrega)
   useEffect(() => {
@@ -788,6 +781,8 @@ export default function App() {
               isNotificationVisibleForUser(msgObj, {
                 isMegaPrintOnly: isMegaPrintOnlyUser,
                 canSeeRentals,
+                assignedMissionIds,
+                currentUserId: currentUser?.id,
               })
             );
 
@@ -881,37 +876,52 @@ export default function App() {
   }, [currentUser]);
 
   // Verifica com precisão se o usuário faz parte da missão (motorista, equipe ou editor)
-  const isUserInMission = useCallback((mis, user) => {
+  const isUserInMission = useCallback((mis, user, membersOverride = null) => {
     if (!mis || !user) return false;
+    const memberPool = Array.isArray(membersOverride) ? membersOverride : members;
+    const matchedMember =
+      memberPool.find(
+        (m) =>
+          (user.memberId && String(m.id) === String(user.memberId)) ||
+          (user.id && (String(m.userId || '') === String(user.id) || String(m.id) === String(user.id))) ||
+          (m.name && user.name && m.name.trim().toLowerCase() === user.name.trim().toLowerCase())
+      ) ||
+      (currentUser && String(user.id || '') === String(currentUser.id || '') ? currentMember : null) ||
+      null;
+
     const uId = String(user.id || '').trim();
-    const uMemId = String(user.memberId || '').trim();
+    const uMemId = String(user.memberId || matchedMember?.id || '').trim();
     const uName = (user.name || '').trim().toLowerCase();
-    const firstWord = uName.split(' ')[0] || '';
+    const mName = (matchedMember?.name || '').trim().toLowerCase();
+    const firstWord = (mName || uName).split(' ')[0] || '';
     const isHgama = uName.includes('histanley') || uName.includes('hgama') || uName.includes('gama');
     const isJoaoPedro = uName.includes('joão') || uName.includes('pedro') || uName.includes('joao');
+
+    const matchesId = (candidateId) => {
+      if (candidateId === undefined || candidateId === null || candidateId === '') return false;
+      const cid = String(candidateId).trim();
+      return Boolean((uId && cid === uId) || (uMemId && cid === uMemId));
+    };
 
     const matchesName = (target) => {
       if (!target) return false;
       const t = String(target).trim().toLowerCase();
-      if (t === uName) return true;
-      if (firstWord.length >= 3 && (t.startsWith(firstWord) || t.includes(firstWord))) return true;
+      if (!t) return false;
+      if (t === uName || (mName && t === mName)) return true;
       if (isHgama && (t.includes('hgama') || t.includes('histanley') || t.includes('gama'))) return true;
       if (isJoaoPedro && (t.includes('pedro') || t.includes('joão') || t.includes('joao'))) return true;
+      if (!t.includes(' ') && firstWord.length >= 3 && t === firstWord) return true;
       return false;
     };
 
     // 1. Motorista (driverId, driverIds, driverName ou vehicleAllocations)
-    if (mis.driverId && (String(mis.driverId) === uId || (uMemId && String(mis.driverId) === uMemId))) return true;
-    if (Array.isArray(mis.driverIds) && mis.driverIds.some((id) => String(id) === uId || (uMemId && String(id) === uMemId))) return true;
+    if (matchesId(mis.driverId)) return true;
+    if (Array.isArray(mis.driverIds) && mis.driverIds.some((id) => matchesId(id))) return true;
     if (mis.driverName && matchesName(mis.driverName)) return true;
     if (Array.isArray(mis.vehicleAllocations)) {
       if (
         mis.vehicleAllocations.some(
-          (a) =>
-            a &&
-            (String(a.driverId) === uId ||
-              (uMemId && String(a.driverId) === uMemId) ||
-              (a.driverName && matchesName(a.driverName)))
+          (a) => a && (matchesId(a.driverId) || (a.driverName && matchesName(a.driverName)))
         )
       ) {
         return true;
@@ -919,15 +929,11 @@ export default function App() {
     }
 
     // 2. Equipe Escalada em Campo (teamIds, teamMembers, teamNames, teamNamesDisplay)
-    if (Array.isArray(mis.teamIds) && mis.teamIds.some((id) => String(id) === uId || (uMemId && String(id) === uMemId))) return true;
+    if (Array.isArray(mis.teamIds) && mis.teamIds.some((id) => matchesId(id))) return true;
     if (
       Array.isArray(mis.teamMembers) &&
       mis.teamMembers.some(
-        (tm) =>
-          tm &&
-          (String(tm.id) === uId ||
-            (uMemId && String(tm.id) === uMemId) ||
-            (tm.name && matchesName(tm.name)))
+        (tm) => tm && (matchesId(tm.id) || (tm.name && matchesName(tm.name)))
       )
     ) {
       return true;
@@ -939,8 +945,8 @@ export default function App() {
     }
 
     // 3. Editor de Pós-Produção (editorId, editorIds, editorName, editorNamesDisplay)
-    if (mis.editorId && (String(mis.editorId) === uId || (uMemId && String(mis.editorId) === uMemId))) return true;
-    if (Array.isArray(mis.editorIds) && mis.editorIds.some((id) => String(id) === uId || (uMemId && String(id) === uMemId))) return true;
+    if (matchesId(mis.editorId)) return true;
+    if (Array.isArray(mis.editorIds) && mis.editorIds.some((id) => matchesId(id))) return true;
     if (mis.editorName && matchesName(mis.editorName)) return true;
     if (mis.editorNamesDisplay) {
       const editorsList = mis.editorNamesDisplay.split(',').map((s) => s.trim().toLowerCase());
@@ -948,7 +954,98 @@ export default function App() {
     }
 
     return false;
-  }, []);
+  }, [members, currentUser, currentMember]);
+
+  // IDs das missões em que o colaborador logado realmente participa
+  const assignedMissionIds = useMemo(() => {
+    const ids = new Set();
+    if (!currentUser) return ids;
+    missions.forEach((m) => {
+      if (m && m.id && isUserInMission(m, currentUser)) {
+        ids.add(String(m.id));
+      }
+    });
+    return ids;
+  }, [missions, currentUser, isUserInMission]);
+
+  // Monta objeto padronizado e informativo para notificações de escala em missão
+  const buildAssignedMissionNotif = useCallback(
+    (mis, { id, title, timestamp, isMegaPrintAssigned = false } = {}) => {
+      const destination = mis.locationName || mis.address || 'Local Definido';
+      const dateStr = mis.date ? formatDateBR(mis.date) : '';
+      const timeStr = mis.departureTime ? `Saída às ${mis.departureTime}` : 'Horário a definir';
+      const scheduleSummary = [dateStr, timeStr].filter(Boolean).join(' • ');
+
+      const myMemId = String(currentMember?.id || currentUser?.memberId || currentUser?.id || '');
+      const roleMap = mis.memberMissionRoles || {};
+      const myMissionRolesRaw = roleMap[myMemId] || roleMap[String(currentUser?.id || '')];
+      const myRolesList = Array.isArray(myMissionRolesRaw)
+        ? myMissionRolesRaw.filter(Boolean)
+        : myMissionRolesRaw
+        ? [String(myMissionRolesRaw)]
+        : [];
+      const isDriverHere =
+        mis.transportType !== 'client_vehicle' &&
+        mis.transportType !== 'no_vehicle' &&
+        (String(mis.driverId || '') === myMemId ||
+          (Array.isArray(mis.vehicleAllocations) &&
+            mis.vehicleAllocations.some((a) => String(a?.driverId || '') === myMemId)));
+      if (isDriverHere && !myRolesList.some((r) => r.toLowerCase().includes('motorista'))) {
+        myRolesList.unshift('Motorista');
+      }
+      const myRoleLabel =
+        myRolesList.length > 0
+          ? myRolesList.join(', ')
+          : currentMember?.role || 'Equipe Escalada';
+
+      const transportLabel =
+        mis.transportType === 'client_vehicle'
+          ? 'Viatura do Contratante'
+          : mis.transportType === 'no_vehicle'
+          ? 'Sem Viatura (Próprio / A Pé)'
+          : mis.vehicleNameDisplay || 'Mega';
+
+      return {
+        id: id || `notif-mis-${mis.id}`,
+        title: title || `🎯 Escala de Missão: #${mis.code || ''}`,
+        message: `${mis.description || 'Nova Missão'} • ${destination} • ${scheduleSummary}`,
+        description: `${mis.description || 'Nova Missão'} • ${destination} • ${scheduleSummary}`,
+        details: `Função: ${myRoleLabel} • Viatura: ${transportLabel}${mis.missionStatus ? ` • ${mis.missionStatus}` : ''}`,
+        timestamp: timestamp || Date.now(),
+        type: 'mission',
+        missionId: mis.id,
+        missionCode: mis.code || '',
+        megaPrintAssignedMission: Boolean(isMegaPrintAssigned),
+        assignedUserId: currentUser?.id || null,
+        read: false,
+        isResolved: mis.missionStatus === 'Finalizada',
+      };
+    },
+    [currentMember, currentUser]
+  );
+
+  const isUserInMissionRef = useRef(isUserInMission);
+  isUserInMissionRef.current = isUserInMission;
+  const buildAssignedMissionNotifRef = useRef(buildAssignedMissionNotif);
+  buildAssignedMissionNotifRef.current = buildAssignedMissionNotif;
+
+  // Isolamento rigoroso para colaboradores da Mega Print:
+  // remove notificações operacionais antigas que não pertençam a pedidos/prazos Mega Print
+  // nem a missões em que o colaborador esteja efetivamente escalado.
+  useEffect(() => {
+    if (!currentUser || !isMegaPrintOnlyUser) return;
+    setNotifications((prev) => {
+      const filtered = prev.filter((n) =>
+        isNotificationVisibleForUser(n, {
+          isMegaPrintOnly: true,
+          canSeeRentals: false,
+          assignedMissionIds: missions.length > 0 ? assignedMissionIds : null,
+          currentUserId: currentUser?.id,
+        })
+      );
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [currentUser, isMegaPrintOnlyUser, assignedMissionIds, missions.length]);
 
   // Regra de Governança e Operações:
   // Não permite excluir notificação de combustível até o carro ser abastecido (tanque > 10%)
@@ -1044,7 +1141,12 @@ export default function App() {
       !isMegaPrintOnlyUser &&
       ['ADMIN', 'MANAGER'].includes(currentUser?.role);
     const visibleList = notifications.filter((n) =>
-      isNotificationVisibleForUser(n, { isMegaPrintOnly: isMegaPrintOnlyUser, canSeeRentals })
+      isNotificationVisibleForUser(n, {
+        isMegaPrintOnly: isMegaPrintOnlyUser,
+        canSeeRentals,
+        assignedMissionIds,
+        currentUserId: currentUser?.id,
+      })
     );
     const lockedCount = visibleList.filter((n) => isNotificationLocked(n).locked).length;
     const clearableCount = visibleList.length - lockedCount;
@@ -1102,6 +1204,17 @@ export default function App() {
       }
       return;
     }
+    if (notif.missionId) {
+      const canOpenMission = !isMegaPrintOnlyUser || assignedMissionIds.has(String(notif.missionId));
+      setIsNotificationsOpen(false);
+      if (!canOpenMission) return;
+      setSelectedMissionId(notif.missionId);
+      setDetailMissionId(notif.missionId);
+      if (!isMegaPrintOnlyUser) {
+        setActiveTab('map');
+      }
+      return;
+    }
     if (isMegaPrintOnlyUser) {
       setIsNotificationsOpen(false);
       return;
@@ -1122,11 +1235,6 @@ export default function App() {
       }
       return;
     }
-    if (notif.missionId) {
-      setSelectedMissionId(notif.missionId);
-      setActiveTab('map');
-      setIsNotificationsOpen(false);
-    }
   };
 
   const unreadNotificationsCount = useMemo(() => {
@@ -1139,9 +1247,11 @@ export default function App() {
         isNotificationVisibleForUser(n, {
           isMegaPrintOnly: isMegaPrintOnlyUser,
           canSeeRentals,
+          assignedMissionIds,
+          currentUserId: currentUser?.id,
         })
     ).length;
-  }, [notifications, isMegaPrintOnlyUser, currentUser?.role]);
+  }, [notifications, isMegaPrintOnlyUser, currentUser?.role, currentUser?.id, assignedMissionIds]);
 
   // Diálogo Global de Confirmação e Alertas Modernos
   const [activeDialog, setActiveDialog] = useState(null);
@@ -1191,54 +1301,91 @@ export default function App() {
           setMissions(freshMissions);
 
           // Detecção de Novas Missões em Tempo Real para envio de Push Notification e Central de Notificações
-          // Bloqueado para colaboradores exclusivos da Mega Print (que recebem apenas avisos Mega Print)
-          if (knownMissionsRef.current !== null && currentUser && !isMegaPrintOnlyUser) {
+          // Para colaboradores exclusivos Mega Print: notifica SOMENTE missões em que estejam escalados.
+          if (knownMissionsRef.current !== null && currentUser) {
             const newMissions = freshMissions.filter(
               (m) => !knownMissionsRef.current.has(m.id)
             );
 
-            newMissions.forEach((newMis) => {
-              const isAssigned = isUserInMission(newMis, currentUser);
-              const destination = newMis.locationName || newMis.address || 'Local Definido';
-              const timeStr = newMis.departureTime ? `Saída às ${newMis.departureTime}` : 'Hoje';
+            if (isMegaPrintOnlyUser) {
+              const assignedNewMissions = newMissions.filter((newMis) =>
+                isUserInMissionRef.current(newMis, currentUser, curMembers)
+              );
 
-              if (isAssigned) {
-                sendPushNotification(`🎯 Missão Designada para Você!`, {
+              assignedNewMissions.forEach((newMis) => {
+                const destination = newMis.locationName || newMis.address || 'Local Definido';
+                const timeStr = newMis.departureTime ? `Saída às ${newMis.departureTime}` : 'Hoje';
+                sendPushNotification(`🎯 Você foi escalado para uma Missão!`, {
                   body: `${newMis.description} • ${timeStr} • ${destination} (#${newMis.code || ''})`,
                   data: { missionId: newMis.id },
                 });
                 setIncomingMissionAlert(newMis);
-              } else {
-                sendPushNotification(`📅 Nova Missão Cadastrada: #${newMis.code || ''}`, {
-                  body: `${newMis.description} • ${destination} • ${timeStr}`,
-                  data: { missionId: newMis.id },
+                playNotificationSound();
+              });
+
+              const createdAssignedNotifs = assignedNewMissions.map((newMis) =>
+                buildAssignedMissionNotifRef.current(newMis, {
+                  id: `notif-mp-mis-${newMis.id}-${Date.now()}`,
+                  title: `🎯 Escala de Missão: #${newMis.code || ''}`,
+                  timestamp: Date.now(),
+                  isMegaPrintAssigned: true,
+                })
+              );
+
+              if (createdAssignedNotifs.length > 0) {
+                setNotifications((prev) => {
+                  const newMisIds = new Set(createdAssignedNotifs.map((n) => String(n.missionId)));
+                  return [
+                    ...createdAssignedNotifs,
+                    ...prev.filter((n) => !n.missionId || !newMisIds.has(String(n.missionId))),
+                  ];
                 });
               }
-            });
+            } else {
+              newMissions.forEach((newMis) => {
+                const isAssigned = isUserInMissionRef.current(newMis, currentUser, curMembers);
+                const destination = newMis.locationName || newMis.address || 'Local Definido';
+                const timeStr = newMis.departureTime ? `Saída às ${newMis.departureTime}` : 'Hoje';
 
-            // Adiciona novas missões à Central de Notificações para toda a equipe
-            const createdNotifs = newMissions.map((newMis) => {
-              const destination = newMis.locationName || newMis.address || 'Local Definido';
-              const timeStr = newMis.departureTime ? `Saída às ${newMis.departureTime}` : 'Hoje';
-              const isAssigned = isUserInMission(newMis, currentUser);
+                if (isAssigned) {
+                  sendPushNotification(`🎯 Missão Designada para Você!`, {
+                    body: `${newMis.description} • ${timeStr} • ${destination} (#${newMis.code || ''})`,
+                    data: { missionId: newMis.id },
+                  });
+                  setIncomingMissionAlert(newMis);
+                } else {
+                  sendPushNotification(`📅 Nova Missão Cadastrada: #${newMis.code || ''}`, {
+                    body: `${newMis.description} • ${destination} • ${timeStr}`,
+                    data: { missionId: newMis.id },
+                  });
+                }
+              });
 
-              return {
-                id: `notif-${newMis.id}-${Date.now()}`,
-                title: isAssigned ? '🎯 Missão Designada para Você!' : `📅 Nova Missão: #${newMis.code || ''}`,
-                message: `${newMis.description} • ${destination} • ${timeStr}`,
-                details: `Viatura: ${newMis.vehicleNameDisplay || 'Mega'} • Equipe: ${newMis.teamNamesDisplay || '--'}`,
-                timestamp: Date.now(),
-                type: 'mission',
-                missionId: newMis.id,
-                read: false,
-              };
-            });
+              // Adiciona novas missões à Central de Notificações para a equipe MegaFilmes
+              const createdNotifs = newMissions.map((newMis) => {
+                const destination = newMis.locationName || newMis.address || 'Local Definido';
+                const timeStr = newMis.departureTime ? `Saída às ${newMis.departureTime}` : 'Hoje';
+                const isAssigned = isUserInMissionRef.current(newMis, currentUser, curMembers);
 
-            if (createdNotifs.length > 0) {
-              setNotifications((prev) => [...createdNotifs, ...prev]);
+                return {
+                  id: `notif-${newMis.id}-${Date.now()}`,
+                  title: isAssigned ? '🎯 Missão Designada para Você!' : `📅 Nova Missão: #${newMis.code || ''}`,
+                  message: `${newMis.description} • ${destination} • ${timeStr}`,
+                  details: `Viatura: ${newMis.vehicleNameDisplay || 'Mega'} • Equipe: ${newMis.teamNamesDisplay || '--'}`,
+                  timestamp: Date.now(),
+                  type: 'mission',
+                  missionId: newMis.id,
+                  read: false,
+                };
+              });
+
+              if (createdNotifs.length > 0) {
+                setNotifications((prev) => [...createdNotifs, ...prev]);
+              }
             }
-          } else if (knownMissionsRef.current === null && currentUser && !isMegaPrintOnlyUser) {
+          } else if (knownMissionsRef.current === null && currentUser) {
             // Carga inicial: Garante que missões ativas apareçam na Central de Notificações
+            // (Para Mega Print: SOMENTE missões em que o colaborador esteja escalado)
             let dismissedMissions = new Set();
             try {
               const rawD = localStorage.getItem('gestormf_dismissed_missions');
@@ -1249,7 +1396,21 @@ export default function App() {
             freshMissions.forEach((newMis) => {
               if (newMis.missionStatus === 'Finalizada') return;
               if (dismissedMissions.has(newMis.id)) return;
-              const isAssigned = isUserInMission(newMis, currentUser);
+              const isAssigned = isUserInMissionRef.current(newMis, currentUser, curMembers);
+
+              if (isMegaPrintOnlyUser) {
+                if (!isAssigned) return;
+                activeMissionNotifs.push(
+                  buildAssignedMissionNotifRef.current(newMis, {
+                    id: `notif-mis-${newMis.id}`,
+                    title: `🎯 Escala de Missão: #${newMis.code || ''}`,
+                    timestamp: newMis.updatedAt ? new Date(newMis.updatedAt).getTime() : Date.now(),
+                    isMegaPrintAssigned: true,
+                  })
+                );
+                return;
+              }
+
               const destination = newMis.locationName || newMis.address || 'Local Definido';
               const timeStr = newMis.departureTime ? `Saída às ${newMis.departureTime}` : 'Hoje';
               activeMissionNotifs.push({
@@ -1266,18 +1427,49 @@ export default function App() {
 
             if (activeMissionNotifs.length > 0) {
               setNotifications((prev) => {
-                const existingMisIds = new Set(prev.filter((n) => n.type === 'mission').map((n) => n.missionId));
-                const toAdd = activeMissionNotifs.filter((n) => !existingMisIds.has(n.missionId));
+                const existingMisIds = new Set(
+                  prev.filter((n) => n.type === 'mission').map((n) => String(n.missionId))
+                );
+                const toAdd = activeMissionNotifs.filter(
+                  (n) => !existingMisIds.has(String(n.missionId))
+                );
                 return toAdd.length > 0 ? [...toAdd, ...prev] : prev;
               });
             }
           }
 
-          // Notificações em Tempo Real para Transições Operacionais (Editor -> Gestor e Gestor -> Editor)
-          if (prevMissionsMapRef.current.size > 0 && currentUser && !isMegaPrintOnlyUser) {
+          // Notificações em Tempo Real para Escala em Missão Existente e Transições Operacionais
+          if (prevMissionsMapRef.current.size > 0 && currentUser) {
             freshMissions.forEach((m) => {
               const prev = prevMissionsMapRef.current.get(m.id);
               if (!prev) return;
+
+              const wasInMission = isUserInMissionRef.current(prev, currentUser, curMembers);
+              const isNowInMission = isUserInMissionRef.current(m, currentUser, curMembers);
+
+              // Colaborador acabou de ser incluído/escalado em uma missão que já existia:
+              if (!wasInMission && isNowInMission && m.missionStatus !== 'Finalizada') {
+                const destination = m.locationName || m.address || 'Local Definido';
+                const timeStr = m.departureTime ? `Saída às ${m.departureTime}` : 'Hoje';
+                const escalatedNotif = buildAssignedMissionNotifRef.current(m, {
+                  id: `notif-escalado-${m.id}-${m.version || Date.now()}`,
+                  title: `🎯 Você foi escalado para uma Missão!`,
+                  timestamp: Date.now(),
+                  isMegaPrintAssigned: isMegaPrintOnlyUser,
+                });
+                setNotifications((p) => [
+                  escalatedNotif,
+                  ...p.filter((n) => String(n.missionId || '') !== String(m.id)),
+                ]);
+                sendPushNotification(`🎯 Você foi escalado para uma Missão!`, {
+                  body: `${m.description} • ${timeStr} • ${destination} (#${m.code || ''})`,
+                  data: { missionId: m.id },
+                });
+                setIncomingMissionAlert(m);
+                playNotificationSound();
+              }
+
+              if (isMegaPrintOnlyUser) return;
 
               // 1. Editor concluiu pós-produção e aguarda confirmação da gestão:
               if (
@@ -1310,7 +1502,7 @@ export default function App() {
                 m.editionStatus !== 'Edição Concluída' &&
                 prev.editionStatus === 'Edição Concluída' &&
                 m.reopenReason &&
-                isUserInMission(m, currentUser)
+                isNowInMission
               ) {
                 const notifId = `reopened-${m.id}-${m.version || Date.now()}`;
                 const notifItem = {
@@ -1335,7 +1527,7 @@ export default function App() {
               if (
                 m.missionStatus === 'Finalizada' &&
                 prev.missionStatus !== 'Finalizada' &&
-                isUserInMission(m, currentUser)
+                isNowInMission
               ) {
                 const notifId = `approved-${m.id}-${m.version || Date.now()}`;
                 const notifItem = {
@@ -3290,6 +3482,7 @@ export default function App() {
                 notifications={notifications}
                 currentUser={currentUser}
                 isMegaPrintOnly={isMegaPrintOnlyUser}
+                assignedMissionIds={assignedMissionIds}
                 onClose={() => setIsNotificationsOpen(false)}
                 onMarkAsRead={handleMarkAsRead}
                 onMarkAllAsRead={handleMarkAllAsRead}
@@ -3698,7 +3891,7 @@ export default function App() {
       )}
 
       {/* ALERTA EM TEMPO REAL: NOVA MISSÃO ATRIBUÍDA */}
-      {!isMegaPrintOnlyUser && incomingMissionAlert && (
+      {incomingMissionAlert && (
         <div className="incoming-mission-alert-banner">
           <div className="imab-left">
             <div className="imab-icon-pulse">
@@ -3707,7 +3900,7 @@ export default function App() {
             <div className="imab-text">
               <span className="imab-title">🚨 Nova Missão Atribuída a Você!</span>
               <span className="imab-desc">
-                <strong>{incomingMissionAlert.description}</strong> • Saída: {incomingMissionAlert.departureTime || 'Hoje'} ({incomingMissionAlert.locationName || incomingMissionAlert.address || 'Local Definido'})
+                <strong>{incomingMissionAlert.description}</strong> • {formatDateBR(incomingMissionAlert.date)} • Saída: {incomingMissionAlert.departureTime || 'Hoje'} ({incomingMissionAlert.locationName || incomingMissionAlert.address || 'Local Definido'})
               </span>
             </div>
           </div>
@@ -3717,11 +3910,14 @@ export default function App() {
               className="btn-imab-view"
               onClick={() => {
                 setSelectedMissionId(incomingMissionAlert.id);
-                setActiveTab('map');
+                setDetailMissionId(incomingMissionAlert.id);
+                if (!isMegaPrintOnlyUser) {
+                  setActiveTab('map');
+                }
                 setIncomingMissionAlert(null);
               }}
             >
-              Abrir no Mapa
+              {isMegaPrintOnlyUser ? 'Ver Detalhes da Missão' : 'Abrir Detalhes'}
             </button>
             <button
               type="button"
@@ -3866,50 +4062,71 @@ export default function App() {
                 <span className="sidebar-count">{filteredMapMissions.length} exibidas</span>
               </div>
 
-              {/* Filtro de Status em Mapa & Frotas: Ativas (Padrão), Em Andamento, Pendentes, Agendadas, Finalizadas */}
+              {/* Filtro de Status em Mapa & Frotas: Hierarquia organizada sem quebra de linha */}
               <div className="map-sidebar-filters">
                 <button
                   type="button"
-                  className={`map-filter-btn ${mapMissionFilter === 'ativas' ? 'active filter-all' : ''}`}
+                  className={`map-filter-btn is-primary-row ${mapMissionFilter === 'ativas' ? 'active filter-all' : ''}`}
                   onClick={() => setMapMissionFilter('ativas')}
                   title="Exibe apenas missões ativas em campo (Em Andamento e Agendadas)"
                 >
-                  <span>Ativas</span>
+                  <span className="mf-label-group">
+                    <Layers size={13} className="mf-icon" />
+                    <span className="mf-label-text">Ativas em Campo</span>
+                  </span>
                   <span className="filter-count">{countAtivas}</span>
                 </button>
+
+                <div className="map-filter-subrow" role="group" aria-label="Subfiltros de missões ativas">
+                  <button
+                    type="button"
+                    className={`map-filter-btn is-sub-pill ${mapMissionFilter === 'andamento' ? 'active filter-andamento' : ''}`}
+                    onClick={() => setMapMissionFilter('andamento')}
+                    title="Exibe missões Em Preparo e Em Execução"
+                  >
+                    <span className="mf-label-group">
+                      <Radio size={12} className="mf-icon" />
+                      <span className="mf-label-text">Em Andamento</span>
+                    </span>
+                    <span className="filter-count">{countAndamento}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`map-filter-btn is-sub-pill ${mapMissionFilter === 'agendadas' ? 'active filter-agendadas' : ''}`}
+                    onClick={() => setMapMissionFilter('agendadas')}
+                    title="Exibe missões futuras agendadas"
+                  >
+                    <span className="mf-label-group">
+                      <Calendar size={12} className="mf-icon" />
+                      <span className="mf-label-text">Agendadas</span>
+                    </span>
+                    <span className="filter-count">{countAgendadas}</span>
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  className={`map-filter-btn ${mapMissionFilter === 'andamento' ? 'active filter-andamento' : ''}`}
-                  onClick={() => setMapMissionFilter('andamento')}
-                  title="Exibe missões Em Preparo e Em Execução"
-                >
-                  <span>Em Andamento</span>
-                  <span className="filter-count">{countAndamento}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`map-filter-btn ${mapMissionFilter === 'pendentes' ? 'active filter-pendente' : ''}`}
+                  className={`map-filter-btn is-full-row ${mapMissionFilter === 'pendentes' ? 'active filter-pendente' : ''}`}
                   onClick={() => setMapMissionFilter('pendentes')}
                   title="Exibe missões já concluídas em campo aguardando pós-produção ou edição"
                 >
-                  <span>Pendentes (Pós-Prod.)</span>
+                  <span className="mf-label-group">
+                    <Clock size={13} className="mf-icon" />
+                    <span className="mf-label-text">Pendentes (Pós-Prod.)</span>
+                  </span>
                   <span className="filter-count">{countPendentes}</span>
                 </button>
+
                 <button
                   type="button"
-                  className={`map-filter-btn ${mapMissionFilter === 'agendadas' ? 'active filter-agendadas' : ''}`}
-                  onClick={() => setMapMissionFilter('agendadas')}
-                >
-                  <span>Agendadas</span>
-                  <span className="filter-count">{countAgendadas}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`map-filter-btn ${mapMissionFilter === 'finalizadas' ? 'active filter-finalizadas' : ''}`}
+                  className={`map-filter-btn is-full-row ${mapMissionFilter === 'finalizadas' ? 'active filter-finalizadas' : ''}`}
                   onClick={() => setMapMissionFilter('finalizadas')}
                   title="Clique para visualizar missões já finalizadas"
                 >
-                  <span>Finalizadas</span>
+                  <span className="mf-label-group">
+                    <CheckCircle2 size={13} className="mf-icon" />
+                    <span className="mf-label-text">Finalizadas</span>
+                  </span>
                   <span className="filter-count">{countFinalizadas}</span>
                 </button>
               </div>
@@ -4222,17 +4439,21 @@ export default function App() {
           setDetailMissionId(null);
           handleDeleteMission(id);
         }}
-        onSelectMissionOnMap={(id) => {
-          setDetailMissionId(null);
-          const target = missions.find((m) => m.id === id);
-          if (target && isMissionFinalizada(target)) {
-            setMapMissionFilter('finalizadas');
-          } else {
-            setMapMissionFilter('ativas');
-          }
-          setSelectedMissionId(id);
-          setActiveTab('map');
-        }}
+        onSelectMissionOnMap={
+          isMegaPrintOnlyUser
+            ? null
+            : (id) => {
+                setDetailMissionId(null);
+                const target = missions.find((m) => m.id === id);
+                if (target && isMissionFinalizada(target)) {
+                  setMapMissionFilter('finalizadas');
+                } else {
+                  setMapMissionFilter('ativas');
+                }
+                setSelectedMissionId(id);
+                setActiveTab('map');
+              }
+        }
         onUpdateEditionStatus={(id, status) => {
           handleUpdateEditionStatus(id, status);
         }}
