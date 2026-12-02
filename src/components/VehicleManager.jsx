@@ -950,6 +950,122 @@ export default function VehicleManager({
             </div>
           );
         })}
+
+        {/* Arte temporária de espaço vago para completar as 4 colunas; desaparece ao adicionar novas viaturas */}
+        {vehiclesWithTelemetry.length > 0 &&
+          vehiclesWithTelemetry.length < 4 &&
+          Array.from({ length: 4 - vehiclesWithTelemetry.length }).map((_, slotIdx) => {
+            const boxNum = String(vehiclesWithTelemetry.length + slotIdx + 1).padStart(2, '0');
+            return (
+              <div
+                key={`empty-slot-${boxNum}`}
+                className="vehicle-empty-slot-card"
+                onClick={canAddVehicle ? handleOpenAdd : undefined}
+                role={canAddVehicle ? 'button' : undefined}
+                tabIndex={canAddVehicle ? 0 : undefined}
+                onKeyDown={
+                  canAddVehicle
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleOpenAdd();
+                        }
+                      }
+                    : undefined
+                }
+                title={canAddVehicle ? 'Clique para cadastrar nova viatura nesta vaga' : 'Espaço reservado na frota'}
+                style={{ cursor: canAddVehicle ? 'pointer' : 'default' }}
+              >
+                <div className="ves-top-bar">
+                  <span className="ves-box-tag">GARAGEM • BOX {boxNum}</span>
+                  <span className="ves-status-tag">ESPAÇO VAGO</span>
+                </div>
+
+                {/* Arte Vetorial Genérica Automotiva (Blueprint Garagem) */}
+                <div className="ves-artwork-wrap" aria-hidden="true">
+                  <div className="ves-spotlight-glow" />
+                  <svg
+                    viewBox="0 0 260 150"
+                    className="ves-blueprint-svg"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    {/* Faixas da vaga de estacionamento no piso */}
+                    <path
+                      d="M24 128 L54 94 H206 L236 128"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeDasharray="6 5"
+                      strokeOpacity="0.45"
+                    />
+                    <line
+                      x1="34"
+                      y1="134"
+                      x2="226"
+                      y2="134"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeOpacity="0.3"
+                    />
+
+                    {/* Sombra na plataforma */}
+                    <ellipse cx="130" cy="117" rx="76" ry="9" fill="currentColor" fillOpacity="0.09" />
+
+                    {/* Silhueta Genérica Blueprint de Viatura / Utilitário */}
+                    <path
+                      d="M44 96 L48 76 C50 68 56 64 64 63 L90 61 L112 43 C117 39 124 37 132 37 H176 C188 37 197 44 203 56 L213 70 C217 75 219 82 219 89 V96 C219 100 216 103 211 103 H198 M168 103 H94 M62 103 H51 C46 103 43 100 44 96 Z"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray="5 4"
+                    />
+
+                    {/* Janelas / Cabine */}
+                    <path
+                      d="M100 61 L117 45 H146 V63 H99 Z"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeOpacity="0.65"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M153 45 H175 C182 45 188 49 192 56 L196 63 H153 V45 Z"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeOpacity="0.65"
+                      strokeLinejoin="round"
+                    />
+
+                    {/* Rodas */}
+                    <circle cx="78" cy="103" r="15" stroke="currentColor" strokeWidth="2.1" strokeDasharray="4 3" />
+                    <circle cx="78" cy="103" r="6" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.7" />
+                    <circle cx="183" cy="103" r="15" stroke="currentColor" strokeWidth="2.1" strokeDasharray="4 3" />
+                    <circle cx="183" cy="103" r="6" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.7" />
+
+                    {/* Sinalizador "+" / Telemetria no topo */}
+                    <circle cx="130" cy="21" r="11" stroke="#f59e0b" strokeWidth="1.5" strokeOpacity="0.75" strokeDasharray="3 2" />
+                    <path d="M130 16 V26 M125 21 H135" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" />
+                  </svg>
+                </div>
+
+                <div className="ves-content">
+                  <strong className="ves-title">Vaga Disponível na Frota</strong>
+                  <p className="ves-desc">
+                    Espaço temporário reservado para uma nova viatura MegaFilmes ou Mega Print. Ele desaparecerá automaticamente ao cadastrar o próximo veículo.
+                  </p>
+                </div>
+
+                {canAddVehicle && (
+                  <div className="ves-footer">
+                    <span className="ves-add-pill">
+                      <Plus size={14} /> Cadastrar Viatura
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
       </div>
 
       {/* =============================================================== */}
