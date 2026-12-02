@@ -178,6 +178,12 @@ export default function MegaPrintManager({
     normalizedRole === ROLES.ADMIN ||
     String(currentUser?.role || '').toLowerCase() === 'admin'
   );
+  // Relatórios BI são exclusivos de Gestores e Administradores (bloqueado para colaboradores nível usuário)
+  const canViewReports = Boolean(
+    isStrictAdmin ||
+    normalizedRole === ROLES.MANAGER ||
+    String(currentUser?.role || '').toLowerCase() === 'gestor'
+  );
   const isCollaborator = !isManagerOrAdmin;
 
   // Sub-abas do Módulo Comercial
@@ -192,7 +198,7 @@ export default function MegaPrintManager({
     }
   };
 
-  // Redirecionamento de segurança para colaboradores se tentarem acessar abas restritas
+  // Redirecionamento de segurança para colaboradores e restrição de Relatórios BI
   useEffect(() => {
     if (isCollaborator && (activeSubTab === 'quotes' || activeSubTab === 'sales' || activeSubTab === 'clients' || activeSubTab === 'reports')) {
       if (onChangeSubTab) {
@@ -200,8 +206,16 @@ export default function MegaPrintManager({
       } else {
         setInternalSubTab('queue');
       }
+      return;
     }
-  }, [isCollaborator, activeSubTab, onChangeSubTab]);
+    if (!canViewReports && activeSubTab === 'reports') {
+      if (onChangeSubTab) {
+        onChangeSubTab('queue');
+      } else {
+        setInternalSubTab('queue');
+      }
+    }
+  }, [isCollaborator, canViewReports, activeSubTab, onChangeSubTab]);
 
   // Modos de visualização para Orçamentos: 'table' | 'cards' | 'list'
   const [viewMode, setViewMode] = useState('table');
@@ -1752,16 +1766,18 @@ export default function MegaPrintManager({
                     <span className="mp-tab-pill">{clients.length}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    className={`mp-nav-tab mp-nav-tab-reports ${activeSubTab === 'reports' ? 'is-active' : ''}`}
-                    onClick={() => setActiveSubTab('reports')}
-                    title="Relatórios Gerenciais, Gráficos, Fluxo de Caixa, Conciliação e DRE"
-                  >
-                    <BarChart3 size={15} />
-                    <span>Relatórios</span>
-                    <span className="mp-tab-pill mp-tab-pill-bi">BI</span>
-                  </button>
+                  {canViewReports && (
+                    <button
+                      type="button"
+                      className={`mp-nav-tab mp-nav-tab-reports ${activeSubTab === 'reports' ? 'is-active' : ''}`}
+                      onClick={() => setActiveSubTab('reports')}
+                      title="Relatórios Gerenciais, Gráficos, Fluxo de Caixa, Conciliação e DRE"
+                    >
+                      <BarChart3 size={15} />
+                      <span>Relatórios</span>
+                      <span className="mp-tab-pill mp-tab-pill-bi">BI</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -3594,7 +3610,7 @@ export default function MegaPrintManager({
       {/* ============================================================== */}
       {/* ABA RELATÓRIOS & BI GERENCIAL (EXCLUSIVO GESTOR / ADMIN)       */}
       {/* ============================================================== */}
-      {activeSubTab === 'reports' && isManagerOrAdmin && (
+      {activeSubTab === 'reports' && isManagerOrAdmin && canViewReports && (
         <MegaPrintReports
           quotes={quotes}
           sales={sales}

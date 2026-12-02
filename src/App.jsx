@@ -216,6 +216,8 @@ export default function App() {
   const canManageFleetAndTeams = userRole === ROLES.ADMIN || userRole === ROLES.MANAGER;
   // Apenas Gestores e Administradores visualizam e acessam o módulo de Aluguéis
   const canManageRentals = userRole === ROLES.ADMIN || userRole === ROLES.MANAGER;
+  // Apenas Gestores e Administradores visualizam Relatórios BI da Mega Print
+  const canAccessMegaPrintReports = userRole === ROLES.ADMIN || userRole === ROLES.MANAGER;
   // Administradores e Gestores podem enviar mensagens e comunicados (para todos ou individual)
   const canSendMessage = userRole === ROLES.ADMIN || userRole === ROLES.MANAGER;
 
@@ -2756,17 +2758,19 @@ export default function App() {
                 <span className="tab-badge">{megaPrintSnapshot.clients.length}</span>
               </button>
 
-              <button
-                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'reports' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('reports'); }}
-                title="Indicadores e Relatórios Comerciais"
-              >
-                <span className="tab-icon-box">
-                  <BarChart3 size={15} />
-                </span>
-                <span className="tab-label">Relatórios</span>
-                <span className="tab-badge tab-badge-bi">BI</span>
-              </button>
+              {canAccessMegaPrintReports && (
+                <button
+                  className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'reports' ? 'active' : ''}`}
+                  onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('reports'); }}
+                  title="Indicadores e Relatórios Comerciais"
+                >
+                  <span className="tab-icon-box">
+                    <BarChart3 size={15} />
+                  </span>
+                  <span className="tab-label">Relatórios</span>
+                  <span className="tab-badge tab-badge-bi">BI</span>
+                </button>
+              )}
 
               <button
                 className={`tab-btn ${activeTab === 'me' ? 'active' : ''}`}
@@ -3097,13 +3101,15 @@ export default function App() {
                     <span className="md-nav-badge">{megaPrintSnapshot.clients.length}</span>
                   </button>
 
-                  <button
-                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'reports' ? 'active' : ''}`}
-                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('reports'); setIsMobileDrawerOpen(false); }}
-                  >
-                    <BarChart3 size={18} />
-                    <span>Relatórios BI</span>
-                  </button>
+                  {canAccessMegaPrintReports && (
+                    <button
+                      className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'reports' ? 'active' : ''}`}
+                      onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('reports'); setIsMobileDrawerOpen(false); }}
+                    >
+                      <BarChart3 size={18} />
+                      <span>Relatórios BI</span>
+                    </button>
+                  )}
 
                   <button
                     className={`md-nav-item ${activeTab === 'me' ? 'active' : ''}`}
