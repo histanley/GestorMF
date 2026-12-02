@@ -66413,3 +66413,105 @@ body.light-theme .ranking-ray-modal .ray-modal-footer {
   background: #f8fafc;
   border-top-color: rgba(148, 163, 184, 0.28);
 }
+
+
+/* ============================================================================
+   Barra de Filtros Otimizada e Pills de Modalidade em Inteligência & Ranking
+   ============================================================================ */
+.ranking-toolbar-panel.ranking-toolbar-v2 {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.ranking-toolbar-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ranking-toolbar-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ranking-toolbar-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ranking-search-wrap.ranking-search-grow {
+  flex: 1 1 240px;
+  min-width: 220px;
+}
+
+.ranking-toolbar-controls-row .ranking-select-wrap {
+  flex: 0 1 auto;
+  min-width: 190px;
+}
+
+.ranking-toolbar-controls-row .ranking-select {
+  width: 100%;
+}
+
+.ranking-reset-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.ranking-reset-filters-btn:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #ffffff;
+}
+
+/* Barra de Modalidades / Especialidades sem barra de rolagem horizontal nem corte */
+.ranking-role-pills-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap !important;
+  gap: 8px;
+  overflow: visible !important;
+  padding: 12px 16px !important;
+  margin-top: 0 !important;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+body.light-theme .ranking-toolbar-controls-row {
+  border-top-color: #e2e8f0;
+}
+
+body.light-theme .ranking-reset-filters-btn {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+body.light-theme .ranking-role-pills-bar {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}

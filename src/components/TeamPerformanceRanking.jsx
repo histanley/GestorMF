@@ -39,6 +39,7 @@ import {
   ShoppingBag,
   Ruler,
   RefreshCw,
+  RotateCcw,
   Package,
 } from 'lucide-react';
 import {
@@ -310,7 +311,7 @@ export default function TeamPerformanceRanking({
     });
 
     return list;
-  }, [membersStats, companyFilter, roleFilter, searchTerm, sortCriteria]);
+  }, [membersStats, companyFilter, roleFilter, searchTerm, sortCriteria, customTeamRoles]);
 
   // Colaboradores no Top 3 do pódio
   const top1 = rankedMembers[0] || null;
@@ -442,269 +443,301 @@ export default function TeamPerformanceRanking({
       {/* ============================================================== */}
       {/* 1. BARRA SUPERIOR DE FILTROS E ALTERNÂNCIA DE GAMIFICAÇÃO      */}
       {/* ============================================================== */}
-      <div className="ranking-toolbar-panel">
-        <div className="ranking-toolbar-left">
-          <div className="ranking-scope-badge">
-            <Shield size={14} className="text-purple" />
-            <span>Exclusivo para Administradores</span>
-          </div>
+      {(() => {
+        const hasActiveFilters =
+          periodFilter !== 'all' ||
+          roleFilter !== 'all' ||
+          mpRoleFilter !== 'all' ||
+          mpSpecialtyFilter !== 'all' ||
+          sortCriteria !== 'score' ||
+          mpSortCriteria !== 'score' ||
+          Boolean(searchTerm.trim());
 
-          {isMegaPrintMode ? (
-            <div
-              className="ranking-completed-only-badge mp-scope-cmyk-pill"
-              title="Pontuação CMYK calculada com base em Orçamentos, Artes Anexadas, Metragem (m²) e Entregas Mega Print."
-            >
-              <Printer size={13} className="text-cyan" />
-              <span>Gamificação CMYK Mega Print</span>
+        const handleResetRankingFilters = () => {
+          setPeriodFilter('all');
+          setRoleFilter('all');
+          setMpRoleFilter('all');
+          setMpSpecialtyFilter('all');
+          setSortCriteria('score');
+          setMpSortCriteria('score');
+          setSearchTerm('');
+        };
+
+        return (
+          <div className="ranking-toolbar-panel ranking-toolbar-v2">
+            {/* Linha 1: Escopo, Seletor de Sistema/Empresa e Período */}
+            <div className="ranking-toolbar-top-row">
+              <div className="ranking-toolbar-brand-group">
+                <div className="ranking-scope-badge">
+                  <Shield size={14} className="text-purple" />
+                  <span>Exclusivo para Administradores</span>
+                </div>
+
+                {isMegaPrintMode ? (
+                  <div
+                    className="ranking-completed-only-badge mp-scope-cmyk-pill"
+                    title="Pontuação CMYK calculada com base em Orçamentos, Artes Anexadas, Metragem (m²) e Entregas Mega Print."
+                  >
+                    <Printer size={13} className="text-cyan" />
+                    <span>Gamificação CMYK Mega Print</span>
+                  </div>
+                ) : (
+                  <div
+                    className="ranking-completed-only-badge"
+                    title="Apenas missões formalmente finalizadas e entregues geram pontos no ranking. Missões agendadas ou em andamento não computam."
+                  >
+                    <CheckCircle size={13} className="text-emerald" />
+                    <span>Apenas Missões Concluídas</span>
+                  </div>
+                )}
+
+                {/* Alternador Principal de Empresa / Sistema de Gamificação (sem select duplicado) */}
+                <div className="ranking-gamification-switcher" role="group" aria-label="Sistema de Gamificação">
+                  <button
+                    type="button"
+                    className={`rgs-btn ${companyFilter === 'all' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setCompanyFilter('all');
+                      setRoleFilter('all');
+                    }}
+                    title="Visão Geral Unificada (MegaFilmes + Mega Print)"
+                  >
+                    <Building size={13} />
+                    <span>Todas</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rgs-btn rgs-filmes ${companyFilter === 'MegaFilmes' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setCompanyFilter('MegaFilmes');
+                      setRoleFilter('all');
+                    }}
+                    title="Carregar Gamificação Oficial MegaFilmes (Audiovisual)"
+                  >
+                    <Film size={13} />
+                    <span>MegaFilmes</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rgs-btn rgs-print ${companyFilter === 'Mega Print' ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setCompanyFilter('Mega Print');
+                      setRoleFilter('all');
+                    }}
+                    title="Carregar Gamificação Oficial Mega Print (CMYK)"
+                  >
+                    <Printer size={13} />
+                    <span>Mega Print CMYK</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="ranking-filter-pill-group">
+                <span className="ranking-filter-lbl">Período:</span>
+                {[
+                  { id: 'all', label: 'Todo o Histórico' },
+                  { id: 'month', label: 'Este Mês' },
+                  { id: '30days', label: '30 Dias' },
+                  { id: '90days', label: '90 Dias' },
+                  { id: 'year', label: 'Este Ano' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`ranking-period-btn ${periodFilter === p.id ? 'is-active' : ''}`}
+                    onClick={() => setPeriodFilter(p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          ) : (
-            <div
-              className="ranking-completed-only-badge"
-              title="Apenas missões formalmente finalizadas e entregues geram pontos no ranking. Missões agendadas ou em andamento não computam."
-            >
-              <CheckCircle size={13} className="text-emerald" />
-              <span>Apenas Missões Concluídas</span>
-            </div>
-          )}
 
-          {/* Alternador Rápido dos Dois Sistemas de Gamificação */}
-          <div className="ranking-gamification-switcher" role="group" aria-label="Sistema de Gamificação">
-            <button
-              type="button"
-              className={`rgs-btn ${companyFilter === 'all' ? 'is-active' : ''}`}
-              onClick={() => setCompanyFilter('all')}
-              title="Visão Geral MegaFilmes (Todas as Empresas)"
-            >
-              <Building size={13} />
-              <span>Todas</span>
-            </button>
-            <button
-              type="button"
-              className={`rgs-btn rgs-filmes ${companyFilter === 'MegaFilmes' ? 'is-active' : ''}`}
-              onClick={() => setCompanyFilter('MegaFilmes')}
-              title="Carregar Gamificação Oficial MegaFilmes (Audiovisual)"
-            >
-              <Film size={13} />
-              <span>MegaFilmes</span>
-            </button>
-            <button
-              type="button"
-              className={`rgs-btn rgs-print ${companyFilter === 'Mega Print' ? 'is-active' : ''}`}
-              onClick={() => setCompanyFilter('Mega Print')}
-              title="Carregar Gamificação Oficial Mega Print (CMYK)"
-            >
-              <Printer size={13} />
-              <span>Mega Print CMYK</span>
-            </button>
-          </div>
-
-          <div className="ranking-filter-pill-group">
-            <span className="ranking-filter-lbl">Período:</span>
-            {[
-              { id: 'all', label: 'Todo o Histórico' },
-              { id: 'month', label: 'Este Mês' },
-              { id: '30days', label: 'Últimos 30 Dias' },
-              { id: '90days', label: 'Últimos 90 Dias' },
-              { id: 'year', label: 'Este Ano' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`ranking-period-btn ${periodFilter === p.id ? 'is-active' : ''}`}
-                onClick={() => setPeriodFilter(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="ranking-toolbar-right">
-          {/* Filtro por Empresa (Select sincronizado) */}
-          <div className="ranking-select-wrap">
-            <Building size={14} />
-            <select
-              value={companyFilter}
-              onChange={(e) => setCompanyFilter(e.target.value)}
-              className="ranking-select"
-              title="Alternar Empresa / Sistema de Gamificação"
-            >
-              <option value="all">Todas as Empresas</option>
-              <option value="MegaFilmes">MegaFilmes</option>
-              <option value="Mega Print">Mega Print</option>
-            </select>
-          </div>
-
-          {isMegaPrintMode ? (
-            <>
-              {/* Filtro por Função / Cargo Mega Print */}
-              <div className="ranking-select-wrap">
-                <Users size={14} />
-                <select
-                  value={mpRoleFilter}
-                  onChange={(e) => setMpRoleFilter(e.target.value)}
-                  className="ranking-select"
-                  title="Filtrar por cargo / função do colaborador Mega Print"
-                >
-                  <option value="all">Todas Funções Mega Print ({mpAvailableRoles.length})</option>
-                  {mpAvailableRoles.map((r) => (
-                    <option key={r} value={r}>
-                      {MP_ROLE_ICONS_MAP[r] || ROLE_ICONS_MAP[r] || '🖨️'} {r}
-                    </option>
-                  ))}
-                </select>
+            {/* Linha 2: Busca rápida, Cargo/Função, Especialidade, Ordenação e Limpar */}
+            <div className="ranking-toolbar-controls-row">
+              <div className="ranking-search-wrap ranking-search-grow">
+                <Search size={14} />
+                <input
+                  type="text"
+                  placeholder="Buscar colaborador ou função..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="ranking-search-input"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    className="ranking-search-clear"
+                    onClick={() => setSearchTerm('')}
+                    title="Limpar busca"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
               </div>
 
-              {/* Filtro por Especialidade Mega Print */}
-              <div className="ranking-select-wrap">
-                <Briefcase size={14} />
-                <select
-                  value={mpSpecialtyFilter}
-                  onChange={(e) => setMpSpecialtyFilter(e.target.value)}
-                  className="ranking-select"
-                >
-                  <option value="all">Todas Especialidades ({MP_OFFICIAL_SPECIALTIES.length})</option>
-                  {MP_OFFICIAL_SPECIALTIES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.icon} {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Critério de Ordenação Mega Print */}
-              <div className="ranking-select-wrap">
-                <TrendingUp size={14} />
-                <select
-                  value={mpSortCriteria}
-                  onChange={(e) => setMpSortCriteria(e.target.value)}
-                  className="ranking-select"
-                >
-                  <option value="score">🏆 Maior Pontuação (XP CMYK)</option>
-                  <option value="sales">🛍️ Mais Vendas Fechadas</option>
-                  <option value="quotes">📄 Mais Orçamentos Emitidos</option>
-                  <option value="m2">📐 Maior Metragem (m²)</option>
-                  <option value="delivered">📦 Mais Entregas Concluídas</option>
-                  <option value="trophies">🏅 Mais Troféus Desbloqueados</option>
-                  <optgroup label="Classificar por Especialidade Gráfica:">
-                    {MP_OFFICIAL_SPECIALTIES.map((s) => (
-                      <option key={s.id} value={`spec_${s.id}`}>
-                        {s.icon} Maior XP: {s.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-
-              <button
-                type="button"
-                className="ranking-mp-refresh-btn"
-                onClick={loadMegaPrintGamificationData}
-                disabled={mpLoading}
-                title="Atualizar pontuações e vendas da Mega Print"
-              >
-                <RefreshCw size={14} className={mpLoading ? 'spin' : ''} />
-              </button>
-            </>
-          ) : (
-            <>
-              {/* Filtro por Modalidade / Função Oficial (MegaFilmes + Mega Print quando em Todas) */}
-              <div className="ranking-select-wrap">
-                <Briefcase size={14} />
-                <select
-                  value={roleFilter}
-                  onChange={(e) => setRoleFilter(e.target.value)}
-                  className="ranking-select"
-                >
-                  {companyFilter === 'MegaFilmes' ? (
-                    <>
-                      <option value="all">Todas as Funções ({OFFICIAL_COMPANY_ROLES.length})</option>
-                      {OFFICIAL_COMPANY_ROLES.map((r) => (
+              {isMegaPrintMode ? (
+                <>
+                  <div className="ranking-select-wrap">
+                    <Users size={14} />
+                    <select
+                      value={mpRoleFilter}
+                      onChange={(e) => setMpRoleFilter(e.target.value)}
+                      className="ranking-select"
+                      title="Filtrar por cargo / função do colaborador Mega Print"
+                    >
+                      <option value="all">Todas Funções Mega Print ({mpAvailableRoles.length})</option>
+                      {mpAvailableRoles.map((r) => (
                         <option key={r} value={r}>
-                          {ROLE_ICONS_MAP[r] || '💼'} {r}
+                          {MP_ROLE_ICONS_MAP[r] || ROLE_ICONS_MAP[r] || '🖨️'} {r}
                         </option>
                       ))}
-                    </>
-                  ) : (
-                    <>
-                      <option value="all">
-                        Todas as Funções ({OFFICIAL_COMPANY_ROLES.length + mpAvailableRoles.length + customTeamRoles.length})
-                      </option>
-                      <optgroup label={`🎬 Funções MegaFilmes (${OFFICIAL_COMPANY_ROLES.length})`}>
-                        {OFFICIAL_COMPANY_ROLES.map((r) => (
-                          <option key={`mf-${r}`} value={r}>
-                            {ROLE_ICONS_MAP[r] || '💼'} {r}
+                    </select>
+                  </div>
+
+                  <div className="ranking-select-wrap">
+                    <Briefcase size={14} />
+                    <select
+                      value={mpSpecialtyFilter}
+                      onChange={(e) => setMpSpecialtyFilter(e.target.value)}
+                      className="ranking-select"
+                    >
+                      <option value="all">Todas Especialidades ({MP_OFFICIAL_SPECIALTIES.length})</option>
+                      {MP_OFFICIAL_SPECIALTIES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.icon} {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="ranking-select-wrap">
+                    <TrendingUp size={14} />
+                    <select
+                      value={mpSortCriteria}
+                      onChange={(e) => setMpSortCriteria(e.target.value)}
+                      className="ranking-select"
+                    >
+                      <option value="score">🏆 Maior Pontuação (XP CMYK)</option>
+                      <option value="sales">🛍️ Mais Vendas Fechadas</option>
+                      <option value="quotes">📄 Mais Orçamentos Emitidos</option>
+                      <option value="m2">📐 Maior Metragem (m²)</option>
+                      <option value="delivered">📦 Mais Entregas Concluídas</option>
+                      <option value="trophies">🏅 Mais Troféus Desbloqueados</option>
+                      <optgroup label="Classificar por Especialidade Gráfica:">
+                        {MP_OFFICIAL_SPECIALTIES.map((s) => (
+                          <option key={s.id} value={`spec_${s.id}`}>
+                            {s.icon} Maior XP: {s.name}
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label={`🖨️ Funções Mega Print (${mpAvailableRoles.length})`}>
-                        {mpAvailableRoles
-                          .filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r))
-                          .map((r) => (
-                            <option key={`mp-${r}`} value={r}>
-                              {MP_ROLE_ICONS_MAP[r] || '🖨️'} {r}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="ranking-mp-refresh-btn"
+                    onClick={loadMegaPrintGamificationData}
+                    disabled={mpLoading}
+                    title="Atualizar pontuações e vendas da Mega Print"
+                  >
+                    <RefreshCw size={14} className={mpLoading ? 'spin' : ''} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="ranking-select-wrap">
+                    <Briefcase size={14} />
+                    <select
+                      value={roleFilter}
+                      onChange={(e) => setRoleFilter(e.target.value)}
+                      className="ranking-select"
+                    >
+                      {companyFilter === 'MegaFilmes' ? (
+                        <>
+                          <option value="all">Todas as Funções ({OFFICIAL_COMPANY_ROLES.length})</option>
+                          {OFFICIAL_COMPANY_ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {ROLE_ICONS_MAP[r] || '💼'} {r}
                             </option>
                           ))}
-                      </optgroup>
-                      {customTeamRoles.length > 0 && (
-                        <optgroup label={`✨ Outras Funções (${customTeamRoles.length})`}>
-                          {customTeamRoles.map((r) => (
-                            <option key={`cust-${r}`} value={r}>
-                              💼 {r}
-                            </option>
-                          ))}
-                        </optgroup>
+                        </>
+                      ) : (
+                        <>
+                          <option value="all">
+                            Todas as Funções ({OFFICIAL_COMPANY_ROLES.length + mpAvailableRoles.filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r)).length + customTeamRoles.length})
+                          </option>
+                          <optgroup label={`🎬 Funções MegaFilmes (${OFFICIAL_COMPANY_ROLES.length})`}>
+                            {OFFICIAL_COMPANY_ROLES.map((r) => (
+                              <option key={`mf-${r}`} value={r}>
+                                {ROLE_ICONS_MAP[r] || '💼'} {r}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label={`🖨️ Funções Mega Print (${mpAvailableRoles.filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r)).length})`}>
+                            {mpAvailableRoles
+                              .filter((r) => !OFFICIAL_COMPANY_ROLES.includes(r))
+                              .map((r) => (
+                                <option key={`mp-${r}`} value={r}>
+                                  {MP_ROLE_ICONS_MAP[r] || '🖨️'} {r}
+                                </option>
+                              ))}
+                          </optgroup>
+                          {customTeamRoles.length > 0 && (
+                            <optgroup label={`✨ Outras Funções (${customTeamRoles.length})`}>
+                              {customTeamRoles.map((r) => (
+                                <option key={`cust-${r}`} value={r}>
+                                  💼 {r}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </>
                       )}
-                    </>
-                  )}
-                </select>
-              </div>
+                    </select>
+                  </div>
 
-              {/* Critério de Ordenação MegaFilmes */}
-              <div className="ranking-select-wrap">
-                <TrendingUp size={14} />
-                <select
-                  value={sortCriteria}
-                  onChange={(e) => setSortCriteria(e.target.value)}
-                  className="ranking-select"
+                  <div className="ranking-select-wrap">
+                    <TrendingUp size={14} />
+                    <select
+                      value={sortCriteria}
+                      onChange={(e) => setSortCriteria(e.target.value)}
+                      className="ranking-select"
+                    >
+                      <option value="score">🏆 Maior Pontuação (Score XP)</option>
+                      <option value="missions">🎯 Mais Missões de Campo</option>
+                      <option value="driving">🚗 Mais Vezes Dirigindo</option>
+                      <option value="distance">🛣️ Mais Km Conduzidos</option>
+                      <option value="multiday">🧭 Mais Viagens Longas (+1 dia)</option>
+                      <option value="extrahours">⚡ Mais Horas Extras Dedicadas</option>
+                      <option value="completed">✅ Mais Missões Concluídas</option>
+                      <optgroup label="Classificar por Atuação em Função:">
+                        {OFFICIAL_COMPANY_ROLES.map((r) => (
+                          <option key={r} value={`role_${r}`}>
+                            {ROLE_ICONS_MAP[r] || '💼'} Mais Atuações: {r}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="ranking-reset-filters-btn"
+                  onClick={handleResetRankingFilters}
+                  title="Limpar todos os filtros ativos"
                 >
-                  <option value="score">🏆 Maior Pontuação (Score XP)</option>
-                  <option value="missions">🎯 Mais Missões de Campo</option>
-                  <option value="driving">🚗 Mais Vezes Dirigindo</option>
-                  <option value="distance">🛣️ Mais Km Conduzidos</option>
-                  <option value="multiday">🧭 Mais Viagens Longas (+1 dia)</option>
-                  <option value="extrahours">⚡ Mais Horas Extras Dedicadas</option>
-                  <option value="completed">✅ Mais Missões Concluídas</option>
-                  <optgroup label="Classificar por Atuação em Função:">
-                    {OFFICIAL_COMPANY_ROLES.map((r) => (
-                      <option key={r} value={`role_${r}`}>
-                        {ROLE_ICONS_MAP[r] || '💼'} Mais Atuações: {r}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-            </>
-          )}
-
-          {/* Campo de Busca Rápida */}
-          <div className="ranking-search-wrap">
-            <Search size={14} />
-            <input
-              type="text"
-              placeholder="Buscar colaborador ou função..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="ranking-search-input"
-            />
-            {searchTerm && (
-              <button className="ranking-search-clear" onClick={() => setSearchTerm('')}>
-                <X size={12} />
-              </button>
-            )}
+                  <RotateCcw size={13} />
+                  <span>Limpar</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {isMegaPrintMode ? (
         /* ============================================================== */
