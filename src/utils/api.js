@@ -743,5 +743,19 @@ export async function apiSeedMegaPrintDefaultItems() {
   });
 }
 
+export async function apiSaveMegaPrintPurchase(purchaseData) {
+  return await apiRequest('/megaprint.php?action=save_purchase', {
+    method: 'POST',
+    body: JSON.stringify(purchaseData),
+  });
+}
+
+export async function apiDeleteMegaPrintPurchase(purchaseId) {
+  return await apiRequest('/megaprint.php?action=delete_purchase', {
+    method: 'POST',
+    body: JSON.stringify({ id: purchaseId }),
+  });
+}
+
 
 

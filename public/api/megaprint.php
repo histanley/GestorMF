@@ -137,6 +137,31 @@ function ensureMegaPrintTables($db)
             $db->exec("ALTER TABLE megaprint_sales ADD COLUMN stage_history LONGTEXT NULL");
         } catch (Exception $e) {}
     });
+
+    // Migração V5 para controle de compras de materiais e insumos (Custo Real x Receita Gerada)
+    runVersionedMigration($db, 'schema_megaprint_v5_material_purchases', function ($db) {
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS megaprint_purchases (
+                id VARCHAR(64) PRIMARY KEY,
+                item_id VARCHAR(64) NULL,
+                material_name VARCHAR(191) NOT NULL,
+                category VARCHAR(64) NOT NULL DEFAULT 'Lonas & Banners',
+                supplier VARCHAR(191) NULL,
+                purchase_date DATE NOT NULL,
+                unit_type VARCHAR(16) NOT NULL DEFAULT 'm2',
+                quantity_bought DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+                total_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+                invoice_code VARCHAR(64) NULL,
+                notes TEXT NULL,
+                created_by VARCHAR(191) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_mp_purch_date (purchase_date),
+                INDEX idx_mp_purch_item (item_id),
+                INDEX idx_mp_purch_cat (category)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+    });
 }
 
 // Catálogo padrão profissional de produtos e serviços gráficos da Mega Print
@@ -717,12 +742,26 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     $stmtC = $db->query("SELECT * FROM megaprint_clients ORDER BY name ASC LIMIT 1000");
     $clients = $stmtC->fetchAll(PDO::FETCH_ASSOC);
 
+    // Compras de Materiais / Insumos
+    $purchases = [];
+    try {
+        $stmtP = $db->query("SELECT * FROM megaprint_purchases ORDER BY purchase_date DESC, created_at DESC LIMIT 1000");
+        $purchases = $stmtP->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($purchases as &$p) {
+            $p['quantity_bought'] = (float)$p['quantity_bought'];
+            $p['total_cost'] = (float)$p['total_cost'];
+        }
+    } catch (Exception $e) {
+        $purchases = [];
+    }
+
     jsonResponse([
         'success' => true,
         'quotes' => $quotes,
         'sales' => $sales,
         'items' => $items,
         'clients' => $clients,
+        'purchases' => $purchases,
     ]);
 }
 
@@ -1164,6 +1203,71 @@ if ($method === 'POST' && $action === 'seed_default_items') {
         'count' => count($items),
         'items' => $items
     ]);
+}
+
+// 13. SALVAR COMPRA DE MATERIAL / INSUMO (POST ?action=save_purchase)
+if ($method === 'POST' && $action === 'save_purchase') {
+    $user = requireAuth();
+    $data = json_decode(file_get_contents('php://input'), true);
+    if (!$data || empty($data['material_name'])) {
+        jsonError('Nome do material comprado é obrigatório.', 422);
+    }
+
+    $id = !empty($data['id']) ? $data['id'] : 'mpp-' . round(microtime(true) * 1000);
+    $purchaseDate = !empty($data['purchase_date']) ? $data['purchase_date'] : date('Y-m-d');
+    $qty = (float)($data['quantity_bought'] ?? 0);
+    $totalCost = (float)($data['total_cost'] ?? 0);
+
+    $stmt = $db->prepare("
+        INSERT INTO megaprint_purchases (
+            id, item_id, material_name, category, supplier, purchase_date,
+            unit_type, quantity_bought, total_cost, invoice_code, notes, created_by
+        ) VALUES (
+            :id, :item_id, :material_name, :category, :supplier, :purchase_date,
+            :unit_type, :quantity_bought, :total_cost, :invoice_code, :notes, :created_by
+        )
+        ON DUPLICATE KEY UPDATE
+            item_id = VALUES(item_id),
+            material_name = VALUES(material_name),
+            category = VALUES(category),
+            supplier = VALUES(supplier),
+            purchase_date = VALUES(purchase_date),
+            unit_type = VALUES(unit_type),
+            quantity_bought = VALUES(quantity_bought),
+            total_cost = VALUES(total_cost),
+            invoice_code = VALUES(invoice_code),
+            notes = VALUES(notes)
+    ");
+
+    $stmt->execute([
+        ':id' => $id,
+        ':item_id' => !empty($data['item_id']) ? $data['item_id'] : null,
+        ':material_name' => trim($data['material_name']),
+        ':category' => !empty($data['category']) ? trim($data['category']) : 'Outros Serviços',
+        ':supplier' => !empty($data['supplier']) ? trim($data['supplier']) : null,
+        ':purchase_date' => $purchaseDate,
+        ':unit_type' => !empty($data['unit_type']) ? $data['unit_type'] : 'm2',
+        ':quantity_bought' => $qty,
+        ':total_cost' => $totalCost,
+        ':invoice_code' => !empty($data['invoice_code']) ? trim($data['invoice_code']) : null,
+        ':notes' => $data['notes'] ?? null,
+        ':created_by' => $user['name'] ?? ($user['username'] ?? 'Gestor'),
+    ]);
+
+    jsonResponse(['success' => true, 'id' => $id, 'message' => 'Compra de material registrada com sucesso!']);
+}
+
+// 14. EXCLUIR COMPRA DE MATERIAL (POST ?action=delete_purchase)
+if ($method === 'POST' && $action === 'delete_purchase') {
+    $user = requireAuth();
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id = $data['id'] ?? '';
+    if (!$id) jsonError('ID da compra não informado.', 422);
+
+    $stmt = $db->prepare("DELETE FROM megaprint_purchases WHERE id = ?");
+    $stmt->execute([$id]);
+
+    jsonResponse(['success' => true, 'message' => 'Registro de compra removido com sucesso.']);
 }
 
 // Se nenhuma ação coincidir

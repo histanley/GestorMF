@@ -67264,3 +67264,202 @@ body.light-theme .notif-modern-empty strong {
     max-height: calc(100vh - 110px) !important;
   }
 }
+
+
+/* ==========================================================================
+   RELATÓRIOS MEGA PRINT: LUCRO/PREJUÍZO, MATERIAIS & DOCUMENTO OFICIAL PDF
+   ========================================================================== */
+.mpr-kpi-card.kpi-red {
+  border-color: rgba(239, 68, 68, 0.32);
+  background: linear-gradient(145deg, rgba(127, 29, 29, 0.25), rgba(15, 23, 42, 0.92));
+}
+
+.mpr-kpi-card.kpi-red .mpr-kpi-top svg,
+.mpr-kpi-card.kpi-red strong {
+  color: #f87171;
+}
+
+body.light-theme .mpr-kpi-card.kpi-red {
+  background: linear-gradient(145deg, #fef2f2, #ffffff);
+  border-color: #fecaca;
+}
+
+body.light-theme .mpr-kpi-card.kpi-red strong,
+body.light-theme .mpr-kpi-card.kpi-red .mpr-kpi-top svg {
+  color: #dc2626;
+}
+
+.text-red {
+  color: #f87171 !important;
+}
+
+body.light-theme .text-red {
+  color: #dc2626 !important;
+}
+
+.mpr-dre-table tr.dre-row-loss td {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+
+body.light-theme .mpr-dre-table tr.dre-row-loss td {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.mpr-table tr.mpr-row-loss td {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+body.light-theme .mpr-table tr.mpr-row-loss td {
+  background: #fef2f2;
+}
+
+.mpr-inline-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.mpr-inline-alert.is-warning {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fcd34d;
+}
+
+body.light-theme .mpr-inline-alert.is-warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.mpr-btn-add-purchase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.mpr-btn-add-purchase:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.mpr-mini-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mpr-mini-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+}
+
+.mpr-mini-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+body.light-theme .mpr-mini-btn {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+/* Modal de Compra de Material */
+.mpr-purchase-modal {
+  max-width: 720px;
+  width: 95vw;
+}
+
+.mpr-purchase-form {
+  padding: 18px 20px 20px;
+}
+
+.mpr-purchase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .mpr-purchase-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mpr-purchase-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+/* Documento Oficial PDF dos Relatórios */
+.mpr-doc-scope-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mpr-doc-scope-switch button {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mpr-doc-scope-switch button.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.mpr-doc-section {
+  margin-top: 14px;
+}
+
+.mpr-doc-section-title {
+  margin: 0 0 6px;
+  padding: 5px 10px;
+  border-left: 3px solid #0284c7;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  border-radius: 0 6px 6px 0;
+}

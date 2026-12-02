@@ -718,10 +718,10 @@ export default function MegaPrintManager({
           prev.map(s =>
             s.id === sale.id
               ? {
-                  ...s,
-                  production_status: nextStatus,
-                  stage_history: [...(Array.isArray(s.stage_history) ? s.stage_history : []), stageEvent],
-                }
+                ...s,
+                production_status: nextStatus,
+                stage_history: [...(Array.isArray(s.stage_history) ? s.stage_history : []), stageEvent],
+              }
               : s
           )
         );
@@ -766,12 +766,12 @@ export default function MegaPrintManager({
     setIsSavingArt(true);
     const stageEvent = artModalData.art_url && String(artModalData.art_url).trim()
       ? {
-          stage: 'Arte Anexada',
-          actorId: currentUser?.memberId || currentUser?.id || null,
-          actorName: currentUser?.name || 'Colaborador Mega Print',
-          actorRole: currentUser?.title || currentUser?.role || '',
-          timestamp: new Date().toISOString(),
-        }
+        stage: 'Arte Anexada',
+        actorId: currentUser?.memberId || currentUser?.id || null,
+        actorName: currentUser?.name || 'Colaborador Mega Print',
+        actorRole: currentUser?.title || currentUser?.role || '',
+        timestamp: new Date().toISOString(),
+      }
       : null;
     try {
       const res = await apiUpdateSaleStatus(selectedSaleForArt.id, {
