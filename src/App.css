@@ -65224,6 +65224,159 @@ body.light-theme .text-magenta-cmyk {
   color: #db2777;
 }
 
+/* ========================================================================== */
+/* MENU PRINCIPAL: DESTAQUE PERMANENTE DO BOTÃO "MEU ESPAÇO"                  */
+/* ========================================================================== */
+.tab-btn-meu-espaco {
+  position: relative !important;
+  isolation: isolate;
+  border: 1.5px solid transparent !important;
+  background-image:
+    linear-gradient(135deg, #1b173a 0%, #101930 100%),
+    linear-gradient(
+      90deg,
+      #8b5cf6 0%,
+      #06b6d4 28%,
+      #f59e0b 55%,
+      #ec4899 80%,
+      #8b5cf6 100%
+    ) !important;
+  background-origin: border-box !important;
+  background-clip: padding-box, border-box !important;
+  background-size: 100% 100%, 260% 100% !important;
+  animation: mpBtnCmykWave 5s linear infinite !important;
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+  box-shadow:
+    0 2px 12px rgba(139, 92, 246, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.tab-btn-meu-espaco::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #8b5cf6, #06b6d4, #f59e0b, #ec4899, #8b5cf6);
+  background-size: 260% 100%;
+  animation: mpBtnGlowWave 5s linear infinite;
+  filter: blur(6px);
+  opacity: 0.22;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.tab-btn-meu-espaco .tab-label {
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+}
+
+.tab-btn-meu-espaco .tab-icon-box {
+  background: rgba(168, 85, 247, 0.25) !important;
+  color: #fbbf24 !important;
+  border: 1px solid rgba(251, 191, 36, 0.42) !important;
+}
+
+.tab-btn-meu-espaco .tab-icon-box svg {
+  color: #fbbf24 !important;
+  stroke: #fbbf24 !important;
+}
+
+.tab-btn-meu-espaco:hover {
+  transform: translateY(-1px) !important;
+  box-shadow:
+    0 4px 16px rgba(139, 92, 246, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+.tab-btn-meu-espaco:hover::before {
+  opacity: 0.38;
+}
+
+/* Estado Ativo (quando já está na página Meu Espaço) */
+.tab-btn-meu-espaco.active {
+  background-image: none !important;
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%) !important;
+  border: 1.5px solid #fcd34d !important;
+  animation: none !important;
+  box-shadow:
+    0 4px 18px rgba(245, 158, 11, 0.45),
+    0 0 12px rgba(251, 191, 36, 0.3) !important;
+}
+
+.tab-btn-meu-espaco.active::before {
+  opacity: 0.35;
+  background: #f59e0b;
+  animation: none;
+}
+
+.tab-btn-meu-espaco.active .tab-label {
+  color: #090d16 !important;
+  font-weight: 800 !important;
+}
+
+.tab-btn-meu-espaco.active .tab-icon-box {
+  background: rgba(9, 13, 22, 0.16) !important;
+  border-color: rgba(9, 13, 22, 0.25) !important;
+  color: #090d16 !important;
+}
+
+.tab-btn-meu-espaco.active .tab-icon-box svg {
+  color: #090d16 !important;
+  stroke: #090d16 !important;
+}
+
+/* Light Theme */
+body.light-theme .tab-btn-meu-espaco {
+  background-image:
+    linear-gradient(135deg, #f5f3ff 0%, #eff6ff 100%),
+    linear-gradient(90deg, #8b5cf6 0%, #06b6d4 30%, #f59e0b 60%, #ec4899 85%, #8b5cf6 100%) !important;
+  box-shadow: 0 2px 10px rgba(139, 92, 246, 0.14) !important;
+}
+
+body.light-theme .tab-btn-meu-espaco::before {
+  opacity: 0.14;
+}
+
+body.light-theme .tab-btn-meu-espaco .tab-label {
+  color: #1e1b4b !important;
+  font-weight: 800 !important;
+}
+
+body.light-theme .tab-btn-meu-espaco .tab-icon-box {
+  background: #ede9fe !important;
+  border-color: rgba(139, 92, 246, 0.35) !important;
+  color: #7c3aed !important;
+}
+
+body.light-theme .tab-btn-meu-espaco .tab-icon-box svg {
+  color: #7c3aed !important;
+  stroke: #7c3aed !important;
+}
+
+body.light-theme .tab-btn-meu-espaco.active {
+  background-image: none !important;
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%) !important;
+  border-color: #d97706 !important;
+}
+
+body.light-theme .tab-btn-meu-espaco.active .tab-label {
+  color: #090d16 !important;
+}
+
+body.light-theme .tab-btn-meu-espaco.active .tab-icon-box {
+  background: rgba(9, 13, 22, 0.14) !important;
+  color: #090d16 !important;
+}
+
+body.light-theme .tab-btn-meu-espaco.active .tab-icon-box svg {
+  color: #090d16 !important;
+  stroke: #090d16 !important;
+}
+
+
 
 
 
