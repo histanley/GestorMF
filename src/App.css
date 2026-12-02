@@ -64002,16 +64002,41 @@ body.light-theme .cs-month-switcher span {
   gap: 1.25rem;
 }
 
-.mp-space-hero-card::before {
+.mp-space-hero-card::before,
+.mp-xp-modal-shell::before,
+.mp-space-panel::before,
+.mp-space-container .cs-section-block::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #06b6d4 0%, #ec4899 35%, #facc15 70%, #f97316 100%);
-  border-radius: 16px 16px 0 0;
-  z-index: 2;
+  height: 3.5px;
+  background: linear-gradient(
+    90deg,
+    #00AEEF 0%,
+    #6366f1 10%,
+    #EC008C 20%,
+    #f97316 32%,
+    #FFF200 42%,
+    #00AEEF 50%,
+    #6366f1 60%,
+    #EC008C 70%,
+    #f97316 82%,
+    #FFF200 92%,
+    #00AEEF 100%
+  );
+  background-size: 200% 100%;
+  animation: mpCmykWaveFlow 4s linear infinite;
+  box-shadow: 0 0 12px rgba(0, 174, 239, 0.5), 0 0 18px rgba(236, 0, 140, 0.4);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.mp-space-container .cs-section-block,
+.mp-space-panel {
+  position: relative;
+  overflow: hidden;
 }
 
 .mp-space-brand-pill {
@@ -65165,18 +65190,11 @@ body.light-theme .mcb-sub {
 
 .mp-xp-modal-shell {
   position: relative;
+  border-color: rgba(0, 174, 239, 0.28) !important;
 }
 
-.mp-xp-modal-shell::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #06b6d4 0%, #ec4899 45%, #facc15 80%, #10b981 100%);
-  border-radius: 18px 18px 0 0;
-  z-index: 4;
+body.light-theme .mp-xp-modal-shell {
+  border-color: rgba(8, 145, 178, 0.35) !important;
 }
 
 .mp-xp-modal-hero-cmyk {

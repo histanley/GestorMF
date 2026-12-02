@@ -1506,7 +1506,7 @@ export default function MegaPrintCollaboratorSpace({
       {/* ================================================================= */}
       {isFinancialModalOpen && (
         <div className="cs-modal-backdrop" onClick={() => setIsFinancialModalOpen(false)}>
-          <div className="cs-xp-modal-container cs-fin-modal-container" onClick={(e) => e.stopPropagation()}>
+          <div className="cs-xp-modal-container cs-fin-modal-container mp-xp-modal-shell" onClick={(e) => e.stopPropagation()}>
             <div className="cs-xp-modal-header">
               <div className="cs-xp-modal-header-left">
                 <div
