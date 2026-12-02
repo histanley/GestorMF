@@ -3775,6 +3775,7 @@ export default function App() {
             <MegaPrintCollaboratorSpace
               currentUser={currentUser}
               members={members}
+              missions={missions}
               quotes={megaPrintSnapshot.quotes}
               sales={megaPrintSnapshot.sales}
               items={megaPrintSnapshot.items}
