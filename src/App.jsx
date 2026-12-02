@@ -61,7 +61,7 @@ import UserMenu from './components/UserMenu';
 import UserProfileModal from './components/UserProfileModal';
 import PermissionsModal from './components/PermissionsModal';
 import ConfirmModal from './components/ConfirmModal';
-import NotificationsCenter from './components/NotificationsCenter';
+import NotificationsCenter, { isMegaPrintNotification, isNotificationVisibleForUser } from './components/NotificationsCenter';
 import SendMessageModal from './components/SendMessageModal';
 import { registerDialogListener, confirmDialog, alertDialog } from './utils/dialog';
 import { normalizeMissionMultiEditors } from './utils/postProduction';
@@ -354,28 +354,221 @@ export default function App() {
     activeQueueCount: 0,
   });
 
-  // Carrega dados da Mega Print no início para o colaborador Mega Print ter contadores e Meu Espaço prontos
+  const knownMegaPrintSalesRef = useRef(null);
+
+  // Carrega dados da Mega Print periodicamente para o colaborador Mega Print ter contadores, Meu Espaço e Notificações em tempo real
+  useEffect(() => {
+    if (!currentUser || !isMegaPrintOnlyUser) {
+      knownMegaPrintSalesRef.current = null;
+      return;
+    }
+    let active = true;
+
+    const loadMegaPrintSnapshot = () => {
+      apiGetMegaPrintData()
+        .then((res) => {
+          if (!active || !res || !res.success) return;
+          const salesArr = res.sales || [];
+          const activeQueueCount = salesArr.filter(
+            (s) => (s.production_status || 'Aguardando Arte') !== 'Entregue'
+          ).length;
+          setMegaPrintSnapshot({
+            quotes: res.quotes || [],
+            sales: salesArr,
+            items: res.items || [],
+            clients: res.clients || [],
+            activeQueueCount,
+          });
+        })
+        .catch(() => { });
+    };
+
+    loadMegaPrintSnapshot();
+    const mpInterval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        loadMegaPrintSnapshot();
+      }
+    }, 15000);
+
+    return () => {
+      active = false;
+      clearInterval(mpInterval);
+    };
+  }, [currentUser, isMegaPrintOnlyUser]);
+
+  // Isolamento rigoroso para colaboradores da Mega Print:
+  // remove imediatamente quaisquer notificações antigas de missões/frota/aluguéis do histórico local
   useEffect(() => {
     if (!currentUser || !isMegaPrintOnlyUser) return;
-    let active = true;
-    apiGetMegaPrintData()
-      .then((res) => {
-        if (!active || !res || !res.success) return;
-        const salesArr = res.sales || [];
-        const activeQueueCount = salesArr.filter(
-          (s) => (s.production_status || 'Aguardando Arte') !== 'Entregue'
-        ).length;
-        setMegaPrintSnapshot({
-          quotes: res.quotes || [],
-          sales: salesArr,
-          items: res.items || [],
-          clients: res.clients || [],
-          activeQueueCount,
-        });
-      })
-      .catch(() => { });
-    return () => { active = false; };
+    setNotifications((prev) => {
+      const filtered = prev.filter((n) =>
+        isNotificationVisibleForUser(n, { isMegaPrintOnly: true, canSeeRentals: false })
+      );
+      return filtered.length === prev.length ? prev : filtered;
+    });
   }, [currentUser, isMegaPrintOnlyUser]);
+
+  // Sincroniza notificações exclusivas da Mega Print (Novos Pedidos e Prazos de Entrega)
+  useEffect(() => {
+    if (!currentUser || !isMegaPrintOnlyUser) return;
+    const salesArr = Array.isArray(megaPrintSnapshot?.sales) ? megaPrintSnapshot.sales : [];
+    if (salesArr.length === 0) return;
+
+    let dismissedMpIds = new Set();
+    try {
+      const raw = localStorage.getItem('gestormf_dismissed_mp_notifs');
+      if (raw) dismissedMpIds = new Set(JSON.parse(raw));
+    } catch (e) { }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const todayMs = new Date(`${todayStr}T12:00:00`).getTime();
+
+    const prevKnown = knownMegaPrintSalesRef.current;
+    const newOrderNotifs = [];
+    const deadlineNotifs = [];
+    let hasNewlyPlacedOrder = false;
+
+    salesArr.forEach((sale) => {
+      const status = sale.production_status || 'Aguardando Arte';
+      const isDelivered = status === 'Entregue';
+      const saleCode = sale.code || `OS-${sale.id}`;
+      const clientLabel = sale.client_name || 'Cliente Balcão';
+      const deliveryRaw = sale.delivery_date ? String(sale.delivery_date).slice(0, 10) : '';
+      const deliveryLabel = deliveryRaw ? formatDateBR(deliveryRaw) : 'A definir';
+      const saleTs = sale.created_at
+        ? new Date(sale.created_at).getTime()
+        : sale.sale_date
+        ? new Date(`${String(sale.sale_date).slice(0, 10)}T09:00:00`).getTime()
+        : Date.now();
+
+      // 1. Notificação de Pedido Realizado (em tempo real ou pedidos recentes em aberto na carga inicial)
+      const orderNotifId = `mp-order-${sale.id}`;
+      const isKnown = prevKnown ? prevKnown.has(String(sale.id)) : false;
+      const isRecentOrOpen =
+        !isDelivered &&
+        (!saleTs || Date.now() - saleTs <= 7 * 24 * 60 * 60 * 1000 || status === 'Aguardando Arte');
+
+      if (!dismissedMpIds.has(orderNotifId)) {
+        if (prevKnown !== null && !isKnown && !isDelivered) {
+          hasNewlyPlacedOrder = true;
+          newOrderNotifs.push({
+            id: orderNotifId,
+            type: 'megaprint_order',
+            megaPrintCategory: 'order',
+            megaPrintSaleId: sale.id,
+            megaPrintCode: saleCode,
+            megaPrintClient: clientLabel,
+            title: `🛍️ Novo Pedido Mega Print: ${saleCode}`,
+            message: `${clientLabel} • Prazo: ${deliveryLabel}`,
+            details: `Etapa: ${status}${sale.seller_name ? ` • Vendedor: ${sale.seller_name}` : ''}`,
+            timestamp: Date.now(),
+            read: false,
+            isResolved: false,
+          });
+        } else if (prevKnown === null && isRecentOrOpen) {
+          newOrderNotifs.push({
+            id: orderNotifId,
+            type: 'megaprint_order',
+            megaPrintCategory: 'order',
+            megaPrintSaleId: sale.id,
+            megaPrintCode: saleCode,
+            megaPrintClient: clientLabel,
+            title: `🖨️ Pedido na Fila: ${saleCode}`,
+            message: `${clientLabel} • Prazo: ${deliveryLabel}`,
+            details: `Etapa: ${status}${sale.seller_name ? ` • Vendedor: ${sale.seller_name}` : ''}`,
+            timestamp: saleTs || Date.now(),
+            read: false,
+            isResolved: false,
+          });
+        }
+      }
+
+      // 2. Notificação de Prazo de Entrega (Atrasado, Hoje ou Amanhã)
+      if (!isDelivered && deliveryRaw && /^\d{4}-\d{2}-\d{2}$/.test(deliveryRaw)) {
+        const dueMs = new Date(`${deliveryRaw}T12:00:00`).getTime();
+        const diffDays = Math.round((dueMs - todayMs) / 86400000);
+        if (diffDays <= 1) {
+          const urgency = diffDays < 0 ? 'overdue' : diffDays === 0 ? 'today' : 'upcoming';
+          const deadlineId = `mp-deadline-${sale.id}-${urgency}`;
+          if (!dismissedMpIds.has(deadlineId)) {
+            const titleText =
+              urgency === 'overdue'
+                ? `🚨 Prazo Atrasado: ${saleCode}`
+                : urgency === 'today'
+                ? `⏰ Entrega Hoje: ${saleCode}`
+                : `📅 Entrega Amanhã: ${saleCode}`;
+            const diffMsg =
+              urgency === 'overdue'
+                ? `${clientLabel} — Venceu há ${Math.abs(diffDays)} dia(s) (${deliveryLabel}).`
+                : urgency === 'today'
+                ? `${clientLabel} — Entrega programada para hoje (${deliveryLabel}).`
+                : `${clientLabel} — Entrega prevista para amanhã (${deliveryLabel}).`;
+
+            deadlineNotifs.push({
+              id: deadlineId,
+              type: 'megaprint_deadline',
+              megaPrintCategory: 'deadline',
+              megaPrintUrgency: urgency,
+              megaPrintSaleId: sale.id,
+              megaPrintCode: saleCode,
+              megaPrintClient: clientLabel,
+              priority: urgency === 'overdue' ? 'URGENT' : 'NORMAL',
+              title: titleText,
+              message: diffMsg,
+              details: `Etapa atual: ${status}`,
+              timestamp: Date.now(),
+              read: false,
+              isResolved: false,
+            });
+          }
+        }
+      }
+    });
+
+    knownMegaPrintSalesRef.current = new Set(salesArr.map((s) => String(s.id)));
+
+    const deliveredIds = new Set(
+      salesArr
+        .filter((s) => (s.production_status || '') === 'Entregue')
+        .map((s) => String(s.id))
+    );
+
+    setNotifications((prev) => {
+      let changed = false;
+      const existingIds = new Set(prev.map((n) => n.id));
+
+      // Marca pedidos já entregues como resolvidos
+      const updatedPrev = prev.map((n) => {
+        if (n.megaPrintSaleId && deliveredIds.has(String(n.megaPrintSaleId)) && !n.isResolved) {
+          changed = true;
+          return {
+            ...n,
+            isResolved: true,
+            details: `✅ Pedido entregue (${n.megaPrintCode || ''}). Notificação liberada.`,
+          };
+        }
+        return n;
+      });
+
+      const toAdd = [...deadlineNotifs, ...newOrderNotifs].filter((n) => !existingIds.has(n.id));
+      if (toAdd.length === 0 && !changed) return prev;
+      return [...toAdd, ...updatedPrev];
+    });
+
+    if (hasNewlyPlacedOrder) {
+      playNotificationSound();
+      const firstNew = newOrderNotifs[0];
+      if (firstNew) {
+        sendPushNotification(firstNew.title, {
+          body: firstNew.message,
+          tag: firstNew.id,
+        });
+      }
+    }
+  }, [megaPrintSnapshot?.sales, currentUser, isMegaPrintOnlyUser]);
 
   // Protege e direciona abas conforme permissões:
   useEffect(() => {
@@ -569,16 +762,16 @@ export default function App() {
     try {
       const res = await apiGetMessages();
       if (res && res.success && Array.isArray(res.messages)) {
+        const canSeeRentals =
+          !isMegaPrintOnlyUser &&
+          ['ADMIN', 'MANAGER'].includes(currentUser?.role);
+
         setNotifications((prev) => {
           let hasNewUnread = false;
           const prevMsgIds = new Set(prev.filter((n) => n.type === 'system_message').map((n) => n.id));
-          const mappedMsgs = res.messages.map((m) => {
-            const notifId = m.id;
-            if (!m.isRead && !prevMsgIds.has(notifId)) {
-              hasNewUnread = true;
-            }
-            return {
-              id: notifId,
+          const mappedMsgs = res.messages
+            .map((m) => ({
+              id: m.id,
               type: 'system_message',
               title: m.title,
               message: m.message,
@@ -590,7 +783,18 @@ export default function App() {
               priority: m.priority,
               read: m.isRead,
               timestamp: new Date(m.createdAt).getTime(),
-            };
+            }))
+            .filter((msgObj) =>
+              isNotificationVisibleForUser(msgObj, {
+                isMegaPrintOnly: isMegaPrintOnlyUser,
+                canSeeRentals,
+              })
+            );
+
+          mappedMsgs.forEach((msgObj) => {
+            if (!msgObj.read && !prevMsgIds.has(msgObj.id)) {
+              hasNewUnread = true;
+            }
           });
 
           if (hasNewUnread) {
@@ -614,7 +818,7 @@ export default function App() {
         });
       }
     } catch (err) { }
-  }, [currentUser]);
+  }, [currentUser, isMegaPrintOnlyUser]);
 
   useEffect(() => {
     fetchServerMessages();
@@ -625,7 +829,7 @@ export default function App() {
   // Monitora continuamente materiais de pós-produção pendentes de aprovação da diretoria
   // Alerta o Administrador/Gestor imediatamente e repete a notificação a cada 30min até decisão
   useEffect(() => {
-    if (!currentUser || !Array.isArray(missions) || missions.length === 0) return;
+    if (!currentUser || isMegaPrintOnlyUser || !Array.isArray(missions) || missions.length === 0) return;
 
     // Dispara checagem imediata
     checkAndNotifyPendingPostProductions(missions, currentUser);
@@ -636,12 +840,12 @@ export default function App() {
     }, 30000);
 
     return () => clearInterval(ppCheckInterval);
-  }, [missions, currentUser]);
+  }, [missions, currentUser, isMegaPrintOnlyUser]);
 
   // Monitora continuamente locações/aluguéis que vencem hoje, amanhã ou estão em atraso
-  // Alerta toda a equipe com push notification, som e registra na central de notificações
+  // Alerta apenas usuários com acesso MegaFilmes/ADM (nunca colaboradores exclusivos da Mega Print)
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || isMegaPrintOnlyUser) return;
 
     let isMounted = true;
     const checkRentals = async () => {
@@ -823,12 +1027,27 @@ export default function App() {
       } catch (e) { }
     }
 
+    if (notif.megaPrintSaleId || notif.type === 'megaprint_order' || notif.type === 'megaprint_deadline') {
+      try {
+        const raw = localStorage.getItem('gestormf_dismissed_mp_notifs');
+        const set = new Set(raw ? JSON.parse(raw) : []);
+        set.add(notif.id);
+        localStorage.setItem('gestormf_dismissed_mp_notifs', JSON.stringify(Array.from(set)));
+      } catch (e) { }
+    }
+
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
   const handleClearAllNotifications = async () => {
-    const lockedCount = notifications.filter((n) => isNotificationLocked(n).locked).length;
-    const clearableCount = notifications.length - lockedCount;
+    const canSeeRentals =
+      !isMegaPrintOnlyUser &&
+      ['ADMIN', 'MANAGER'].includes(currentUser?.role);
+    const visibleList = notifications.filter((n) =>
+      isNotificationVisibleForUser(n, { isMegaPrintOnly: isMegaPrintOnlyUser, canSeeRentals })
+    );
+    const lockedCount = visibleList.filter((n) => isNotificationLocked(n).locked).length;
+    const clearableCount = visibleList.length - lockedCount;
 
     if (lockedCount > 0 && clearableCount === 0) {
       await alertDialog({
@@ -843,11 +1062,22 @@ export default function App() {
     apiDismissAllMessages().catch(() => { });
 
     try {
-      const activeMisIds = notifications.filter((n) => n.type === 'mission' && n.missionId).map((n) => n.missionId);
-      const raw = localStorage.getItem('gestormf_dismissed_missions');
-      const set = new Set(raw ? JSON.parse(raw) : []);
-      activeMisIds.forEach((id) => set.add(id));
-      localStorage.setItem('gestormf_dismissed_missions', JSON.stringify(Array.from(set)));
+      const activeMisIds = visibleList.filter((n) => n.type === 'mission' && n.missionId).map((n) => n.missionId);
+      if (activeMisIds.length > 0) {
+        const raw = localStorage.getItem('gestormf_dismissed_missions');
+        const set = new Set(raw ? JSON.parse(raw) : []);
+        activeMisIds.forEach((id) => set.add(id));
+        localStorage.setItem('gestormf_dismissed_missions', JSON.stringify(Array.from(set)));
+      }
+      const mpIds = visibleList
+        .filter((n) => n.megaPrintSaleId || n.type === 'megaprint_order' || n.type === 'megaprint_deadline')
+        .map((n) => n.id);
+      if (mpIds.length > 0) {
+        const rawMp = localStorage.getItem('gestormf_dismissed_mp_notifs');
+        const mpSet = new Set(rawMp ? JSON.parse(rawMp) : []);
+        mpIds.forEach((id) => mpSet.add(id));
+        localStorage.setItem('gestormf_dismissed_mp_notifs', JSON.stringify(Array.from(mpSet)));
+      }
     } catch (e) { }
 
     if (lockedCount > 0) {
@@ -864,6 +1094,18 @@ export default function App() {
   };
 
   const handleSelectNotification = (notif) => {
+    if (isMegaPrintNotification(notif)) {
+      setIsNotificationsOpen(false);
+      if (canAccessMegaPrint) {
+        setActiveTab('megaprint');
+        setMegaPrintSubTab('queue');
+      }
+      return;
+    }
+    if (isMegaPrintOnlyUser) {
+      setIsNotificationsOpen(false);
+      return;
+    }
     if (notif.rentalId || notif.type === 'rental') {
       setIsNotificationsOpen(false);
       if (canManageRentals) {
@@ -887,10 +1129,19 @@ export default function App() {
     }
   };
 
-  const unreadNotificationsCount = useMemo(
-    () => notifications.filter((n) => !n.read).length,
-    [notifications]
-  );
+  const unreadNotificationsCount = useMemo(() => {
+    const canSeeRentals =
+      !isMegaPrintOnlyUser &&
+      ['ADMIN', 'MANAGER'].includes(currentUser?.role);
+    return notifications.filter(
+      (n) =>
+        !n.read &&
+        isNotificationVisibleForUser(n, {
+          isMegaPrintOnly: isMegaPrintOnlyUser,
+          canSeeRentals,
+        })
+    ).length;
+  }, [notifications, isMegaPrintOnlyUser, currentUser?.role]);
 
   // Diálogo Global de Confirmação e Alertas Modernos
   const [activeDialog, setActiveDialog] = useState(null);
@@ -940,7 +1191,8 @@ export default function App() {
           setMissions(freshMissions);
 
           // Detecção de Novas Missões em Tempo Real para envio de Push Notification e Central de Notificações
-          if (knownMissionsRef.current !== null && currentUser) {
+          // Bloqueado para colaboradores exclusivos da Mega Print (que recebem apenas avisos Mega Print)
+          if (knownMissionsRef.current !== null && currentUser && !isMegaPrintOnlyUser) {
             const newMissions = freshMissions.filter(
               (m) => !knownMissionsRef.current.has(m.id)
             );
@@ -985,7 +1237,7 @@ export default function App() {
             if (createdNotifs.length > 0) {
               setNotifications((prev) => [...createdNotifs, ...prev]);
             }
-          } else if (knownMissionsRef.current === null && currentUser) {
+          } else if (knownMissionsRef.current === null && currentUser && !isMegaPrintOnlyUser) {
             // Carga inicial: Garante que missões ativas apareçam na Central de Notificações
             let dismissedMissions = new Set();
             try {
@@ -1022,7 +1274,7 @@ export default function App() {
           }
 
           // Notificações em Tempo Real para Transições Operacionais (Editor -> Gestor e Gestor -> Editor)
-          if (prevMissionsMapRef.current.size > 0 && currentUser) {
+          if (prevMissionsMapRef.current.size > 0 && currentUser && !isMegaPrintOnlyUser) {
             freshMissions.forEach((m) => {
               const prev = prevMissionsMapRef.current.get(m.id);
               if (!prev) return;
@@ -1158,7 +1410,7 @@ export default function App() {
       unsubscribeSync();
       clearInterval(fallbackPoll);
     };
-  }, [currentUser]);
+  }, [currentUser, isMegaPrintOnlyUser]);
 
   // Garante a sincronização automática de usuários e credenciais locais para o banco MySQL na HostGator
   useEffect(() => {
@@ -2559,9 +2811,9 @@ export default function App() {
     .filter((item) => item.telemetry.isReserveAlert);
 
   // Sincroniza alertas de combustível da frota na Central de Notificações
-  // REGRA DO USUÁRIO: NUNCA repete avisos de combustível já informados.
+  // REGRA DO USUÁRIO: NUNCA repete avisos de combustível já informados, e nunca exibe para colaboradores Mega Print.
   useEffect(() => {
-    if (reserveAlertVehicles.length > 0) {
+    if (!isMegaPrintOnlyUser && reserveAlertVehicles.length > 0) {
       setNotifications((prev) => {
         const newAlerts = [];
         reserveAlertVehicles.forEach((item) => {
@@ -2594,7 +2846,7 @@ export default function App() {
         return newAlerts.length > 0 ? [...newAlerts, ...prev] : prev;
       });
     }
-  }, [reserveAlertVehicles]);
+  }, [reserveAlertVehicles, isMegaPrintOnlyUser]);
 
   // Atualização dinâmica de status: Quando o veículo é abastecido ou a missão é concluída,
   // marca a notificação como resolvida e atualiza a mensagem liberando a exclusão!
@@ -2645,11 +2897,11 @@ export default function App() {
     });
   }, [vehicles, missions, settings]);
 
-  // Inicialização inteligente única na primeira execução (apenas para missões atribuídas ao usuário)
+  // Inicialização inteligente única na primeira execução (apenas para missões atribuídas ao usuário MegaFilmes)
   const hasCheckedSeedNotifsRef = useRef(false);
   useEffect(() => {
     const alreadySeeded = localStorage.getItem('gestormf_notifs_seeded_v1');
-    if (!hasCheckedSeedNotifsRef.current && !alreadySeeded && missions.length > 0 && currentUser) {
+    if (!isMegaPrintOnlyUser && !hasCheckedSeedNotifsRef.current && !alreadySeeded && missions.length > 0 && currentUser) {
       hasCheckedSeedNotifsRef.current = true;
       localStorage.setItem('gestormf_notifs_seeded_v1', 'true');
       setNotifications((prev) => {
@@ -2668,7 +2920,7 @@ export default function App() {
         }));
       });
     }
-  }, [missions, currentUser, isUserInMission]);
+  }, [missions, currentUser, isUserInMission, isMegaPrintOnlyUser]);
 
   // Solicitações de Horas Extras Pendentes para Administradores
   const pendingExtraHoursRequests = useMemo(() => {
@@ -3037,6 +3289,7 @@ export default function App() {
               <NotificationsCenter
                 notifications={notifications}
                 currentUser={currentUser}
+                isMegaPrintOnly={isMegaPrintOnlyUser}
                 onClose={() => setIsNotificationsOpen(false)}
                 onMarkAsRead={handleMarkAsRead}
                 onMarkAllAsRead={handleMarkAllAsRead}
