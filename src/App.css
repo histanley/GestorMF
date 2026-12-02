@@ -64229,9 +64229,15 @@ body.light-theme .cs-month-switcher span {
 }
 
 .mp-quests-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+@media (max-width: 1024px) {
+  .mp-quests-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mp-quest-item {

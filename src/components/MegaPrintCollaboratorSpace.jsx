@@ -22,7 +22,6 @@ import {
   Flame,
   Lock,
   ArrowRight,
-  Crown,
   Ruler,
   Briefcase,
   Package,
@@ -48,7 +47,6 @@ import {
   MP_TRACKS,
   MP_OFFICIAL_SPECIALTIES,
   calculateMegaPrintProfile,
-  buildMegaPrintLeaderboard,
   buildMegaPrintShopQuests
 } from '../utils/megaPrintGamification';
 import { alertDialog, confirmDialog } from '../utils/dialog';
@@ -700,18 +698,7 @@ export default function MegaPrintCollaboratorSpace({
     return calculateMegaPrintProfile(myMember, mpData);
   }, [myMember, mpData]);
 
-  const leaderboard = useMemo(() => buildMegaPrintLeaderboard(members, mpData), [members, mpData]);
   const shopQuests = useMemo(() => buildMegaPrintShopQuests({ quotes, sales }), [quotes, sales]);
-
-  const myRankPosition = useMemo(() => {
-    if (!myMember) return null;
-    const idx = leaderboard.findIndex(
-      (r) =>
-        String(r.id) === String(myMember.id) ||
-        r.name.trim().toLowerCase() === myMember.name.trim().toLowerCase()
-    );
-    return idx >= 0 ? idx + 1 : null;
-  }, [leaderboard, myMember]);
 
   // Edição da Chave PIX pessoal
   const [isEditingPix, setIsEditingPix] = useState(false);
@@ -829,11 +816,6 @@ export default function MegaPrintCollaboratorSpace({
                 <Printer size={11} />
                 Mega Print Comunicação Visual
               </span>
-              {myRankPosition && (
-                <span className="mp-space-rank-pill" title="Sua colocação no Ranking da Mega Print">
-                  <Crown size={11} /> #{myRankPosition} no Ranking
-                </span>
-              )}
             </div>
 
             <div className="cs-upc-roles-wrap">
@@ -1464,105 +1446,48 @@ export default function MegaPrintCollaboratorSpace({
       </div>
 
       {/* ================================================================= */}
-      {/* 4. DESAFIOS ATIVOS DA OFICINA + RANKING DA EQUIPE MEGA PRINT      */}
+      {/* 4. DESAFIOS ATIVOS DA OFICINA MEGA PRINT                          */}
       {/* ================================================================= */}
-      <div className="mp-space-grid-2">
-        <div className="mp-space-panel">
-          <div className="mp-space-panel-head">
-            <div>
-              <h3>
-                <Flame size={17} className="text-orange" /> Desafios Ativos da Gráfica
-              </h3>
-              <p>Cumpra missões reais da linha de produção Mega Print para ganhar mais XP CMYK.</p>
-            </div>
-          </div>
-
-          <div className="mp-quests-list">
-            {shopQuests.map((q) => (
-              <div key={q.id} className={`mp-quest-item ${q.isCompleted ? 'is-done' : ''}`}>
-                <div className="mp-quest-icon">{q.icon}</div>
-                <div className="mp-quest-body">
-                  <div className="mp-quest-top">
-                    <strong>{q.title}</strong>
-                    <span className="mp-quest-xp">{q.rewardXP}</span>
-                  </div>
-                  <p>{q.desc}</p>
-                </div>
-                {onNavigateMegaPrintTab && (
-                  <button
-                    type="button"
-                    className={`mp-quest-btn ${q.isCompleted ? 'done' : ''}`}
-                    onClick={() => onNavigateMegaPrintTab(q.targetTab)}
-                  >
-                    {q.isCompleted ? (
-                      <>
-                        <Check size={13} /> Em Dia
-                      </>
-                    ) : (
-                      <>
-                        {q.actionLabel} <ArrowRight size={13} />
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            ))}
+      <div className="mp-space-panel">
+        <div className="mp-space-panel-head">
+          <div>
+            <h3>
+              <Flame size={17} className="text-orange" /> Desafios Ativos da Gráfica
+            </h3>
+            <p>Cumpra missões reais da linha de produção Mega Print para ganhar mais XP CMYK.</p>
           </div>
         </div>
 
-        {/* RANKING DA EQUIPE MEGA PRINT */}
-        <div className="mp-space-panel">
-          <div className="mp-space-panel-head">
-            <div>
-              <h3>
-                <Trophy size={17} className="text-amber" /> Ranking da Equipe Mega Print
-              </h3>
-              <p>Classificação exclusiva da unidade gráfica por XP CMYK, vendas e metragem.</p>
+        <div className="mp-quests-list">
+          {shopQuests.map((q) => (
+            <div key={q.id} className={`mp-quest-item ${q.isCompleted ? 'is-done' : ''}`}>
+              <div className="mp-quest-icon">{q.icon}</div>
+              <div className="mp-quest-body">
+                <div className="mp-quest-top">
+                  <strong>{q.title}</strong>
+                  <span className="mp-quest-xp">{q.rewardXP}</span>
+                </div>
+                <p>{q.desc}</p>
+              </div>
+              {onNavigateMegaPrintTab && (
+                <button
+                  type="button"
+                  className={`mp-quest-btn ${q.isCompleted ? 'done' : ''}`}
+                  onClick={() => onNavigateMegaPrintTab(q.targetTab)}
+                >
+                  {q.isCompleted ? (
+                    <>
+                      <Check size={13} /> Em Dia
+                    </>
+                  ) : (
+                    <>
+                      {q.actionLabel} <ArrowRight size={13} />
+                    </>
+                  )}
+                </button>
+              )}
             </div>
-          </div>
-
-          {leaderboard.length === 0 ? (
-            <div className="mp-space-empty-inline">
-              Nenhum colaborador vinculado à Mega Print encontrado ainda.
-            </div>
-          ) : (
-            <div className="mp-leaderboard-list">
-              {leaderboard.map((row, idx) => {
-                const isMe =
-                  String(row.id) === String(myMember.id) ||
-                  row.name.trim().toLowerCase() === myMember.name.trim().toLowerCase();
-                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}º`;
-
-                return (
-                  <div key={row.id || row.name} className={`mp-lb-row ${isMe ? 'is-me' : ''}`}>
-                    <div className="mp-lb-rank">{medal}</div>
-                    <div className="mp-lb-avatar" style={{ borderColor: row.color }}>
-                      {row.photoUrl ? (
-                        <img src={row.photoUrl} alt={row.name} />
-                      ) : (
-                        <span>{row.name.slice(0, 2).toUpperCase()}</span>
-                      )}
-                    </div>
-                    <div className="mp-lb-info">
-                      <div className="mp-lb-name">
-                        <strong>{row.name}</strong>
-                        {isMe && <span className="mp-lb-you">Você</span>}
-                      </div>
-                      <span className="mp-lb-title" style={{ color: row.color }}>
-                        {row.icon} Nível {row.level} • {row.title}
-                      </span>
-                    </div>
-                    <div className="mp-lb-stats">
-                      <strong className="mp-lb-xp">{row.score} XP</strong>
-                      <small>
-                        {row.mySalesCount} vendas • {row.unlockedCount}/{row.totalAchievementsCount} troféus
-                      </small>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          ))}
         </div>
       </div>
 
