@@ -1744,15 +1744,15 @@ export default function TeamPerformanceRanking({
               onClick={(e) => e.stopPropagation()}
               style={{ maxWidth: '840px' }}
             >
-              <div className="modal-header">
+              <div className="modal-header ray-modal-header">
                 <div className="ray-header-info">
                   {/* Avatar com Halo Épico e Insígnia Oficial de Patente - Idêntico ao Meu Espaço */}
                   <div className="cs-upc-avatar-wrap ray-avatar-wrap">
                     <div
                       className="cs-upc-avatar ray-avatar-large"
                       style={{
-                        borderColor: '#f59e0b',
-                        boxShadow: '0 0 28px rgba(245, 158, 11, 0.45)',
+                        borderColor: detailTier.color || '#f59e0b',
+                        boxShadow: `0 0 26px ${detailTier.color ? detailTier.color + '55' : 'rgba(245, 158, 11, 0.45)'}`,
                       }}
                     >
                       {selectedMemberDetail.photoUrl ? (
@@ -1776,7 +1776,8 @@ export default function TeamPerformanceRanking({
                       <span className="cs-insignia-icon rai-icon">{detailTier.icon}</span>
                     </div>
                   </div>
-                  <div>
+
+                  <div className="ray-header-identity">
                     <div className="ray-title-row">
                       <h2>{selectedMemberDetail.name}</h2>
                       <span
@@ -1794,18 +1795,39 @@ export default function TeamPerformanceRanking({
                         <span className="ray-cnh-pill">🚗 CNH {selectedMemberDetail.cnhCategory || 'AB'}</span>
                       )}
                     </div>
-                    <div className="ray-roles-list">
-                      <span className="ray-role-main">💼 {selectedMemberDetail.role}</span>
-                      {Array.isArray(selectedMemberDetail.secondaryRoles) &&
-                        selectedMemberDetail.secondaryRoles.map((sr) => (
-                          <span key={sr} className="ray-sec-role">+{sr}</span>
-                        ))}
+
+                    <div className="ray-roles-block">
+                      <span className="ray-roles-section-lbl">Atribuições:</span>
+                      <div className="ray-roles-list">
+                        <span className="ray-role-main" title="Função Principal">
+                          <span className="ray-role-ico">
+                            {ROLE_ICONS_MAP[normalizeToOfficialRole(selectedMemberDetail.role)] || MP_ROLE_ICONS_MAP[selectedMemberDetail.role] || '💼'}
+                          </span>
+                          <span>{selectedMemberDetail.role}</span>
+                          <small className="ray-role-main-tag">Principal</small>
+                        </span>
+                        {Array.isArray(selectedMemberDetail.secondaryRoles) &&
+                          selectedMemberDetail.secondaryRoles.map((sr) => (
+                            <span key={sr} className="ray-sec-role" title={`Atribuição adicional: ${sr}`}>
+                              <span className="ray-sec-plus">+</span>
+                              <span>
+                                {ROLE_ICONS_MAP[normalizeToOfficialRole(sr)] || MP_ROLE_ICONS_MAP[sr] || ''} {sr}
+                              </span>
+                            </span>
+                          ))}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <button className="modal-close" onClick={() => setSelectedMemberDetail(null)}>
-                  ✕
+                <button
+                  type="button"
+                  className="modal-close ray-modal-close-btn"
+                  onClick={() => setSelectedMemberDetail(null)}
+                  title="Fechar Raio-X"
+                  aria-label="Fechar janela"
+                >
+                  <X size={17} />
                 </button>
               </div>
 
@@ -2060,30 +2082,30 @@ export default function TeamPerformanceRanking({
                     </div>
                   )}
                 </div>
+              </div>
 
-                {/* Rodapé do Modal */}
-                <div className="modal-footer" style={{ marginTop: '16px' }}>
-                  {onOpenEditMember && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => {
-                        const mem = selectedMemberDetail;
-                        setSelectedMemberDetail(null);
-                        onOpenEditMember(mem);
-                      }}
-                    >
-                      Editar Colaborador
-                    </button>
-                  )}
+              {/* Rodapé Fixo do Modal */}
+              <div className="modal-footer ray-modal-footer">
+                {onOpenEditMember && (
                   <button
                     type="button"
-                    className="btn-primary"
-                    onClick={() => setSelectedMemberDetail(null)}
+                    className="btn-secondary"
+                    onClick={() => {
+                      const mem = selectedMemberDetail;
+                      setSelectedMemberDetail(null);
+                      onOpenEditMember(mem);
+                    }}
                   >
-                    Fechar Raio-X
+                    Editar Colaborador
                   </button>
-                </div>
+                )}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setSelectedMemberDetail(null)}
+                >
+                  Fechar Raio-X
+                </button>
               </div>
             </div>
           </div>
