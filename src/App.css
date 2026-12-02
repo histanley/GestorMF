@@ -65591,3 +65591,19 @@ body.light-theme .dropdown-dept-tag.is-print-dept {
   border-color: #67e8f9 !important;
   color: #0e7490 !important;
 }
+
+/* Ajuste fino: Meu Espaço Mega Print centralizado com margens laterais idênticas ao Meu Espaço MegaFilmes */
+.mp-space-container {
+  max-width: 1200px !important;
+  width: 100%;
+  margin: 0 auto !important;
+  padding: 1rem !important;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .mp-space-container {
+    padding: 12px 12px 96px 12px !important;
+    max-width: 100% !important;
+  }
+}
