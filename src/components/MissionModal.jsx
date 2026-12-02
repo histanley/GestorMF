@@ -238,6 +238,7 @@ export default function MissionModal({
   fuelPricePerLiter,
   settings = null,
   vehicles = [],
+  archivedVehicles = [],
   members = [],
   missions = [],
   currentUser = null,
@@ -248,6 +249,12 @@ export default function MissionModal({
   // REGRA ESTRITA: Apenas Administradores podem ajustar valores de hora extra e remuneração
   const isAdmin = effectiveRole === ROLES.ADMIN;
   const fuelSettings = settings || (typeof fuelPricePerLiter === 'object' ? fuelPricePerLiter : { gasolinePricePerLiter: fuelPricePerLiter || 6.45, dieselPricePerLiter: 6.89 });
+  const allVehiclesPool = useMemo(() => {
+    const map = new Map();
+    archivedVehicles.forEach((v) => { if (v && v.id) map.set(v.id, v); });
+    vehicles.forEach((v) => { if (v && v.id) map.set(v.id, v); });
+    return Array.from(map.values());
+  }, [vehicles, archivedVehicles]);
   const [formData, setFormData] = useState({
     description: '',
     locationName: '',
@@ -505,7 +512,7 @@ export default function MissionModal({
     const validAllocs = allocations.filter((a) => a && a.vehicleId);
     if (validAllocs.length === 0) return [12];
     return validAllocs.map((a) => {
-      const v = vehicles.find((veh) => veh.id === a.vehicleId);
+      const v = allVehiclesPool.find((veh) => veh.id === a.vehicleId);
       return v?.autonomyKmPerLiter || 12;
     });
   };
@@ -514,7 +521,7 @@ export default function MissionModal({
   const getVehicleBreakdownsFromAllocations = (allocations = []) => {
     const validAllocs = allocations.filter((a) => a && a.vehicleId);
     return validAllocs.map((a) => {
-      const v = vehicles.find((veh) => veh.id === a.vehicleId);
+      const v = allVehiclesPool.find((veh) => veh.id === a.vehicleId);
       return {
         vehicle: v,
         autonomy: v?.autonomyKmPerLiter || 12,
@@ -526,7 +533,7 @@ export default function MissionModal({
   useEffect(() => {
     if (!isOpen) return;
     if (editingMission) {
-      const normalizedAllocs = getMissionAllocations(editingMission, vehicles, members);
+      const normalizedAllocs = getMissionAllocations(editingMission, allVehiclesPool, members);
       const initialAllocations =
         normalizedAllocs.length > 0
           ? normalizedAllocs.map((a) => ({
@@ -1017,9 +1024,9 @@ export default function MissionModal({
       return;
     }
 
-    // 2. Busca textual normal no Nominatim
+    // 2. Busca textual normal no Nominatim (com prioridade para a região da base)
     setIsSearchingAddress(true);
-    const results = await searchAddressNominatim(query);
+    const results = await searchAddressNominatim(query, baseLocation);
     setSearchResults(results);
     setSearchNoResultsPrompt(results.length === 0);
     setIsSearchingAddress(false);
@@ -1493,7 +1500,7 @@ export default function MissionModal({
 
   // Calcula o impacto detalhado no tanque e eventual excedente (> 1 tanque) para cada viatura alocada
   const allocBreakdowns = formData.vehicleAllocations.map((alloc) => {
-    const veh = vehicles.find((v) => v.id === alloc.vehicleId) || null;
+    const veh = allVehiclesPool.find((v) => v.id === alloc.vehicleId) || null;
     if (!veh) return null;
     const currentTelemetry = computeVehicleFuelTelemetry(
       veh,
@@ -1729,7 +1736,7 @@ export default function MissionModal({
       ? formData.vehicleAllocations
         .filter((a) => a && a.vehicleId)
         .map((a) => {
-          const veh = vehicles.find((v) => v.id === a.vehicleId);
+          const veh = allVehiclesPool.find((v) => v.id === a.vehicleId);
           const drv = members.find((m) => m.id === a.driverId);
           return {
             vehicleId: a.vehicleId,
@@ -3092,10 +3099,19 @@ export default function MissionModal({
 
                 <div className="calc-metric-box">
                   <span className="c-label"><Fuel size={12} /> Consumo Previsto</span>
-                  <strong className="c-value">{routeInfo.estimatedFuelLiters || 0} Litros</strong>
+                  <strong className="c-value">
+                    {routeInfo.estimatedFuelLiters || 0}{' '}
+                    {validBreakdowns.length > 0 && validBreakdowns.every((b) => isElectricVehicle(b.vehicle))
+                      ? 'kWh'
+                      : validBreakdowns.some((b) => isElectricVehicle(b.vehicle))
+                      ? 'L / kWh'
+                      : 'Litros'}
+                  </strong>
                   <small>
                     {activeVehiclesCount > 1
                       ? `Soma das ${activeVehiclesCount} viaturas alocadas`
+                      : validBreakdowns.length === 1 && isElectricVehicle(validBreakdowns[0]?.vehicle)
+                      ? 'Deduzido automaticamente da bateria'
                       : 'Deduzido automaticamente do tanque'}
                   </small>
                 </div>
@@ -3108,6 +3124,25 @@ export default function MissionModal({
                   </small>
                 </div>
               </div>
+
+              {/* Alerta não-bloqueante para rotas muito longas (>= 300 km ida e volta) */}
+              {currentTotalRoundTripKm >= 300 && (
+                <div
+                  className="excess-fuel-tank-banner"
+                  style={{
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    borderColor: 'rgba(245, 158, 11, 0.35)',
+                    marginBottom: anyExceedsFullTank ? 8 : 0,
+                  }}
+                >
+                  <div className="eft-header" style={{ color: '#fbbf24' }}>
+                    <AlertTriangle size={15} />
+                    <strong>
+                      Rota longa detectada ({currentTotalRoundTripKm.toLocaleString('pt-BR')} km ida/volta) — confirme se o endereço selecionado no mapa está na cidade correta.
+                    </strong>
+                  </div>
+                </div>
+              )}
 
               {/* ALERTA & CÁLCULO DE COMBUSTÍVEL / ENERGIA EXCEDENTE */}
               {anyExceedsFullTank && (
@@ -3385,6 +3420,17 @@ export default function MissionModal({
                                   </option>
                                 );
                               })}
+                              {alloc.vehicleId &&
+                                !vehicles.some((v) => v.id === alloc.vehicleId) &&
+                                (() => {
+                                  const archV = archivedVehicles.find((av) => av.id === alloc.vehicleId);
+                                  if (!archV) return null;
+                                  return (
+                                    <option key={archV.id} value={archV.id}>
+                                      📦 {archV.name} ({archV.plate}) • Baixada da Frota
+                                    </option>
+                                  );
+                                })()}
                             </select>
 
                             {vConflict && (

@@ -288,6 +288,23 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_VEHICLES;
   });
 
+  const [archivedVehicles, setArchivedVehicles] = useState(() => {
+    try {
+      const saved = localStorage.getItem('gestormf_archived_vehicles');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  // Lista combinada (Frota Ativa + Viaturas Baixadas) para preservar integralmente missões já finalizadas
+  const allVehicles = useMemo(() => {
+    const map = new Map();
+    archivedVehicles.forEach((v) => { if (v && v.id) map.set(v.id, v); });
+    vehicles.forEach((v) => { if (v && v.id) map.set(v.id, v); });
+    return Array.from(map.values());
+  }, [vehicles, archivedVehicles]);
+
   const [members, setMembers] = useState(() => {
     const saved = localStorage.getItem('gestormf_members');
     return saved ? JSON.parse(saved) : INITIAL_MEMBERS;
@@ -1094,6 +1111,9 @@ export default function App() {
         }
         if (vRes.success && Array.isArray(vRes.vehicles)) {
           setVehicles(vRes.vehicles);
+          if (Array.isArray(vRes.archivedVehicles)) {
+            setArchivedVehicles(vRes.archivedVehicles);
+          }
         }
         if (memRes.success && Array.isArray(memRes.members)) {
           setMembers(memRes.members);
@@ -1418,6 +1438,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('gestormf_vehicles', JSON.stringify(vehicles));
   }, [vehicles]);
+
+  useEffect(() => {
+    localStorage.setItem('gestormf_archived_vehicles', JSON.stringify(archivedVehicles));
+  }, [archivedVehicles]);
 
   useEffect(() => {
     localStorage.setItem('gestormf_members', JSON.stringify(members));
@@ -1989,11 +2013,13 @@ export default function App() {
   };
 
   const handleDeleteVehicle = async (vehId) => {
+    const targetVeh = vehicles.find((v) => v.id === vehId);
+    const label = targetVeh ? `${targetVeh.name} (${targetVeh.plate})` : 'esta viatura';
     const confirmed = await confirmDialog({
-      title: 'Excluir Viatura',
-      message: 'Tem certeza que deseja excluir esta viatura permanentemente?',
-      description: 'A viatura deixará de estar disponível para alocação em novas missões.',
-      confirmText: 'Sim, Excluir',
+      title: 'Remover Viatura da Frota Ativa',
+      message: `Tem certeza que deseja remover ${label} da frota ativa?`,
+      description: 'A viatura deixará de aparecer na frota ativa e para novas missões, mas todos os registros das missões já finalizadas e seu histórico serão preservados no sistema.',
+      confirmText: 'Sim, Remover da Frota',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
@@ -2006,18 +2032,77 @@ export default function App() {
       if (!res.success) {
         setVehicles(previous);
         await alertDialog({
-          title: 'Erro ao Excluir Viatura',
-          message: res.error || 'Falha ao excluir viatura no servidor.',
+          title: 'Erro ao Remover Viatura',
+          message: res.error || 'Falha ao remover viatura no servidor.',
           variant: 'danger',
         });
         return false;
+      }
+
+      // Garante snapshot no estado local das missões e mantém viatura no histórico de baixadas
+      if (targetVeh) {
+        const snapshotLabel = `${targetVeh.name} (${targetVeh.plate})`;
+        setMissions((prevMissions) =>
+          prevMissions.map((m) => {
+            const hasDirect = m.vehicleId === vehId;
+            const hasInAlloc =
+              Array.isArray(m.vehicleAllocations) &&
+              m.vehicleAllocations.some((a) => a && a.vehicleId === vehId);
+            if (!hasDirect && !hasInAlloc) return m;
+
+            const nextAllocs = Array.isArray(m.vehicleAllocations)
+              ? m.vehicleAllocations.map((a) =>
+                  a && a.vehicleId === vehId
+                    ? {
+                        ...a,
+                        vehicleName:
+                          a.vehicleName && a.vehicleName !== 'Viatura'
+                            ? a.vehicleName
+                            : snapshotLabel,
+                        fuelType: a.fuelType || targetVeh.fuelType,
+                      }
+                    : a
+                )
+              : m.vehicleAllocations;
+
+            return {
+              ...m,
+              vehicleNameDisplay:
+                m.vehicleNameDisplay &&
+                m.vehicleNameDisplay !== 'Viatura' &&
+                m.vehicleNameDisplay !== 'Não alocada'
+                  ? m.vehicleNameDisplay
+                  : snapshotLabel,
+              vehicleAllocations: nextAllocs,
+            };
+          })
+        );
+      }
+
+      if (res.archived) {
+        const archObj =
+          res.archivedVehicle ||
+          (targetVeh
+            ? {
+                ...targetVeh,
+                isArchived: true,
+                status: 'Baixada',
+                archivedAt: new Date().toISOString(),
+              }
+            : null);
+        if (archObj) {
+          setArchivedVehicles((prevArch) => [
+            ...prevArch.filter((av) => av.id !== archObj.id),
+            archObj,
+          ]);
+        }
       }
       return true;
     } catch (e) {
       setVehicles(previous);
       await alertDialog({
         title: 'Erro de Conexão',
-        message: 'Falha ao conectar com o servidor para excluir a viatura.',
+        message: 'Falha ao conectar com o servidor para remover a viatura.',
         variant: 'danger',
       });
       return false;
@@ -2379,10 +2464,12 @@ export default function App() {
   const handleResetDemoData = () => {
     setSettings(DEFAULT_SETTINGS);
     setVehicles([]);
+    setArchivedVehicles([]);
     setMembers([]);
     setMissions([]);
     setSelectedMissionId(null);
     localStorage.setItem('gestormf_vehicles', JSON.stringify([]));
+    localStorage.setItem('gestormf_archived_vehicles', JSON.stringify([]));
     localStorage.setItem('gestormf_members', JSON.stringify([]));
     localStorage.setItem('gestormf_missions', JSON.stringify([]));
     localStorage.setItem('gestormf_settings', JSON.stringify(DEFAULT_SETTINGS));
@@ -2396,7 +2483,11 @@ export default function App() {
 
   const handleImportData = (data) => {
     if (data.settings) setSettings(data.settings);
-    if (data.vehicles) setVehicles(data.vehicles);
+    if (data.vehicles) {
+      setVehicles(data.vehicles.filter((v) => !v.isArchived && !v.is_archived));
+      setArchivedVehicles(data.vehicles.filter((v) => v.isArchived || v.is_archived));
+    }
+    if (data.archivedVehicles) setArchivedVehicles(data.archivedVehicles);
     if (data.members) setMembers(data.members);
     if (data.missions) setMissions(data.missions);
   };
@@ -2979,6 +3070,7 @@ export default function App() {
           {/* Menu do Usuário Autenticado com Avatar e Níveis */}
           <UserMenu
             currentUser={currentUser}
+            isMegaPrintOnly={isMegaPrintOnlyUser}
             onLogout={handleLogout}
             onOpenSettings={() => setIsSettingsModalOpen(true)}
             onOpenProfile={() => setIsProfileModalOpen(true)}
@@ -3699,7 +3791,7 @@ export default function App() {
         {!isMegaPrintOnlyUser && activeTab === 'board' && (
           <ServiceBoard
             missions={missions}
-            vehicles={vehicles}
+            vehicles={allVehicles}
             members={members}
             baseLocation={settings.baseLocation}
             fuelPricePerLiter={settings.fuelPricePerLiter}
@@ -3729,6 +3821,7 @@ export default function App() {
         {activeTab === 'vehicles' && canManageFleetAndTeams && (
           <VehicleManager
             vehicles={vehicles}
+            archivedVehicles={archivedVehicles}
             missions={missions}
             members={members}
             fuelPricePerLiter={settings.fuelPricePerLiter}
@@ -3765,7 +3858,7 @@ export default function App() {
             currentUser={currentUser}
             members={members}
             missions={missions}
-            vehicles={vehicles}
+            vehicles={allVehicles}
             reserveAlertVehicles={reserveAlertVehicles}
             rentals={rentals}
             baseLocation={settings?.baseLocation}
@@ -3841,6 +3934,7 @@ export default function App() {
         fuelPricePerLiter={settings.fuelPricePerLiter}
         settings={settings}
         vehicles={vehicles}
+        archivedVehicles={archivedVehicles}
         members={members}
         missions={missions}
         currentUser={currentUser}
@@ -3852,7 +3946,7 @@ export default function App() {
         isOpen={Boolean(detailMission)}
         mission={detailMission}
         missions={missions}
-        vehicles={vehicles}
+        vehicles={allVehicles}
         members={members}
         baseLocation={settings.baseLocation}
         fuelPricePerLiter={settings.fuelPricePerLiter}
@@ -3896,7 +3990,7 @@ export default function App() {
         onResetDemoData={handleResetDemoData}
         onClearMissions={handleClearMissions}
         members={members}
-        allDataToExport={{ settings, vehicles, members, missions, roles }}
+        allDataToExport={{ settings, vehicles: allVehicles, members, missions, roles }}
         onImportData={handleImportData}
         roles={roles}
         onAddRole={handleAddRole}
@@ -3935,6 +4029,8 @@ export default function App() {
         isOpen={isPermissionsModalOpen}
         onClose={() => setIsPermissionsModalOpen(false)}
         currentRole={currentUser?.role}
+        isMegaPrintMember={isMegaPrintMember}
+        isMegaPrintOnly={isMegaPrintOnlyUser}
       />
 
       {/* Modal de Envio de Mensagens e Comunicados (Admin e Gestor -> Toda Equipe ou Individual) */}

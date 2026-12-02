@@ -582,8 +582,13 @@ export default function MissionDetailModal({
                     <span>
                       Viaturas Alocadas &amp; Motoristas ({detailAllocations.length} viatura
                       {detailAllocations.length !== 1 ? 's' : ''}) — Consumo Total:{' '}
-                      {mission.estimatedFuelLiters || 0} L (R${' '}
-                      {Number(mission.estimatedFuelCost || 0).toFixed(2)})
+                      {mission.estimatedFuelLiters || 0}{' '}
+                      {detailAllocations.length > 0 && detailAllocations.every((a) => a.vehicle && isElectricVehicle(a.vehicle))
+                        ? 'kWh'
+                        : detailAllocations.some((a) => a.vehicle && isElectricVehicle(a.vehicle))
+                        ? 'L / kWh'
+                        : 'L'}{' '}
+                      (R$ {Number(mission.estimatedFuelCost || 0).toFixed(2)})
                     </span>
                   </div>
 
@@ -629,6 +634,11 @@ export default function MissionDetailModal({
                                               <span className={`veh-fuel-badge ${getFuelTypeBadgeClass(v)}`} style={{ fontSize: '0.72rem', padding: '2px 6px', borderRadius: 4 }}>
                                                 {isElecDetail ? '⚡ Elétrico' : (v.fuelType || 'Gasolina').toLowerCase() === 'diesel' ? '🛢️ Diesel' : '⛽ Gasolina'}
                                               </span>
+                                              {v.isArchived && (
+                                                <span className="mdm-veh-archived-tag" style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: 4, background: 'rgba(245, 158, 11, 0.14)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.3)', fontWeight: 700 }}>
+                                                  📦 Baixada da Frota
+                                                </span>
+                                              )}
                                             </div>
                                           </div>
                                         </div>

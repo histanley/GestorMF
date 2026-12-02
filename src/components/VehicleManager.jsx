@@ -25,6 +25,8 @@ import {
   User,
   Users,
   Zap,
+  Package,
+  Search,
 } from 'lucide-react';
 import {
   getActiveMissionForVehicle,
@@ -48,6 +50,7 @@ import { confirmDialog, alertDialog } from '../utils/dialog';
 // =====================================================
 export default function VehicleManager({
   vehicles = [],
+  archivedVehicles = [],
   missions = [],
   members = [],
   fuelPricePerLiter = 6.45,
@@ -70,6 +73,8 @@ export default function VehicleManager({
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false);
   const [showFuelModal, setShowFuelModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showKmAuditModal, setShowKmAuditModal] = useState(false);
+  const [showArchivedSection, setShowArchivedSection] = useState(false);
   const [historyModalTab, setHistoryModalTab] = useState('missions'); // 'missions' | 'fuel'
   const [selectedVehicleForFuel, setSelectedVehicleForFuel] = useState(null);
   const [selectedVehicleForHistory, setSelectedVehicleForHistory] = useState(null);
@@ -356,14 +361,51 @@ export default function VehicleManager({
 
   const reserveVehicles = vehiclesWithTelemetry.filter((item) => item.telemetry.isReserveAlert);
 
-  // ---- Estatísticas Gerais da Frota ----
-  const totalSpent = vehicles.reduce((acc, v) => {
-    return acc + (v.fuelLogs || []).reduce((sub, f) => sub + (f.amountSpent || 0), 0);
+  const isMissionFinishedStatus = (m) => {
+    const st = String(m?.missionStatus || m?.status || '').toLowerCase().trim();
+    return st === 'concluída' || st === 'concluida' || st === 'finalizada' || st === 'finalizado';
+  };
+
+  // ---- Estatísticas Gerais da Frota (Separando Combustão [L] e Elétrico [kWh]) ----
+  const combustionVehicles = vehicles.filter((v) => !isElectricVehicle(v));
+  const electricVehicles = vehicles.filter((v) => isElectricVehicle(v));
+
+  const totalFuelSpent = combustionVehicles.reduce((acc, v) => {
+    return acc + (v.fuelLogs || []).reduce((sub, f) => sub + (parseFloat(f.amountSpent) || 0), 0);
   }, 0);
 
-  const totalLiters = vehicles.reduce((acc, v) => {
-    return acc + (v.fuelLogs || []).reduce((sub, f) => sub + (f.liters || 0), 0);
+  const totalFuelLiters = combustionVehicles.reduce((acc, v) => {
+    return acc + (v.fuelLogs || []).reduce((sub, f) => sub + (parseFloat(f.liters) || 0), 0);
   }, 0);
+
+  const fuelLogsCountTotal = combustionVehicles.reduce(
+    (acc, v) => acc + (v.fuelLogs || []).length,
+    0
+  );
+
+  const totalElectricSpent = electricVehicles.reduce((acc, v) => {
+    return acc + (v.fuelLogs || []).reduce((sub, f) => sub + (parseFloat(f.amountSpent) || 0), 0);
+  }, 0);
+
+  const totalElectricKwh = electricVehicles.reduce((acc, v) => {
+    return acc + (v.fuelLogs || []).reduce((sub, f) => sub + (parseFloat(f.liters) || 0), 0);
+  }, 0);
+
+  const electricLogsCountTotal = electricVehicles.reduce(
+    (acc, v) => acc + (v.fuelLogs || []).length,
+    0
+  );
+
+  const electricMissionsKm = parseFloat(
+    vehiclesWithTelemetry
+      .filter((item) => isElectricVehicle(item.vehicle))
+      .reduce((acc, item) => acc + (parseFloat(item.telemetry?.totalMissionsKm) || 0), 0)
+      .toFixed(1)
+  );
+
+  const avgCostPerKwh = totalElectricKwh > 0 ? totalElectricSpent / totalElectricKwh : 0;
+  const hasElectricVehicles =
+    electricVehicles.length > 0 || totalElectricSpent > 0 || totalElectricKwh > 0;
 
   const disponiveis = vehicles.filter(
     (v) => v.status === 'Disponível' && !getMissionForVehicle(v)
@@ -373,12 +415,32 @@ export default function VehicleManager({
     (v) => v.status === 'Em Missão' || getMissionForVehicle(v)
   ).length;
 
-  // Calcula KM total percorrido em missões por todas as viaturas
+  // Calcula KM total percorrido em missões por todas as viaturas ativas + quebra Concluídas vs Agendadas
   const totalKmMissoes = parseFloat(
     vehiclesWithTelemetry
       .reduce((acc, item) => acc + (parseFloat(item.telemetry?.totalMissionsKm) || 0), 0)
       .toFixed(1)
   );
+
+  const kmBreakdownActive = vehicles.reduce(
+    (acc, v) => {
+      const vMissions = getVehicleMissions(v);
+      vMissions.forEach((m) => {
+        const km = getMissionTotalKm(m);
+        if (km > 0) {
+          if (isMissionFinishedStatus(m)) acc.finished += km;
+          else acc.scheduled += km;
+        }
+      });
+      return acc;
+    },
+    { finished: 0, scheduled: 0 }
+  );
+
+  const archivedWithTelemetry = archivedVehicles.map((v) => ({
+    vehicle: v,
+    telemetry: computeVehicleFuelTelemetry(v, missions, fuelSettings),
+  }));
 
   // Odômetro total acumulado da frota (odômetro base + km das missões)
   const totalKmOdometroFrota = parseFloat(
@@ -406,7 +468,7 @@ export default function VehicleManager({
         )}
       </div>
 
-      {/* BANNER GLOBAL DE ALERTA DE RESERVA DE COMBUSTÍVEL (<= 10%) */}
+      {/* BANNER GLOBAL DE ALERTA DE RESERVA DE COMBUSTÍVEL / BATERIA (<= 10%) */}
       {reserveVehicles.length > 0 && (
         <div className="fleet-reserve-alert-banner">
           <div className="frab-icon">
@@ -414,35 +476,40 @@ export default function VehicleManager({
           </div>
           <div className="frab-content">
             <strong>
-              🚨 ALERTA DE RESERVA DE COMBUSTÍVEL ({reserveVehicles.length} viatura
-              {reserveVehicles.length > 1 ? 's' : ''} com tanque ≤ 10%) — ABASTECIMENTO IMEDIATO NECESSÁRIO!
+              🚨 ALERTA DE RESERVA / BATERIA BAIXA ({reserveVehicles.length} viatura
+              {reserveVehicles.length > 1 ? 's' : ''} com nível ≤ 10%) — AÇÃO IMEDIATA NECESSÁRIA!
             </strong>
             <div className="frab-vehicles-list">
-              {reserveVehicles.map(({ vehicle: rv, telemetry: rt }) => (
-                <div key={rv.id} className="frab-veh-chip">
-                  <span>
-                    <strong>{rv.name}</strong> ({rv.plate}) — Restam apenas{' '}
-                    <strong>
-                      {rt.currentLiters} L ({rt.currentPercent}%)
-                    </strong>{' '}
-                    de {rt.tankCapacity} L (~{rt.remainingRangeKm} km)
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-frab-refuel"
-                    onClick={() => handleOpenFuelModal(rv)}
-                  >
-                    <Fuel size={13} /> Abastecer Agora
-                  </button>
-                </div>
-              ))}
+              {reserveVehicles.map(({ vehicle: rv, telemetry: rt }) => {
+                const isElecR = isElectricVehicle(rv);
+                const unitR = isElecR ? 'kWh' : 'L';
+                return (
+                  <div key={rv.id} className="frab-veh-chip">
+                    <span>
+                      <strong>{rv.name}</strong> ({rv.plate}) — Restam apenas{' '}
+                      <strong>
+                        {rt.currentLiters} {unitR} ({rt.currentPercent}%)
+                      </strong>{' '}
+                      de {rt.tankCapacity} {unitR} (~{rt.remainingRangeKm} km)
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-frab-refuel"
+                      onClick={() => handleOpenFuelModal(rv)}
+                    >
+                      {isElecR ? <Zap size={13} /> : <Fuel size={13} />}{' '}
+                      {isElecR ? 'Recarregar Agora' : 'Abastecer Agora'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
 
       {/* KPIs de Resumo da Frota */}
-      <div className="fleet-kpi-grid">
+      <div className={`fleet-kpi-grid ${canViewFinancialKpis && hasElectricVehicles ? 'fleet-kpi-grid-8' : ''}`}>
         <div className="kpi-card kpi-gold">
           <div className="kpi-icon-box bg-gold">
             <Car size={20} />
@@ -450,6 +517,11 @@ export default function VehicleManager({
           <div className="kpi-content">
             <span className="kpi-label">Total da Frota</span>
             <span className="kpi-value">{vehicles.length} Veículos</span>
+            {hasElectricVehicles && (
+              <span className="kpi-sub-detail">
+                ⚡ {electricVehicles.length} elétr. • ⛽ {combustionVehicles.length} combustão
+              </span>
+            )}
           </div>
         </div>
 
@@ -479,41 +551,102 @@ export default function VehicleManager({
         {canViewFinancialKpis && (
           <>
             <div
-              className="kpi-card kpi-purple"
-              title={`Total percorrido em missões por todas as viaturas: ${totalKmMissoes.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km (Odômetro total da frota: ${totalKmOdometroFrota.toLocaleString('pt-BR')} km)`}
+              className="kpi-card kpi-purple kpi-clickable"
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowKmAuditModal(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setShowKmAuditModal(true);
+                }
+              }}
+              title={`Clique para auditar todas as missões por viatura (${totalKmMissoes.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km • Odômetro total: ${totalKmOdometroFrota.toLocaleString('pt-BR')} km)`}
             >
               <div className="kpi-icon-box bg-purple">
                 <Gauge size={20} />
               </div>
               <div className="kpi-content">
-                <span className="kpi-label">KM em Missões</span>
+                <span className="kpi-label">
+                  KM em Missões <Search size={11} className="kpi-audit-icon" />
+                </span>
                 <span className="kpi-value">
                   {totalKmMissoes.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+                </span>
+                <span className="kpi-sub-detail">
+                  ✓ {kmBreakdownActive.finished.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} concl. • 📅 {kmBreakdownActive.scheduled.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} agend.
                 </span>
               </div>
             </div>
 
-            <div className="kpi-card kpi-green">
+            <div className="kpi-card kpi-green" title="Total gasto em abastecimentos de viaturas a Gasolina e Diesel">
               <div className="kpi-icon-box bg-green">
                 <DollarSign size={20} />
               </div>
               <div className="kpi-content">
                 <span className="kpi-label">Gasto Combustível</span>
                 <span className="kpi-value">
-                  R$ {totalSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  R$ {totalFuelSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                </span>
+                <span className="kpi-sub-detail">
+                  {fuelLogsCountTotal} abast. (Gasolina / Diesel)
                 </span>
               </div>
             </div>
 
-            <div className="kpi-card kpi-blue">
+            <div className="kpi-card kpi-blue" title="Volume real abastecido em Litros (somente Gasolina e Diesel)">
               <div className="kpi-icon-box bg-blue">
                 <Fuel size={20} />
               </div>
               <div className="kpi-content">
                 <span className="kpi-label">Volume Abastecido</span>
-                <span className="kpi-value">{totalLiters.toFixed(1)} Litros</span>
+                <span className="kpi-value">
+                  {totalFuelLiters.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Litros
+                </span>
+                <span className="kpi-sub-detail">Somente frota a combustão</span>
               </div>
             </div>
+
+            {hasElectricVehicles && (
+              <>
+                <div
+                  className="kpi-card kpi-ev"
+                  title="Total gasto com recargas elétricas das viaturas 100% elétricas"
+                >
+                  <div className="kpi-icon-box bg-ev">
+                    <Zap size={20} />
+                  </div>
+                  <div className="kpi-content">
+                    <span className="kpi-label">Gasto Recarga (EV)</span>
+                    <span className="kpi-value">
+                      R$ {totalElectricSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                    </span>
+                    <span className="kpi-sub-detail">
+                      ⚡ {electricLogsCountTotal} recarga{electricLogsCountTotal !== 1 ? 's' : ''} • {electricVehicles.length} veículo{electricVehicles.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className="kpi-card kpi-cyan-ev"
+                  title="Total de energia elétrica (kWh) recarregada e distância percorrida em missões elétricas"
+                >
+                  <div className="kpi-icon-box bg-cyan-ev">
+                    <Zap size={20} />
+                  </div>
+                  <div className="kpi-content">
+                    <span className="kpi-label">Energia Recarregada</span>
+                    <span className="kpi-value">
+                      {totalElectricKwh.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kWh
+                    </span>
+                    <span className="kpi-sub-detail">
+                      {avgCostPerKwh > 0 ? `Média R$ ${avgCostPerKwh.toFixed(2)}/kWh • ` : ''}
+                      {electricMissionsKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km rodados
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
@@ -928,20 +1061,8 @@ export default function VehicleManager({
                 {canDeleteVehicle && (
                   <button
                     className="btn-icon-action text-danger"
-                    onClick={async () => {
-                      const confirmed = await confirmDialog({
-                        title: 'Excluir Viatura',
-                        message: `Deseja remover a viatura ${v.name} (${v.plate})?`,
-                        description: 'Todos os registros de consumo e histórico desta viatura serão desvinculados.',
-                        confirmText: 'Excluir Viatura',
-                        cancelText: 'Cancelar',
-                        variant: 'danger',
-                      });
-                      if (confirmed) {
-                        onDeleteVehicle(v.id);
-                      }
-                    }}
-                    title="Excluir Viatura"
+                    onClick={() => onDeleteVehicle && onDeleteVehicle(v.id)}
+                    title="Remover da Frota Ativa (preserva missões finalizadas)"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -1067,6 +1188,78 @@ export default function VehicleManager({
             );
           })}
       </div>
+
+      {/* Seção Retrátil de Viaturas Baixadas / Fora da Frota (Missões Finalizadas Preservadas) */}
+      {archivedWithTelemetry.length > 0 && (
+        <div className="archived-vehicles-section">
+          <button
+            type="button"
+            className="archived-vehicles-toggle"
+            onClick={() => setShowArchivedSection((prev) => !prev)}
+          >
+            <div className="avt-left">
+              <Package size={16} />
+              <span>
+                Viaturas Baixadas / Fora da Frota ({archivedWithTelemetry.length})
+              </span>
+              <small>Registros de missões já finalizadas e histórico mantidos intactos</small>
+            </div>
+            {showArchivedSection ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+
+          {showArchivedSection && (
+            <div className="archived-vehicles-grid">
+              {archivedWithTelemetry.map(({ vehicle: av, telemetry: atel }) => {
+                const isElecArch = isElectricVehicle(av);
+                const unitArch = isElecArch ? 'kWh' : 'L';
+                const avMissions = getVehicleMissions(av);
+                const finishedCount = avMissions.filter(isMissionFinishedStatus).length;
+                const logsArr = av.fuelLogs || [];
+                const spentArch = logsArr.reduce((s, f) => s + (parseFloat(f.amountSpent) || 0), 0);
+                const volArch = logsArr.reduce((s, f) => s + (parseFloat(f.liters) || 0), 0);
+
+                return (
+                  <div key={av.id} className="archived-vehicle-card">
+                    <div className="avc-header">
+                      <div>
+                        <span className="avc-badge">📦 Baixada da Frota</span>
+                        <h4>{av.name}</h4>
+                        <span className="veh-plate-badge">{av.plate}</span>
+                      </div>
+                      <span className={`veh-fuel-badge ${getFuelTypeBadgeClass(av)}`}>
+                        {isElecArch ? '⚡ Elétrico' : (av.fuelType || '').toLowerCase() === 'diesel' ? '🛢️ Diesel' : '⛽ Gasolina'}
+                      </span>
+                    </div>
+
+                    <div className="avc-metrics">
+                      <div>
+                        <span>Missões Pres.</span>
+                        <strong>{avMissions.length} ({finishedCount} concl.)</strong>
+                      </div>
+                      <div>
+                        <span>KM Registrado</span>
+                        <strong>{atel.totalMissionsKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</strong>
+                      </div>
+                      <div>
+                        <span>{isElecArch ? 'Recargas' : 'Abastec.'}</span>
+                        <strong>R$ {spentArch.toFixed(2)} ({volArch.toFixed(1)} {unitArch})</strong>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn-history-action avc-history-btn"
+                      onClick={() => handleOpenHistory(av, 'missions')}
+                    >
+                      <History size={13} /> Ver Histórico Completo ({avMissions.length})
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* =============================================================== */}
       {/* Modal de Cadastro / Edição de Viatura                           */}
@@ -1460,8 +1653,10 @@ export default function VehicleManager({
       {/* Modal de Histórico Completo da Viatura: Missões & Abastecimentos */}
       {/* =============================================================== */}
       {showHistoryModal && selectedVehicleForHistory && (() => {
-        // Busca versão atualizada da viatura no array de vehicles
-        const vehData = vehicles.find((v) => v.id === selectedVehicleForHistory.id) || selectedVehicleForHistory;
+        // Busca versão atualizada da viatura (ativa ou baixada da frota)
+        const vehData =
+          [...vehicles, ...archivedVehicles].find((v) => v.id === selectedVehicleForHistory.id) ||
+          selectedVehicleForHistory;
         const isElecHist = isElectricVehicle(vehData);
         const unitHist = isElecHist ? 'kWh' : 'L';
         const actionNounHist = isElecHist ? 'Recarga' : 'Abastecimento';
@@ -1729,7 +1924,7 @@ export default function VehicleManager({
               </div>
 
               <div className="modal-footer veh-history-modal-footer">
-                {canFuelVehicle && (
+                {canFuelVehicle && !vehData.isArchived && (
                   <button
                     type="button"
                     className="btn-veh-action-fuel"
@@ -1748,6 +1943,225 @@ export default function VehicleManager({
                   onClick={() => setShowHistoryModal(false)}
                 >
                   Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* =============================================================== */}
+      {/* Modal de Auditoria de KM em Missões, Combustível & Recargas EV  */}
+      {/* =============================================================== */}
+      {showKmAuditModal && (() => {
+        const allAuditPool = [...vehicles, ...archivedVehicles];
+        const perVehicleAudit = allAuditPool.map((v) => {
+          const isElecV = isElectricVehicle(v);
+          const unitV = isElecV ? 'kWh' : 'L';
+          const vMissions = getVehicleMissions(v);
+          const finishedM = vMissions.filter(isMissionFinishedStatus);
+          const scheduledM = vMissions.filter((m) => !isMissionFinishedStatus(m));
+          const finishedKm = finishedM.reduce((s, m) => s + getMissionTotalKm(m), 0);
+          const scheduledKm = scheduledM.reduce((s, m) => s + getMissionTotalKm(m), 0);
+          const logs = v.fuelLogs || [];
+          const spent = logs.reduce((s, l) => s + (parseFloat(l.amountSpent) || 0), 0);
+          const volume = logs.reduce((s, l) => s + (parseFloat(l.liters) || 0), 0);
+
+          return {
+            vehicle: v,
+            isElec: isElecV,
+            unit: unitV,
+            totalMissions: vMissions.length,
+            finishedCount: finishedM.length,
+            scheduledCount: scheduledM.length,
+            finishedKm: parseFloat(finishedKm.toFixed(1)),
+            scheduledKm: parseFloat(scheduledKm.toFixed(1)),
+            totalKm: parseFloat((finishedKm + scheduledKm).toFixed(1)),
+            spent,
+            volume: parseFloat(volume.toFixed(2)),
+            logsCount: logs.length,
+          };
+        });
+
+        // Coleta todas as missões não canceladas ligadas às viaturas, ordenadas do maior KM para o menor
+        const missionKmRows = (missions || [])
+          .filter((m) => {
+            if (!m || m.missionStatus === 'Cancelada') return false;
+            const tType = m.transportType || m.transport_type || 'company_vehicle';
+            if (tType === 'client_vehicle' || tType === 'no_vehicle') return false;
+            return getMissionTotalKm(m) > 0;
+          })
+          .map((m) => {
+            const matchedVeh = allAuditPool.find((v) => isVehicleInMission(v, m));
+            return {
+              mission: m,
+              kmTotal: getMissionTotalKm(m),
+              kmOneWay: parseFloat(m.distanceKm) || 0,
+              vehicleLabel: matchedVeh
+                ? `${matchedVeh.name} (${matchedVeh.plate})${matchedVeh.isArchived ? ' • Baixada' : ''}`
+                : m.vehicleNameDisplay || 'Viatura não identificada',
+              isFinished: isMissionFinishedStatus(m),
+            };
+          })
+          .sort((a, b) => b.kmTotal - a.kmTotal);
+
+        return (
+          <div className="modal-overlay" onClick={() => setShowKmAuditModal(false)}>
+            <div className="modal-box modal-box-large veh-km-audit-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <div className="modal-title-group">
+                  <div className="modal-icon-badge" style={{ background: 'rgba(168, 85, 247, 0.16)', color: '#c084fc' }}>
+                    <Gauge size={20} />
+                  </div>
+                  <div>
+                    <h2>Auditoria de KM em Missões, Combustível &amp; Recargas EV</h2>
+                    <p>Conferência detalhada de quilometragem concluída vs agendada por viatura e por missão</p>
+                  </div>
+                </div>
+                <button type="button" className="modal-close" onClick={() => setShowKmAuditModal(false)}>✕</button>
+              </div>
+
+              <div className="modal-body veh-km-audit-body">
+                {/* Resumo de Conferência */}
+                <div className="km-audit-summary-strip">
+                  <div className="kas-pill kas-purple">
+                    <span>Total Frota Ativa</span>
+                    <strong>{totalKmMissoes.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
+                  </div>
+                  <div className="kas-pill kas-green">
+                    <span>✓ Missões Concluídas</span>
+                    <strong>{kmBreakdownActive.finished.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
+                  </div>
+                  <div className="kas-pill kas-amber">
+                    <span>📅 Agendadas / Em Curso</span>
+                    <strong>{kmBreakdownActive.scheduled.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
+                  </div>
+                  {hasElectricVehicles && (
+                    <div className="kas-pill kas-cyan">
+                      <span>⚡ Recarga Elétrica (EV)</span>
+                      <strong>
+                        R$ {totalElectricSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({totalElectricKwh.toFixed(1)} kWh)
+                      </strong>
+                    </div>
+                  )}
+                </div>
+
+                {/* Tabela Por Viatura */}
+                <h3 className="audit-section-title">1. Resumo por Viatura (Frota Ativa &amp; Baixadas)</h3>
+                <div className="fuel-logs-table-wrap">
+                  <table className="fuel-logs-table">
+                    <thead>
+                      <tr>
+                        <th>Viatura</th>
+                        <th>Tipo</th>
+                        <th>Concluídas</th>
+                        <th>Agendadas</th>
+                        <th>Total KM</th>
+                        <th>Abast. / Recarga</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {perVehicleAudit.map((row) => (
+                        <tr key={row.vehicle.id}>
+                          <td>
+                            <strong>{row.vehicle.name}</strong>{' '}
+                            <span className="veh-plate-badge">{row.vehicle.plate}</span>
+                            {row.vehicle.isArchived && (
+                              <span className="audit-archived-tag">Baixada</span>
+                            )}
+                          </td>
+                          <td>
+                            {row.isElec ? '⚡ Elétrico' : (row.vehicle.fuelType || '').toLowerCase() === 'diesel' ? '🛢️ Diesel' : '⛽ Gasolina'}
+                          </td>
+                          <td>
+                            {row.finishedCount} ({row.finishedKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km)
+                          </td>
+                          <td>
+                            {row.scheduledCount} ({row.scheduledKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km)
+                          </td>
+                          <td>
+                            <strong>{row.totalKm.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
+                          </td>
+                          <td>
+                            R$ {row.spent.toFixed(2)} • {row.volume.toFixed(1)} {row.unit} ({row.logsCount})
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn-history-action"
+                              style={{ padding: '4px 9px', fontSize: '0.72rem' }}
+                              onClick={() => {
+                                setShowKmAuditModal(false);
+                                handleOpenHistory(row.vehicle, 'missions');
+                              }}
+                            >
+                              Ver Missões
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Top Missões por Quilometragem */}
+                <h3 className="audit-section-title" style={{ marginTop: 18 }}>
+                  2. Missões por Quilometragem ({missionKmRows.length} registros • ordenadas da maior p/ menor)
+                </h3>
+                <div className="fuel-logs-table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
+                  <table className="fuel-logs-table">
+                    <thead>
+                      <tr>
+                        <th>Código / Data</th>
+                        <th>Pauta &amp; Destino</th>
+                        <th>Viatura</th>
+                        <th>Status</th>
+                        <th>Ida</th>
+                        <th>Total Ida/Volta</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {missionKmRows.slice(0, 40).map(({ mission: m, kmTotal, kmOneWay, vehicleLabel, isFinished }) => {
+                        const isOutlier = kmTotal >= 150;
+                        return (
+                          <tr key={m.id} className={isOutlier ? 'audit-row-outlier' : ''}>
+                            <td>
+                              <strong>#{getMissionCode(m, missions)}</strong>
+                              <div style={{ fontSize: '0.72rem', opacity: 0.75 }}>{formatDateBR(m.date)}</div>
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 600 }}>{m.description}</div>
+                              <div style={{ fontSize: '0.72rem', opacity: 0.75 }}>{m.locationName || m.address || '—'}</div>
+                            </td>
+                            <td>{vehicleLabel}</td>
+                            <td>
+                              <span className={`status-pill-veh ${isFinished ? 'pill-veh-disponivel' : 'pill-veh-preparo'}`}>
+                                {m.missionStatus || 'Agendada'}
+                              </span>
+                            </td>
+                            <td>{kmOneWay.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</td>
+                            <td>
+                              <strong style={{ color: isOutlier ? '#fbbf24' : undefined }}>
+                                {isOutlier ? '⚠️ ' : ''}
+                                {kmTotal.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+                              </strong>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="modal-footer veh-history-modal-footer">
+                <button
+                  type="button"
+                  className="btn-veh-action-close"
+                  onClick={() => setShowKmAuditModal(false)}
+                >
+                  Fechar Auditoria
                 </button>
               </div>
             </div>

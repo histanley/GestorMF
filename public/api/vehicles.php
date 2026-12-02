@@ -8,43 +8,79 @@ $method = $_SERVER['REQUEST_METHOD'];
 $db = getDB();
 $action = $_GET['action'] ?? '';
 
+function ensureVehicleArchiveSchema($db) {
+    $cols = [
+        'is_archived' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'archived_at' => 'TIMESTAMP NULL',
+        'archived_by' => 'VARCHAR(150) NULL',
+    ];
+    foreach ($cols as $col => $def) {
+        try {
+            $chk = $db->query("SHOW COLUMNS FROM vehicles LIKE '{$col}'")->fetch();
+            if (!$chk) {
+                $db->exec("ALTER TABLE vehicles ADD COLUMN {$col} {$def}");
+            }
+        } catch (Exception $e) {}
+    }
+}
+
+function formatVehicleRow($v) {
+    $fLogs = [];
+    if (!empty($v['fuel_logs'])) {
+        $decoded = json_decode($v['fuel_logs'], true);
+        if (is_array($decoded)) {
+            $fLogs = $decoded;
+        } elseif (is_string($decoded)) {
+            $second = json_decode($decoded, true);
+            if (is_array($second)) $fLogs = $second;
+        }
+    }
+
+    return [
+        'id'                 => $v['id'],
+        'name'               => $v['name'],
+        'plate'              => $v['plate'],
+        'company'            => $v['company'],
+        'type'               => $v['type'],
+        'fuelType'           => $v['fuel_type'],
+        'autonomyKmPerLiter' => (float)$v['autonomy_km_per_liter'],
+        'tankCapacity'       => (float)$v['tank_capacity'],
+        'currentFuelPercent' => (float)$v['current_fuel_percent'],
+        'currentKm'          => (int)$v['current_km'],
+        'status'             => $v['status'],
+        'fuelLogs'           => $fLogs,
+        'isArchived'         => !empty($v['is_archived']) && (int)$v['is_archived'] === 1,
+        'archivedAt'         => $v['archived_at'] ?? null,
+        'archivedBy'         => $v['archived_by'] ?? null,
+        'createdAt'          => $v['created_at'],
+        'updatedAt'          => $v['updated_at']
+    ];
+}
+
+ensureVehicleArchiveSchema($db);
+
 // LISTAR VIATURAS (GET)
 if ($method === 'GET') {
     $user = requireAuth();
     $stmt = $db->query("SELECT * FROM vehicles ORDER BY name ASC");
     $raw = $stmt->fetchAll();
 
-    $vehicles = array_map(function($v) {
-        $fLogs = [];
-        if (!empty($v['fuel_logs'])) {
-            $decoded = json_decode($v['fuel_logs'], true);
-            if (is_array($decoded)) {
-                $fLogs = $decoded;
-            } elseif (is_string($decoded)) {
-                $second = json_decode($decoded, true);
-                if (is_array($second)) $fLogs = $second;
-            }
+    $activeVehicles = [];
+    $archivedVehicles = [];
+    foreach ($raw as $row) {
+        $formatted = formatVehicleRow($row);
+        if ($formatted['isArchived']) {
+            $archivedVehicles[] = $formatted;
+        } else {
+            $activeVehicles[] = $formatted;
         }
+    }
 
-        return [
-            'id'                 => $v['id'],
-            'name'               => $v['name'],
-            'plate'              => $v['plate'],
-            'company'            => $v['company'],
-            'type'               => $v['type'],
-            'fuelType'           => $v['fuel_type'],
-            'autonomyKmPerLiter' => (float)$v['autonomy_km_per_liter'],
-            'tankCapacity'       => (float)$v['tank_capacity'],
-            'currentFuelPercent' => (float)$v['current_fuel_percent'],
-            'currentKm'          => (int)$v['current_km'],
-            'status'             => $v['status'],
-            'fuelLogs'           => $fLogs,
-            'createdAt'          => $v['created_at'],
-            'updatedAt'          => $v['updated_at']
-        ];
-    }, $raw);
-
-    jsonResponse(['success' => true, 'vehicles' => $vehicles]);
+    jsonResponse([
+        'success'          => true,
+        'vehicles'         => $activeVehicles,
+        'archivedVehicles' => $archivedVehicles
+    ]);
 }
 
 // ACTION DEDICADA: ADICIONAR REGISTRO DE ABASTECIMENTO (POST ?action=add_fuel_log) — Atômico com FOR UPDATE (DB-04)
@@ -66,7 +102,7 @@ if ($method === 'POST' && $action === 'add_fuel_log') {
 
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare("SELECT id, name, plate, current_km, fuel_logs FROM vehicles WHERE id = ? OR plate = ? FOR UPDATE");
+        $stmt = $db->prepare("SELECT id, name, plate, current_km, fuel_logs FROM vehicles WHERE id = ? OR (plate = ? AND COALESCE(is_archived, 0) = 0) FOR UPDATE");
         $stmt->execute([$vehicleId, $vehicleId]);
         $veh = $stmt->fetch();
 
@@ -156,7 +192,7 @@ if ($method === 'POST' && $action === 'delete_fuel_log') {
 
     $db->beginTransaction();
     try {
-        $stmt = $db->prepare("SELECT id, name, plate, fuel_logs FROM vehicles WHERE id = ? OR plate = ? FOR UPDATE");
+        $stmt = $db->prepare("SELECT id, name, plate, fuel_logs FROM vehicles WHERE id = ? OR (plate = ? AND COALESCE(is_archived, 0) = 0) FOR UPDATE");
         $stmt->execute([$vehicleId, $vehicleId]);
         $veh = $stmt->fetch();
 
@@ -286,7 +322,8 @@ if ($method === 'POST' || $method === 'PUT') {
     jsonResponse(['success' => true, 'message' => 'Viatura salva com sucesso!', 'id' => $id]);
 }
 
-// EXCLUIR VIATURA (DELETE - Apenas Administrador)
+// EXCLUIR / BAIXAR VIATURA (DELETE - Apenas Administrador)
+// Preserva o registro e a vinculação histórica de todas as missões (especialmente finalizadas)
 if ($method === 'DELETE') {
     $user = requireAuth(['ADMIN']);
     $id = $_GET['id'] ?? '';
@@ -299,18 +336,107 @@ if ($method === 'DELETE') {
         jsonResponse(['success' => false, 'error' => 'ID da viatura não informado.'], 400);
     }
 
-    $stmtGet = $db->prepare("SELECT name, plate FROM vehicles WHERE id = ?");
+    $stmtGet = $db->prepare("SELECT * FROM vehicles WHERE id = ?");
     $stmtGet->execute([$id]);
     $veh = $stmtGet->fetch();
 
+    if (!$veh) {
+        jsonResponse(['success' => false, 'error' => 'Viatura não encontrada.'], 404);
+    }
+
+    $label = "{$veh['name']} ({$veh['plate']})";
+
+    // Snapshot da viatura nas missões vinculadas para nunca perder identificação
+    $missionCount = 0;
+    try {
+        $stmtMis = $db->prepare("SELECT id, vehicle_id, vehicle_name_display, vehicle_allocations, mission_status FROM missions WHERE vehicle_id = ? OR vehicle_allocations LIKE ?");
+        $stmtMis->execute([$id, '%' . $id . '%']);
+        $linkedMissions = $stmtMis->fetchAll();
+
+        foreach ($linkedMissions as $lm) {
+            if (($lm['mission_status'] ?? '') !== 'Cancelada') {
+                $missionCount++;
+            }
+
+            $needsUpdate = false;
+            $curDisp = trim((string)($lm['vehicle_name_display'] ?? ''));
+            if ($curDisp === '' || $curDisp === 'Viatura' || $curDisp === 'Não alocada') {
+                $curDisp = $label;
+                $needsUpdate = true;
+            }
+
+            $allocs = [];
+            if (!empty($lm['vehicle_allocations'])) {
+                $decoded = json_decode($lm['vehicle_allocations'], true);
+                if (is_array($decoded)) {
+                    $allocs = $decoded;
+                    foreach ($allocs as $aIdx => $al) {
+                        if (is_array($al) && (string)($al['vehicleId'] ?? '') === (string)$id) {
+                            $aName = trim((string)($al['vehicleName'] ?? ''));
+                            if ($aName === '' || $aName === 'Viatura') {
+                                $allocs[$aIdx]['vehicleName'] = $label;
+                                $needsUpdate = true;
+                            }
+                            if (empty($allocs[$aIdx]['fuelType'])) {
+                                $allocs[$aIdx]['fuelType'] = $veh['fuel_type'] ?? 'Gasolina';
+                                $needsUpdate = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if ($needsUpdate) {
+                $stmtUpMis = $db->prepare("UPDATE missions SET vehicle_name_display = ?, vehicle_allocations = ? WHERE id = ?");
+                $stmtUpMis->execute([
+                    $curDisp,
+                    !empty($allocs) ? json_encode($allocs, JSON_UNESCAPED_UNICODE) : ($lm['vehicle_allocations'] ?? null),
+                    $lm['id']
+                ]);
+            }
+        }
+    } catch (Exception $eMis) {
+        error_log('[GestorMF Archive Vehicle Snapshot] ' . $eMis->getMessage());
+    }
+
+    $fuelLogsArr = [];
+    if (!empty($veh['fuel_logs'])) {
+        $decLogs = json_decode($veh['fuel_logs'], true);
+        if (is_array($decLogs)) $fuelLogsArr = $decLogs;
+    }
+
+    if ($missionCount > 0 || count($fuelLogsArr) > 0) {
+        // Baixa lógica (arquivamento): sai da frota ativa, mas mantém missões finalizadas e histórico intactos
+        $stmtArch = $db->prepare("UPDATE vehicles SET is_archived = 1, archived_at = NOW(), archived_by = ?, status = 'Baixada' WHERE id = ?");
+        $stmtArch->execute([$user['name'] ?? $user['id'], $id]);
+
+        $stmtReload = $db->prepare("SELECT * FROM vehicles WHERE id = ?");
+        $stmtReload->execute([$id]);
+        $archivedRow = $stmtReload->fetch();
+
+        logAudit('ARCHIVE_VEHICLE', 'FLEET', $id, "Viatura '{$label}' baixada da frota ativa com preservação de {$missionCount} missões.", $user['id'], $user['name']);
+        bumpSyncVersion("delete_vehicle_{$id}");
+
+        jsonResponse([
+            'success'         => true,
+            'archived'        => true,
+            'archivedVehicle' => $archivedRow ? formatVehicleRow($archivedRow) : null,
+            'message'         => 'Viatura removida da frota ativa. Registros de missões finalizadas e histórico foram preservados.'
+        ]);
+    }
+
+    // Sem missões ou abastecimentos vinculados: exclusão limpa
     $stmtDel = $db->prepare("DELETE FROM vehicles WHERE id = ?");
     $stmtDel->execute([$id]);
 
-    $label = $veh ? "{$veh['name']} ({$veh['plate']})" : $id;
-    logAudit('DELETE_VEHICLE', 'FLEET', $id, "Viatura '{$label}' removida.", $user['id'], $user['name']);
+    logAudit('DELETE_VEHICLE', 'FLEET', $id, "Viatura '{$label}' removida (sem missões vinculadas).", $user['id'], $user['name']);
     bumpSyncVersion("delete_vehicle_{$id}");
 
-    jsonResponse(['success' => true, 'message' => 'Viatura excluída com sucesso.']);
+    jsonResponse([
+        'success'  => true,
+        'archived' => false,
+        'message'  => 'Viatura excluída com sucesso.'
+    ]);
 }
 
 jsonResponse(['error' => 'Método não suportado.'], 405);

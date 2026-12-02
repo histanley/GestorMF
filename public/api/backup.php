@@ -281,12 +281,25 @@ if ($method === 'POST' && $action === 'restore') {
         // 2. Restaura Viaturas (Reconstrução integral)
         if (isset($tables['vehicles']) && is_array($tables['vehicles'])) {
             $db->exec("DELETE FROM vehicles");
-            $stmtVeh = $db->prepare("
-                INSERT INTO vehicles (id, name, plate, company, type, fuel_type, autonomy_km_per_liter, tank_capacity, current_fuel_percent, current_km, status, fuel_logs)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ");
+            $hasArchiveCols = false;
+            try {
+                $chkArch = $db->query("SHOW COLUMNS FROM vehicles LIKE 'is_archived'")->fetch();
+                $hasArchiveCols = !empty($chkArch);
+            } catch (Exception $e) {}
+
+            if ($hasArchiveCols) {
+                $stmtVeh = $db->prepare("
+                    INSERT INTO vehicles (id, name, plate, company, type, fuel_type, autonomy_km_per_liter, tank_capacity, current_fuel_percent, current_km, status, fuel_logs, is_archived, archived_at, archived_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+            } else {
+                $stmtVeh = $db->prepare("
+                    INSERT INTO vehicles (id, name, plate, company, type, fuel_type, autonomy_km_per_liter, tank_capacity, current_fuel_percent, current_km, status, fuel_logs)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+            }
             foreach ($tables['vehicles'] as $v) {
-                $stmtVeh->execute([
+                $baseParams = [
                     $v['id'],
                     $v['name'],
                     $v['plate'],
@@ -299,7 +312,13 @@ if ($method === 'POST' && $action === 'restore') {
                     $v['current_km'] ?? ($v['currentKm'] ?? 0),
                     $v['status'] ?? 'Disponível',
                     is_array($v['fuel_logs'] ?? ($v['fuelLogs'] ?? null)) ? json_encode($v['fuel_logs'] ?? $v['fuelLogs'], JSON_UNESCAPED_UNICODE) : ($v['fuel_logs'] ?? ($v['fuelLogs'] ?? '[]'))
-                ]);
+                ];
+                if ($hasArchiveCols) {
+                    $baseParams[] = !empty($v['is_archived']) || !empty($v['isArchived']) ? 1 : 0;
+                    $baseParams[] = $v['archived_at'] ?? ($v['archivedAt'] ?? null);
+                    $baseParams[] = $v['archived_by'] ?? ($v['archivedBy'] ?? null);
+                }
+                $stmtVeh->execute($baseParams);
             }
         }
 

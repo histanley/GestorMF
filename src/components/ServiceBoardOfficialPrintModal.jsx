@@ -557,9 +557,21 @@ export default function ServiceBoardOfficialPrintModal({
                             <div className="excel-veh-block">
                               {vehObj ? (
                                 <>
-                                  <strong className="excel-veh-name">{vehObj.name}</strong>
+                                  <strong className="excel-veh-name">
+                                    {vehObj.name}
+                                    {vehObj.isArchived ? ' (Baixada)' : ''}
+                                  </strong>
                                   <span className="excel-veh-plate">{vehObj.plate}</span>
                                   {mission.estimatedFuelCost && (
+                                    <span className="excel-veh-fuel">
+                                      {String(vehObj.fuelType || '').toLowerCase().includes('elétr') || String(vehObj.fuelType || '').toLowerCase().includes('eletr') ? '⚡' : '⛽'} ~R$ {Number(mission.estimatedFuelCost).toFixed(2)}
+                                    </span>
+                                  )}
+                                </>
+                              ) : mission.transportType !== 'no_vehicle' && mission.vehicleNameDisplay && mission.vehicleNameDisplay !== 'Não alocada' ? (
+                                <>
+                                  <strong className="excel-veh-name">{mission.vehicleNameDisplay}</strong>
+                                  {mission.estimatedFuelCost > 0 && (
                                     <span className="excel-veh-fuel">
                                       ⛽ ~R$ {Number(mission.estimatedFuelCost).toFixed(2)}
                                     </span>

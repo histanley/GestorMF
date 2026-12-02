@@ -117,13 +117,20 @@ export async function fetchRouteOSRM(originLat, originLon, destLat, destLon) {
   };
 }
 
-// Busca de endereços via OpenStreetMap Nominatim
-export async function searchAddressNominatim(query) {
+// Busca de endereços via OpenStreetMap Nominatim (prioriza a região da base se informada)
+export async function searchAddressNominatim(query, baseLocation = null) {
   if (!query || query.trim().length < 3) return [];
   try {
+    let viewboxParam = '';
+    const bLat = parseFloat(baseLocation?.lat);
+    const bLon = parseFloat(baseLocation?.lon);
+    if (!isNaN(bLat) && !isNaN(bLon)) {
+      const delta = 1.8; // ~200 km ao redor da base para priorizar ruas locais antes de homônimos em outros estados
+      viewboxParam = `&viewbox=${(bLon - delta).toFixed(4)},${(bLat + delta).toFixed(4)},${(bLon + delta).toFixed(4)},${(bLat - delta).toFixed(4)}`;
+    }
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
       query
-    )}&limit=5&countrycodes=br&addressdetails=1`;
+    )}&limit=6&countrycodes=br&addressdetails=1${viewboxParam}`;
     const response = await fetch(url, {
       headers: {
         'Accept-Language': 'pt-BR',
@@ -889,6 +896,7 @@ export function getMissionAllocations(mission, vehicles = [], members = []) {
           vehicleId: veh?.id || a.vehicleId || '',
           vehicle: veh,
           vehicleName: veh ? `${veh.name} (${veh.plate})` : a.vehicleName || 'Viatura',
+          isArchived: Boolean(veh?.isArchived),
           driverId: drv.id,
           driverMember: drv.member,
           driverName: drv.name,
@@ -900,12 +908,13 @@ export function getMissionAllocations(mission, vehicles = [], members = []) {
   if (mission.vehicleId || (mission.vehicleNameDisplay && mission.vehicleNameDisplay !== 'Não alocada')) {
     const veh = resolveVeh(mission.vehicleId, mission.vehicleNameDisplay || '');
     const drv = resolveDrv(mission.driverId, mission.driverName || '', mission.teamIds?.[0] || '');
-    if (veh || mission.vehicleId) {
+    if (veh || mission.vehicleId || (mission.vehicleNameDisplay && mission.vehicleNameDisplay !== 'Não alocada')) {
       return [
         {
           vehicleId: veh?.id || mission.vehicleId || '',
           vehicle: veh,
           vehicleName: veh ? `${veh.name} (${veh.plate})` : mission.vehicleNameDisplay || 'Viatura',
+          isArchived: Boolean(veh?.isArchived),
           driverId: drv.id,
           driverMember: drv.member,
           driverName: drv.name,

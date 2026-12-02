@@ -116,12 +116,27 @@ function runDatabaseInstallation($db) {
             current_km INT NOT NULL DEFAULT 0,
             status VARCHAR(50) NOT NULL DEFAULT 'Disponível',
             fuel_logs LONGTEXT NULL,
+            is_archived TINYINT(1) NOT NULL DEFAULT 0,
+            archived_at TIMESTAMP NULL,
+            archived_by VARCHAR(150) NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_veh_plate (plate),
             INDEX idx_veh_status (status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     ");
+
+    // Migração segura de colunas de baixa/arquivamento na tabela vehicles
+    $vehicleArchiveCols = [
+        'is_archived' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        'archived_at' => 'TIMESTAMP NULL',
+        'archived_by' => 'VARCHAR(150) NULL',
+    ];
+    foreach ($vehicleArchiveCols as $vcName => $vcDef) {
+        try {
+            $db->exec("ALTER TABLE vehicles ADD COLUMN {$vcName} {$vcDef}");
+        } catch (Exception $e) {}
+    }
 
     // 5. Membros
     $db->exec("

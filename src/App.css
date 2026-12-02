@@ -65793,3 +65793,277 @@ body.light-theme .ves-add-pill {
     display: none;
   }
 }
+
+
+/* ============================================================================
+   KPIs de Veículos Elétricos (EV), Auditoria de KM & Viaturas Baixadas
+   ============================================================================ */
+.fleet-kpi-grid.fleet-kpi-grid-8 {
+  grid-template-columns: repeat(4, minmax(210px, 1fr));
+}
+
+@media (max-width: 1120px) {
+  .fleet-kpi-grid.fleet-kpi-grid-8 {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  }
+}
+
+.fleet-kpi-grid .kpi-sub-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: #94a3b8;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-card.kpi-clickable {
+  cursor: pointer;
+}
+
+.kpi-card.kpi-clickable:hover {
+  border-color: rgba(168, 85, 247, 0.45);
+  box-shadow: 0 12px 30px rgba(168, 85, 247, 0.16);
+}
+
+.kpi-audit-icon {
+  display: inline-block;
+  margin-left: 4px;
+  opacity: 0.7;
+  vertical-align: middle;
+}
+
+.kpi-card.kpi-ev::before {
+  background: linear-gradient(90deg, #10b981, #22d3ee, transparent);
+}
+
+.bg-ev {
+  background: linear-gradient(135deg, #10b981 0%, #0d9488 100%);
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.3);
+}
+
+.kpi-card.kpi-cyan-ev::before {
+  background: linear-gradient(90deg, #22d3ee, #3b82f6, transparent);
+}
+
+.bg-cyan-ev {
+  background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+  box-shadow: 0 4px 16px rgba(6, 182, 212, 0.28);
+}
+
+/* Seção de Viaturas Baixadas / Fora da Frota */
+.archived-vehicles-section {
+  margin-top: 22px;
+  border-radius: 14px;
+  border: 1px dashed rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+}
+
+.archived-vehicles-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.18s ease;
+}
+
+.archived-vehicles-toggle:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.archived-vehicles-toggle .avt-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.archived-vehicles-toggle .avt-left span {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.archived-vehicles-toggle .avt-left small {
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.archived-vehicles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  padding: 4px 16px 16px;
+}
+
+.archived-vehicle-card {
+  background: rgba(17, 25, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.avc-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.avc-badge {
+  display: inline-block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  margin-bottom: 5px;
+}
+
+.avc-header h4 {
+  margin: 0 0 4px;
+  font-size: 0.98rem;
+  color: #f1f5f9;
+}
+
+.avc-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.avc-metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.avc-metrics span {
+  font-size: 0.67rem;
+  color: #94a3b8;
+}
+
+.avc-metrics strong {
+  font-size: 0.78rem;
+  color: #e2e8f0;
+}
+
+.avc-history-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Modal de Auditoria de KM em Missões */
+.veh-km-audit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.km-audit-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.kas-pill {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kas-pill span {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.kas-pill strong {
+  font-size: 0.98rem;
+  color: #f8fafc;
+}
+
+.kas-pill.kas-purple { border-color: rgba(168, 85, 247, 0.35); }
+.kas-pill.kas-green { border-color: rgba(16, 185, 129, 0.35); }
+.kas-pill.kas-amber { border-color: rgba(245, 158, 11, 0.35); }
+.kas-pill.kas-cyan { border-color: rgba(6, 182, 212, 0.35); }
+
+.audit-section-title {
+  margin: 4px 0 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.audit-archived-tag {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.audit-row-outlier {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+body.light-theme .fleet-kpi-grid .kpi-sub-detail {
+  color: #475569;
+}
+
+body.light-theme .archived-vehicles-section {
+  background: rgba(248, 250, 252, 0.9);
+  border-color: rgba(100, 116, 139, 0.3);
+}
+
+body.light-theme .archived-vehicles-toggle,
+body.light-theme .archived-vehicles-toggle .avt-left span {
+  color: #0f172a;
+}
+
+body.light-theme .archived-vehicle-card {
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+body.light-theme .avc-header h4,
+body.light-theme .avc-metrics strong,
+body.light-theme .kas-pill strong,
+body.light-theme .audit-section-title {
+  color: #0f172a;
+}
+
+body.light-theme .avc-metrics,
+body.light-theme .kas-pill {
+  background: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.3);
+}
