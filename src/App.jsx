@@ -4010,26 +4010,28 @@ export default function App() {
       {/* Conteúdo Principal com Abas */}
       <main className="app-main-content">
         {/* ============================================================== */}
-        {/* CABEÇALHO INTELIGENTE: SAUDAÇÃO, CLIMA & MISSÃO EM DESTAQUE   */}
+        {/* CABEÇALHO INTELIGENTE FIXO: SAUDAÇÃO, CLIMA & MISSÃO          */}
         {/* ============================================================== */}
-        <SmartHeaderGreeting
-          currentUser={currentUser}
-          userRole={userRole}
-          missions={missions}
-          members={members}
-          vehicles={vehicles}
-          baseLocation={settings.baseLocation}
-          countAtivas={countAtivas}
-          pendingExtraHoursRequests={pendingExtraHoursRequests}
-          activeTab={activeTab}
-          onNavigateTab={(tab) => setActiveTab(tab)}
-          onOpenDetailMission={(m) => setDetailMissionId(typeof m === 'object' ? m.id : m)}
-          isMegaPrintOnly={isMegaPrintOnlyUser}
-          megaPrintStats={{
-            activeQueueCount: megaPrintSnapshot.activeQueueCount,
-            quotesCount: megaPrintSnapshot.quotes.length
-          }}
-        />
+        <div className="smart-header-sticky-wrapper">
+          <SmartHeaderGreeting
+            currentUser={currentUser}
+            userRole={userRole}
+            missions={missions}
+            members={members}
+            vehicles={vehicles}
+            baseLocation={settings.baseLocation}
+            countAtivas={countAtivas}
+            pendingExtraHoursRequests={pendingExtraHoursRequests}
+            activeTab={activeTab}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onOpenDetailMission={(m) => setDetailMissionId(typeof m === 'object' ? m.id : m)}
+            isMegaPrintOnly={isMegaPrintOnlyUser}
+            megaPrintStats={{
+              activeQueueCount: megaPrintSnapshot.activeQueueCount,
+              quotesCount: megaPrintSnapshot.quotes.length
+            }}
+          />
+        </div>
 
         {/* ALERTA DE HORAS EXTRAS PENDENTES (Para Administradores fora da aba admin) */}
         {isAdminUser && activeTab !== 'admin' && pendingExtraHoursRequests.length > 0 && (

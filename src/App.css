@@ -69443,3 +69443,53 @@ body.light-theme .mdm-tm-mission-role-chip {
   border-color: #fcd34d;
   color: #b45309;
 }
+
+
+/* ========================================================================
+   SMART HEADER GREETING - BARRA DE BOAS-VINDAS FIXA (STICKY ABAIXO DO MENU)
+   ======================================================================== */
+
+.app-container,
+.app-main-content {
+  overflow-x: clip;
+}
+
+.smart-header-sticky-wrapper {
+  position: sticky;
+  top: 68px;
+  z-index: 850;
+  width: 100%;
+  padding: 10px 16px 8px 16px;
+  background: rgba(10, 14, 23, 0.92);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.smart-header-sticky-wrapper .dynamic-body-greeting.premium-smart-header {
+  margin: 0 !important;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(28, 39, 58, 0.94) 100%);
+  box-shadow: 0 8px 26px -6px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+body.light-theme .smart-header-sticky-wrapper,
+[data-theme="light"] .smart-header-sticky-wrapper {
+  background: rgba(241, 245, 249, 0.93) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+  box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.14) !important;
+}
+
+@media (max-width: 900px) {
+  .smart-header-sticky-wrapper {
+    display: none !important;
+  }
+}
+
+body.is-mobile-device .smart-header-sticky-wrapper,
+body.is-native-app .smart-header-sticky-wrapper,
+body.platform-android .smart-header-sticky-wrapper,
+body.platform-ios .smart-header-sticky-wrapper {
+  display: none !important;
+}
