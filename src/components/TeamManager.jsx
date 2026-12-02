@@ -1247,21 +1247,24 @@ export default function TeamManager({
                       isPreparo ? 'prep-mission-banner' : 'exec-mission-banner'
                     }`}
                   >
-                    <Route size={14} />
-                    <div>
-                      <strong>
-                        {isPreparo
-                          ? 'Em preparo (1h antes):'
-                          : 'Em execução:'}
-                      </strong>{' '}
+                    <div className="amb-top-row">
+                      <span className="amb-phase-chip">
+                        <Route size={12} />
+                        <span>{isPreparo ? 'Em Preparo · 1h antes' : 'Em Execução'}</span>
+                      </span>
+                      {activeMission.departureTime && (
+                        <span className="amb-time-chip">Saída {activeMission.departureTime}</span>
+                      )}
+                    </div>
+                    <div className="amb-title" title={activeMission.description}>
                       {activeMission.description}
-                      <br />
-                      <small>
-                        Saída: {activeMission.departureTime} · {activeMission.locationName || activeMission.address}
-                        {(activeMission.driverId === m.id ||
-                          activeMission.driverName?.toLowerCase() === m.name.toLowerCase()) &&
-                          ' · 🛞 Motorista da Viatura'}
-                      </small>
+                    </div>
+                    <div className="amb-meta">
+                      <span>{activeMission.locationName || activeMission.address || 'Local definido'}</span>
+                      {(activeMission.driverId === m.id ||
+                        activeMission.driverName?.toLowerCase() === m.name.toLowerCase()) && (
+                        <span className="amb-driver-chip">🛞 Motorista</span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1284,10 +1287,10 @@ export default function TeamManager({
                         isPreparo ? 'occupied-prep' : 'occupied-exec'
                       }`}
                     >
-                      <span className="pulse-dot"></span>
-                      {isPreparo
-                        ? 'Ocupado — Em Preparo'
-                        : 'Ocupado — Em Execução'}
+                      <span className="pulse-dot" />
+                      <span>
+                        {isPreparo ? 'Ocupado · Em Preparo' : 'Ocupado · Em Execução'}
+                      </span>
                     </span>
                   ) : isInactive ? (
                     <span className="member-status-indicator inactive">

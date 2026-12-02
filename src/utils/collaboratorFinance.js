@@ -2,7 +2,8 @@ import {
   calculateEventOnlyOffHours,
   isMissionEligibleForPayout,
   isMemberEligibleForExtraHours,
-  calculateExtraHoursRemuneration
+  calculateExtraHoursRemuneration,
+  isTotemOutsideBusinessHours
 } from './workHours';
 import { getMissionCode } from './geo';
 
@@ -170,15 +171,17 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
 
     const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
     const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
-    const customRate =
+    const isTotemOffHours = isTotem ? isTotemOutsideBusinessHours(m) : false;
+    const rawCustomRate =
       m.customRates &&
       m.customRates[member.id] !== undefined &&
       m.customRates[member.id] !== null &&
       m.customRates[member.id] !== ''
         ? Number(m.customRates[member.id])
-        : isTotem
-          ? 200
-          : null;
+        : null;
+    const customRate = isTotem
+      ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
+      : rawCustomRate;
 
     const memberMode = isTotem
       ? 'custom'
@@ -195,11 +198,15 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
         date: m.date,
         type: 'credit',
         category: 'custom',
-        categoryLabel: 'Cachê / Fixo',
+        categoryLabel: isTotem ? (isTotemOffHours ? 'Totem (Fora Exped.)' : 'Totem (Expediente)') : 'Cachê / Fixo',
         badgeColor: '#a855f7',
         missionCode: getMissionCode(m),
         title: m.title || m.description || 'Serviço com Remuneração Personalizada',
-        detail: 'Valor fixo acordado individualmente',
+        detail: isTotem
+          ? (isTotemOffHours
+              ? 'Totem fora do expediente comercial (adicional R$ 200,00)'
+              : 'Totem em expediente comercial — sem adicional de R$ 200,00')
+          : 'Valor fixo acordado individualmente',
         amount: val,
         rawMission: m
       });

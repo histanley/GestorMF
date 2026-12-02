@@ -67463,3 +67463,313 @@ body.light-theme .mpr-mini-btn {
   letter-spacing: 0.03em;
   border-radius: 0 6px 6px 0;
 }
+
+
+/* ==========================================================================
+   CARDS DE MESMA ALTURA (VIATURAS & EQUIPES) + VISUAL POLIDO "EM PREPARO"
+   ========================================================================== */
+.vehicles-cards-grid,
+.team-cards-grid {
+  grid-auto-rows: 1fr;
+  align-items: stretch !important;
+}
+
+.vehicles-cards-grid .vehicle-card,
+.vehicles-cards-grid .vehicle-empty-slot-card,
+.team-cards-grid .team-card {
+  height: 100% !important;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.vehicle-card .veh-card-actions {
+  margin-top: auto !important;
+  padding-top: 12px !important;
+}
+
+.vehicles-cards-grid .vehicle-empty-slot-card {
+  min-height: 0;
+  justify-content: space-between;
+}
+
+.vehicles-cards-grid .vehicle-empty-slot-card .ves-footer {
+  margin-top: auto;
+}
+
+.team-cards-grid .team-card .member-body {
+  margin-top: auto;
+}
+
+.team-cards-grid .team-card .member-card-footer {
+  margin-top: 10px;
+}
+
+/* Visual estruturado e elegante do Banner "Em Preparo" / "Em Execução" nos cards de Equipe */
+.team-card .active-mission-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  margin-top: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.1) 0%, rgba(15, 23, 42, 0.52) 100%);
+}
+
+.team-card .active-mission-banner.exec-mission-banner {
+  border-color: rgba(239, 68, 68, 0.34);
+  background: linear-gradient(145deg, rgba(239, 68, 68, 0.12) 0%, rgba(15, 23, 42, 0.55) 100%);
+}
+
+.amb-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.amb-phase-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+}
+
+.exec-mission-banner .amb-phase-chip {
+  color: #f87171;
+}
+
+.amb-time-chip {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.exec-mission-banner .amb-time-chip {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.34);
+  color: #fecaca;
+}
+
+.amb-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.32;
+  color: #f8fafc;
+}
+
+.amb-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.amb-driver-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
+/* Pill refinado "Ocupado · Em Preparo" no rodapé */
+.member-status-indicator.occupied-prep,
+.member-status-indicator.occupied-exec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px !important;
+  border-radius: 999px !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+}
+
+.member-status-indicator.occupied-prep {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(217, 119, 6, 0.1)) !important;
+  border: 1px solid rgba(245, 158, 11, 0.38) !important;
+  color: #fcd34d !important;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.12);
+}
+
+.member-status-indicator.occupied-prep .pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fbbf24 !important;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+}
+
+.member-status-indicator.occupied-exec {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(220, 38, 38, 0.1)) !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+  color: #fca5a5 !important;
+}
+
+body.light-theme .team-card .active-mission-banner {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+body.light-theme .team-card .active-mission-banner.exec-mission-banner {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+body.light-theme .amb-phase-chip { color: #b45309; }
+body.light-theme .exec-mission-banner .amb-phase-chip { color: #b91c1c; }
+body.light-theme .amb-time-chip { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+body.light-theme .amb-title { color: #0f172a; }
+body.light-theme .amb-meta { color: #64748b; }
+body.light-theme .member-status-indicator.occupied-prep {
+  background: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+
+/* ==========================================================================
+   GAMIFICAÇÃO MEGA FILMES PILL + PAINEL ORGANIZADO DE MODALIDADES / FUNÇÕES
+   ========================================================================== */
+.mf-scope-filmes-pill {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  background: rgba(245, 158, 11, 0.13) !important;
+  color: #fbbf24 !important;
+}
+
+body.light-theme .mf-scope-filmes-pill {
+  background: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+
+.ranking-roles-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.72), rgba(11, 16, 30, 0.86));
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.rrs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rrs-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rrs-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.rrs-count-chip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.12);
+  color: #cbd5e1;
+}
+
+.rrs-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rrs-clear-btn:hover {
+  background: rgba(245, 158, 11, 0.22);
+}
+
+.rrs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+
+.rrs-grid .rrs-chip {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.rrs-chip-icon {
+  flex-shrink: 0;
+  font-size: 0.9rem;
+}
+
+.rrs-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.light-theme .ranking-roles-showcase {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+body.light-theme .rrs-label {
+  color: #475569;
+}
+
+body.light-theme .rrs-count-chip {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+body.light-theme .rrs-clear-btn {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+@media (max-width: 640px) {
+  .rrs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

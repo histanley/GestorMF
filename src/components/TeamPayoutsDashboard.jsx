@@ -377,6 +377,7 @@ export default function TeamPayoutsDashboard({
           const inHoursWorked = offHoursInfo.inHours;
 
           const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
+          const isTotemOffHours = isTotem && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
 
           // Modalidade de remuneração (individual do colaborador ou padrão da missão)
           const memberRemunType = isTotem
@@ -386,9 +387,12 @@ export default function TeamPayoutsDashboard({
               || (isMDay ? 'daily' : 'off_hours'));
 
           // Taxa personalizada na missão ou taxa padrão do perfil
-          const customRate = (m.customRates && m.customRates[member.id] !== undefined && m.customRates[member.id] !== null && m.customRates[member.id] !== '')
+          const rawCustomRate = (m.customRates && m.customRates[member.id] !== undefined && m.customRates[member.id] !== null && m.customRates[member.id] !== '')
             ? Number(m.customRates[member.id])
-            : (isTotem ? 200 : null);
+            : null;
+          const customRate = isTotem
+            ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
+            : rawCustomRate;
           const effectiveHourlyRate = customRate !== null ? customRate : hourlyRate;
           const effectiveDailyRate = customRate !== null ? customRate : (dailyRate > 0 ? dailyRate : 200);
 
@@ -399,7 +403,11 @@ export default function TeamPayoutsDashboard({
           if (memberRemunType === 'custom') {
             // Modalidade 3: Personalizada (Cachê ou valor fechado acordado diretamente)
             itemAmount = customRate !== null ? customRate : 0;
-            extraFormulaText = `Cachê / Valor fixo acordado: R$ ${itemAmount.toFixed(2)}`;
+            extraFormulaText = isTotem
+              ? (isTotemOffHours
+                  ? `📸 Totem fora do expediente: R$ ${itemAmount.toFixed(2)}`
+                  : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)')
+              : `Cachê / Valor fixo acordado: R$ ${itemAmount.toFixed(2)}`;
 
             if (isCompleted) {
               totalCustomCount += 1;

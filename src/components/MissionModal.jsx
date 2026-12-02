@@ -45,7 +45,8 @@ import {
   calculateEventOnlyOffHours,
   resolveEventTimes,
   calculateExtraHoursRemuneration,
-  checkMemberExtraHoursAvailability
+  checkMemberExtraHoursAvailability,
+  isTotemOutsideBusinessHours
 } from '../utils/workHours';
 import {
   RECURRENCE_DAYS,
@@ -629,11 +630,13 @@ export default function MissionModal({
         customRates: (() => {
           const isTotemEdit = Boolean((editingMission.description || '').toUpperCase().includes('TOTEM'));
           if (isTotemEdit) {
+            const isOutside = isTotemOutsideBusinessHours(editingMission);
             const rates = {};
             (editingMission.teamIds || []).forEach((id) => {
-              rates[id] = (editingMission.customRates && editingMission.customRates[id] !== undefined)
+              const raw = (editingMission.customRates && editingMission.customRates[id] !== undefined)
                 ? Number(editingMission.customRates[id])
-                : 200;
+                : null;
+              rates[id] = isOutside ? (raw !== null && raw > 0 ? raw : 200) : 0;
             });
             return rates;
           }
@@ -786,10 +789,11 @@ export default function MissionModal({
       setFormData((prev) => {
         const nextRates = { ...(prev.customRates || {}) };
         const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-        // Regra Oficial MegaFilmes: Todos os integrantes da missão de TOTEM recebem remuneração personalizada de R$ 200,00 cada
+        // Regra Oficial MegaFilmes: Adicional de R$ 200,00 do TOTEM aplica-se SOMENTE fora do expediente comercial
+        const isOutside = Boolean(missionOffHours.isOffHours && (missionOffHours.offHours || 0) > 0);
         (prev.teamIds || []).forEach((mId) => {
           nextTypes[mId] = 'custom';
-          nextRates[mId] = 200;
+          nextRates[mId] = isOutside ? 200 : 0;
         });
         return {
           ...prev,
@@ -1341,7 +1345,7 @@ export default function MissionModal({
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       if (isNewMember && (missionTypeTemplate === 'totem' || (prev.description || '').toUpperCase().includes('TOTEM'))) {
         nextTypes[newDriverId] = 'custom';
-        nextRates[newDriverId] = 200;
+        nextRates[newDriverId] = isTotemOffHours ? 200 : 0;
       }
       return {
         ...prev,
@@ -1416,7 +1420,7 @@ export default function MissionModal({
 
       if (!existsNow && isTotem) {
         nextTypes[memberId] = 'custom';
-        nextRates[memberId] = 200;
+        nextRates[memberId] = isTotemOffHours ? 200 : 0;
       } else if (existsNow && isTotem) {
         delete nextRates[memberId];
         delete nextTypes[memberId];
@@ -1494,7 +1498,7 @@ export default function MissionModal({
       const isTotem = missionTypeTemplate === 'totem' || (prev.description || '').toUpperCase().includes('TOTEM');
       if (isNewMember && isTotem) {
         nextTypes[memberId] = 'custom';
-        nextRates[memberId] = 200;
+        nextRates[memberId] = isTotemOffHours ? 200 : 0;
       }
 
       return {
@@ -1587,6 +1591,47 @@ export default function MissionModal({
     formData.roundTripDurationMinutes,
     isMultiDay,
   ]);
+
+  const isTotemOffHours = useMemo(
+    () => Boolean(missionOffHours?.isOffHours && (missionOffHours.offHours || 0) > 0),
+    [missionOffHours]
+  );
+
+  // Mantém a taxa automática do TOTEM sincronizada ao alterar data/horário (R$ 200 somente fora do expediente)
+  useEffect(() => {
+    if (!isOpen || !isTotemMission) return;
+    setFormData((prev) => {
+      const ids = prev.teamIds || [];
+      if (ids.length === 0) return prev;
+      let changed = false;
+      const nextRates = { ...(prev.customRates || {}) };
+      const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+      ids.forEach((mId) => {
+        if (nextTypes[mId] !== 'custom') {
+          nextTypes[mId] = 'custom';
+          changed = true;
+        }
+        const cur = nextRates[mId];
+        if (isTotemOffHours) {
+          if (cur === undefined || cur === null || cur === '' || Number(cur) === 0) {
+            nextRates[mId] = 200;
+            changed = true;
+          }
+        } else {
+          if (cur === undefined || cur === null || cur === '' || Number(cur) === 200) {
+            nextRates[mId] = 0;
+            changed = true;
+          }
+        }
+      });
+      if (!changed) return prev;
+      return {
+        ...prev,
+        memberRemunerationTypes: nextTypes,
+        customRates: nextRates,
+      };
+    });
+  }, [isOpen, isTotemMission, isTotemOffHours]);
 
   // Identifica se os horários da missão ou evento atravessam o horário oficial de almoço (12h às 14h)
   const crossesLunchWindow = useMemo(() => {
@@ -1927,9 +1972,14 @@ export default function MissionModal({
       finalRemunType = 'custom';
       (formData.teamIds || []).forEach((mId) => {
         finalMemberRemunTypes[mId] = 'custom';
-        finalCustomRates[mId] = (finalCustomRates[mId] !== undefined && finalCustomRates[mId] !== null && finalCustomRates[mId] !== '')
-          ? Number(finalCustomRates[mId])
-          : 200;
+        if (isTotemOffHours) {
+          finalCustomRates[mId] = (finalCustomRates[mId] !== undefined && finalCustomRates[mId] !== null && finalCustomRates[mId] !== '' && Number(finalCustomRates[mId]) !== 0)
+            ? Number(finalCustomRates[mId])
+            : 200;
+        } else {
+          // Dentro do expediente comercial não gera o adicional de R$ 200,00
+          finalCustomRates[mId] = 0;
+        }
       });
     } else if (!isAdmin) {
       finalRemunType = 'off_hours';
@@ -4450,9 +4500,15 @@ export default function MissionModal({
                           <Briefcase size={16} className="text-amber" />
                           <strong>Funções nesta Missão &amp; Remuneração da Equipe</strong>
                           {isTotemMission ? (
-                            <span className="mm-offhours-rates-badge" style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.4)', fontWeight: 700 }}>
-                              📸 Pauta Totem: Personalizada R$ 200,00 por Integrante
-                            </span>
+                            isTotemOffHours ? (
+                              <span className="mm-offhours-rates-badge" style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.4)', fontWeight: 700 }}>
+                                📸 Pauta Totem (Fora do Expediente): R$ 200,00 por Integrante
+                              </span>
+                            ) : (
+                              <span className="mm-offhours-rates-badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', border: '1px solid rgba(16, 185, 129, 0.3)', fontWeight: 700 }}>
+                                📸 Pauta Totem (Expediente Comercial): R$ 0,00
+                              </span>
+                            )
                           ) : isMultiDay ? (
                             <span className="mm-offhours-rates-badge" style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
                               <Lock size={11} style={{ marginRight: 4, display: 'inline' }} />
@@ -4470,7 +4526,9 @@ export default function MissionModal({
                         </div>
                         <p className="mm-offhours-rates-subtitle">
                           {isTotemMission
-                            ? 'Missão de Totem Fotográfico: a modalidade é automaticamente configurada como Personalizada com cachê oficial de R$ 200,00 para cada membro da equipe escalada.'
+                            ? (isTotemOffHours
+                                ? 'Missão de Totem Fotográfico fora do expediente: cachê oficial de R$ 200,00 aplicável a cada membro escalado.'
+                                : 'Missão de Totem Fotográfico dentro do expediente comercial: o adicional de R$ 200,00 aplica-se apenas fora do expediente, portanto não há valor correspondente a receber.')
                             : isMultiDay
                               ? 'Como esta missão é uma viagem com mais de um dia fora, a modalidade de remuneração é obrigatoriamente por Diária. Especifique a função desempenhada por cada colaborador e ajuste as diárias se necessário.'
                               : 'Defina a função específica exercida por cada colaborador nesta missão (essencial para as métricas e ranking da empresa) e selecione a modalidade de remuneração.'}
@@ -4546,7 +4604,7 @@ export default function MissionModal({
                               title="Remuneração Personalizada com valor fixo acordado (Cachê)"
                             >
                               <Sparkles size={13} />
-                              3. Personalizada {isTotemMission ? '(Totem R$ 200)' : ''}
+                              3. Personalizada {isTotemMission ? (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)') : ''}
                             </button>
                           )}
                         </div>
@@ -4571,11 +4629,11 @@ export default function MissionModal({
 
                           const currentVal = formData.customRates && formData.customRates[mId] !== undefined
                             ? formData.customRates[mId]
-                            : (isTotemMission ? 200 : '');
+                            : (isTotemMission ? (isTotemOffHours ? 200 : 0) : '');
 
-                          // Apenas administradores podem aplicar taxas customizadas em missões gerais; em missões de Totem o valor fixo oficial é R$ 200 para todos
+                          // Apenas administradores podem aplicar taxas customizadas em missões gerais; em missões de Totem vale R$ 200 apenas fora do expediente
                           const effectiveRate = isTotemMission
-                            ? (Number(currentVal) || 200)
+                            ? (isTotemOffHours ? (currentVal !== '' && Number(currentVal) > 0 ? Number(currentVal) : 200) : 0)
                             : ((!isAdmin || currentVal === '')
                               ? (isDailyMode ? defaultDailyRate : isCustomMode ? 0 : defaultHourlyRate)
                               : Number(currentVal));
@@ -4773,7 +4831,7 @@ export default function MissionModal({
                                       }}
                                       title="Remuneração Personalizada com valor total fixo acordado (Cachê)"
                                     >
-                                      🎯 Personalizada {isTotemMission ? '(Totem R$ 200)' : ''}
+                                      🎯 Personalizada {isTotemMission ? (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)') : ''}
                                     </button>
                                   )}
                                 </div>
@@ -4787,17 +4845,19 @@ export default function MissionModal({
                                       {isDailyMode
                                         ? '📅 Valor da Diária (por dia):'
                                         : isCustomMode
-                                          ? (isTotemMission ? '📸 Cachê Fixo Totem Fotográfico (por Integrante):' : '🎯 Valor Fixo Acordado / Cachê (R$ Total):')
+                                          ? (isTotemMission
+                                              ? (isTotemOffHours ? '📸 Cachê Totem Fora do Expediente (por Integrante):' : '📸 Totem em Expediente Comercial (Sem Adicional):')
+                                              : '🎯 Valor Fixo Acordado / Cachê (R$ Total):')
                                           : '⏱️ Valor da Hora Extra (por hora):'}
                                     </span>
                                     {isAdmin && currentVal !== '' && (
                                       <button
                                         type="button"
                                         className="rcf-btn-reset"
-                                        onClick={() => handleCustomRateChange(mId, isTotemMission ? 200 : '')}
-                                        title={isTotemMission ? 'Restaurar R$ 200,00 padrão do Totem' : 'Restaurar valor padrão do perfil'}
+                                        onClick={() => handleCustomRateChange(mId, isTotemMission ? (isTotemOffHours ? 200 : 0) : '')}
+                                        title={isTotemMission ? (isTotemOffHours ? 'Restaurar R$ 200,00 padrão do Totem' : 'Definir R$ 0,00 (expediente comercial)') : 'Restaurar valor padrão do perfil'}
                                       >
-                                        <X size={11} /> {isTotemMission ? 'Restaurar R$ 200' : 'Restaurar Padrão'}
+                                        <X size={11} /> {isTotemMission ? (isTotemOffHours ? 'Restaurar R$ 200' : 'Zerar (Expediente)') : 'Restaurar Padrão'}
                                       </button>
                                     )}
                                   </div>
@@ -4813,7 +4873,7 @@ export default function MissionModal({
                                           isDailyMode
                                             ? defaultDailyRate.toFixed(2)
                                             : isTotemMission
-                                              ? '200.00'
+                                              ? (isTotemOffHours ? '200.00' : '0.00')
                                               : isCustomMode
                                                 ? '0.00'
                                                 : defaultHourlyRate.toFixed(2)
@@ -4853,20 +4913,31 @@ export default function MissionModal({
                                     </div>
                                   ) : (
                                     /* GESTOR: Totalmente travado e protegido contra alterações nos valores das horas extras */
-                                    <div className="rcf-locked-display" title={isTotemMission ? 'Remuneração oficial fixa de R$ 200,00 por colaborador para totem' : 'Valor fixado pelo Administrador para este colaborador'}>
-                                      <div className="rcf-locked-pill" style={isTotemMission ? { borderColor: '#a855f7', background: 'rgba(168, 85, 247, 0.15)' } : undefined}>
-                                        <Lock size={13} className={isTotemMission ? 'text-purple' : 'text-amber'} />
+                                    <div
+                                      className="rcf-locked-display"
+                                      title={
+                                        isTotemMission
+                                          ? (isTotemOffHours
+                                              ? 'Remuneração oficial fixa de R$ 200,00 por colaborador para totem fora do expediente'
+                                              : 'Totem em expediente comercial: não gera o valor adicional de R$ 200,00')
+                                          : 'Valor fixado pelo Administrador para este colaborador'
+                                      }
+                                    >
+                                      <div className="rcf-locked-pill" style={isTotemMission ? { borderColor: isTotemOffHours ? '#a855f7' : '#10b981', background: isTotemOffHours ? 'rgba(168, 85, 247, 0.15)' : 'rgba(16, 185, 129, 0.12)' } : undefined}>
+                                        <Lock size={13} className={isTotemMission ? (isTotemOffHours ? 'text-purple' : 'text-emerald') : 'text-amber'} />
                                         <span className="rcf-locked-prefix">R$</span>
-                                        <span className="rcf-locked-val" style={isTotemMission ? { color: '#c084fc', fontWeight: 700 } : undefined}>
+                                        <span className="rcf-locked-val" style={isTotemMission ? { color: isTotemOffHours ? '#c084fc' : '#34d399', fontWeight: 700 } : undefined}>
                                           {effectiveRate.toFixed(2)}
                                         </span>
                                         <span className="rcf-locked-unit">
-                                          {isTotemMission ? 'fixo (Totem)' : isCustomMode ? 'fixo (Cachê)' : isDailyMode ? '/ diária' : '/ hora extra'}
+                                          {isTotemMission ? (isTotemOffHours ? 'fixo (Totem Fora Exped.)' : 'expediente comercial') : isCustomMode ? 'fixo (Cachê)' : isDailyMode ? '/ diária' : '/ hora extra'}
                                         </span>
                                       </div>
                                       <span className="rcf-locked-notice">
                                         {isTotemMission
-                                          ? '📸 Remuneração Oficial Personalizada: R$ 200,00 por colaborador'
+                                          ? (isTotemOffHours
+                                              ? '📸 Remuneração Oficial: R$ 200,00 (fora do expediente)'
+                                              : '🕒 Dentro do expediente comercial (sem adicional de R$ 200,00)')
                                           : '🔒 Tabela Oficial fixada pelo Administrador'}
                                       </span>
                                     </div>

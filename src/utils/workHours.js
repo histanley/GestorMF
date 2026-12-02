@@ -101,6 +101,33 @@ export function calculateEventOnlyOffHours(missionOrData) {
 }
 
 /**
+ * Regra Oficial MegaFilmes para Pauta TOTEM Fotográfico:
+ * O cachê adicional de R$ 200,00 aplica-se SOMENTE quando a missão ocorre fora do expediente comercial.
+ * Se a missão de Totem ocorrer 100% dentro do expediente comercial, o valor correspondente é R$ 0,00.
+ */
+export function isTotemOutsideBusinessHours(missionOrData) {
+  if (!missionOrData) return false;
+  const off = calculateEventOnlyOffHours(missionOrData);
+  return Boolean(off?.isOffHours && (off.offHours || 0) > 0);
+}
+
+export function resolveTotemMemberRate(missionOrData, memberId) {
+  const isOutside = isTotemOutsideBusinessHours(missionOrData);
+  if (!isOutside) {
+    return 0;
+  }
+  const raw =
+    missionOrData?.customRates &&
+    memberId !== undefined &&
+    missionOrData.customRates[memberId] !== undefined &&
+    missionOrData.customRates[memberId] !== null &&
+    missionOrData.customRates[memberId] !== ''
+      ? Number(missionOrData.customRates[memberId])
+      : null;
+  return raw !== null ? raw : 200;
+}
+
+/**
  * Determina se a missão já teve sua parte de campo/evento encerrada e equipe retornada à base,
  * estando 100% elegível para contabilização e pagamento de horas extras e diárias.
  *

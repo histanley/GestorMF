@@ -76,7 +76,8 @@ import {
   isMemberEligibleForExtraHours,
   calculateExtraHoursRemuneration,
   evaluateMissionExtension,
-  isOffHoursTime
+  isOffHoursTime,
+  isTotemOutsideBusinessHours
 } from '../utils/workHours';
 import { sortMissionsByStatusPriority, getMissionLiveProgress, getMissionCode } from '../utils/geo';
 import { sendPushNotification, requestNotificationPermission } from '../utils/notifications';
@@ -521,9 +522,13 @@ export default function CollaboratorSpace({
 
       const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
       const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
-      const customRate = (m.customRates && m.customRates[myMember.id] !== undefined && m.customRates[myMember.id] !== null && m.customRates[myMember.id] !== '')
+      const isTotemOffHours = isTotem ? isTotemOutsideBusinessHours(m) : false;
+      const rawCustomRate = (m.customRates && m.customRates[myMember.id] !== undefined && m.customRates[myMember.id] !== null && m.customRates[myMember.id] !== '')
         ? Number(m.customRates[myMember.id])
-        : (isTotem ? 200 : null);
+        : null;
+      const customRate = isTotem
+        ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
+        : rawCustomRate;
 
       const memberMode = isTotem
         ? 'custom'
@@ -669,9 +674,13 @@ export default function CollaboratorSpace({
       if (!isMissionEligibleForPayout(m)) return;
       const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
       const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
-      const customRate = (m.customRates && m.customRates[myMember.id] !== undefined && m.customRates[myMember.id] !== null && m.customRates[myMember.id] !== '')
+      const isTotemOffHours = isTotem ? isTotemOutsideBusinessHours(m) : false;
+      const rawCustomRate = (m.customRates && m.customRates[myMember.id] !== undefined && m.customRates[myMember.id] !== null && m.customRates[myMember.id] !== '')
         ? Number(m.customRates[myMember.id])
-        : (isTotem ? 200 : null);
+        : null;
+      const customRate = isTotem
+        ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
+        : rawCustomRate;
 
       const memberMode = isTotem
         ? 'custom'
@@ -686,11 +695,15 @@ export default function CollaboratorSpace({
           date: m.date,
           type: 'credit',
           category: 'custom',
-          categoryLabel: 'Cachê / Fixo',
+          categoryLabel: isTotem ? (isTotemOffHours ? 'Totem (Fora Exped.)' : 'Totem (Exped. Comercial)') : 'Cachê / Fixo',
           badgeColor: '#a855f7',
           missionCode: getMissionCode(m),
           title: m.title || m.description || 'Missão com Remuneração Personalizada',
-          detail: 'Cachê acordado individualmente para esta missão',
+          detail: isTotem
+            ? (isTotemOffHours
+                ? 'Totem realizado fora do expediente comercial (adicional R$ 200,00)'
+                : 'Totem dentro do expediente comercial — sem adicional de R$ 200,00')
+            : 'Cachê acordado individualmente para esta missão',
           amount: val,
           rawMission: m,
         });
