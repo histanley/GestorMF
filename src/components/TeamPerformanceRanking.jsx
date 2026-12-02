@@ -103,6 +103,16 @@ function PodiumStepCard({
     >
       <div className="podium-card-content podium-v3-card">
         <div className="podium-v3-top-accent" />
+        {isFirst && (
+          <div className="podium-v3-crown-watermark" aria-hidden="true">
+            <Crown size={88} strokeWidth={1.25} />
+          </div>
+        )}
+        {isFirst && (
+          <div className="podium-crown-icon podium-v3-crown" aria-hidden="true">
+            <Crown size={28} strokeWidth={2.2} />
+          </div>
+        )}
         <div className={`podium-medal-badge ${variant}-medal podium-v3-rank-chip`}>
           {isFirst ? <Crown size={14} /> : isSecond ? <Medal size={14} /> : <Award size={14} />}
           <span>{badgeText}</span>

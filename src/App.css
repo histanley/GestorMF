@@ -69166,3 +69166,70 @@ body.light-theme .member-status-indicator.occupied-prep {
     grid-template-columns: 1fr;
   }
 }
+
+/* ========================================================================
+   PODIUM V3 - DETALHES DE COROA NO CARD DE 1º LUGAR
+   ======================================================================== */
+
+.podium-step-gold .podium-card-content.podium-v3-card {
+  padding-top: 20px;
+}
+
+.podium-v3-crown-watermark {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  color: rgba(251, 191, 36, 0.08);
+  pointer-events: none;
+  transform: rotate(12deg);
+  z-index: 0;
+}
+
+.podium-card-content.podium-v3-card .podium-crown-icon.podium-v3-crown {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 36px;
+  margin-top: -2px;
+  margin-bottom: -2px;
+  color: #fbbf24;
+  filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.65));
+  animation: floatCrown 2.5s ease-in-out infinite alternate;
+}
+
+.podium-card-content.podium-v3-card .podium-crown-icon.podium-v3-crown::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.24) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.podium-step-gold .podium-v3-rank-chip,
+.podium-step-gold .podium-v3-avatar,
+.podium-step-gold .podium-v3-name,
+.podium-step-gold .podium-v3-role,
+.podium-step-gold .podium-v3-tier,
+.podium-step-gold .podium-v3-score-block,
+.podium-step-gold .podium-v3-stats-row {
+  position: relative;
+  z-index: 1;
+}
+
+body.light-theme .podium-v3-crown-watermark {
+  color: rgba(217, 119, 6, 0.09);
+}
+
+body.light-theme .podium-card-content.podium-v3-card .podium-crown-icon.podium-v3-crown {
+  color: #d97706;
+  filter: drop-shadow(0 2px 8px rgba(217, 119, 6, 0.38));
+}
+
+body.light-theme .podium-card-content.podium-v3-card .podium-crown-icon.podium-v3-crown::after {
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.2) 0%, transparent 72%);
+}
