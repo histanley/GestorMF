@@ -1827,7 +1827,18 @@ export default function TeamManager({
                 />
               </div>
 
-              <div className="modal-actions" style={{ marginTop: '10px' }}>
+              <div
+                className="modal-actions"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'flex-end',
+                  gap: '10px',
+                  marginTop: '6px',
+                  paddingTop: '16px',
+                  borderTop: '1px solid rgba(148, 163, 184, 0.14)',
+                }}
+              >
                 <button
                   type="button"
                   className="btn-modal-cancel"
