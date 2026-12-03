@@ -42531,13 +42531,7 @@ body.light-theme .kpi-card.kpi-red {
   body.printing-rental-contract .map-view-layout,
   body.printing-rental-contract .admin-center-container>*:not(.ac-rentals-view),
   body.printing-rental-contract .print-wall-sheet,
-  body.printing-official-statement .navbar-mega,
-  body.printing-official-statement .cs-container,
-  body.printing-official-statement .cs-xp-modal-overlay,
-  body.printing-official-statement .advances-modal-overlay,
-  body.printing-official-statement .modal-overlay:not(.official-statement-overlay),
-  body.printing-official-statement .map-view-layout,
-  body.printing-official-statement .admin-center-container,
+  body.printing-official-statement > *:not(.official-statement-overlay),
   body.printing-official-statement .no-print,
   body.printing-official-statement .rc-modal-topbar {
     display: none !important;
@@ -42608,6 +42602,72 @@ body.light-theme .kpi-card.kpi-red {
     overflow: visible !important;
     border: none !important;
     box-shadow: none !important;
+  }
+
+  body.printing-official-statement,
+  body.printing-official-statement .official-statement-overlay {
+    page: official-statement-portrait;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  body.printing-official-statement .official-statement-overlay {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.printing-official-statement .official-statement-modal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    animation: none !important;
+  }
+
+  body.printing-official-statement .rc-document-sheet {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    overflow: visible !important;
+  }
+
+  body.printing-official-statement .rc-items-table thead {
+    display: table-header-group !important;
+  }
+
+  body.printing-official-statement .rc-items-table tr,
+  body.printing-official-statement .rc-financial-summary,
+  body.printing-official-statement .rc-clauses-box,
+  body.printing-official-statement .rc-signatures-grid-v2,
+  body.printing-official-statement .rc-doc-header-official,
+  body.printing-official-statement .rc-parties-grid,
+  body.printing-official-statement .rc-schedule-strip {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   .rc-doc-header-official {
@@ -55309,17 +55369,27 @@ body.light-theme .adv-member-name,
   margin: 0;
 }
 
-/* Regras de Impressão Nativa (A4 Paisagem) */
-@media print {
-  @page {
-    size: A4 landscape;
-    margin: 8mm;
-  }
+@page official-statement-portrait {
+  size: A4 portrait;
+  margin: 8mm;
+}
 
+@page official-schedule-landscape {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+/* Regras de Impressão Nativa (A4 Paisagem para Cronograma Oficial) */
+@media print {
   body.printing-official-schedule {
     background: #ffffff !important;
     color: #000000 !important;
     overflow: visible !important;
+  }
+
+  body.printing-official-schedule .posm-backdrop,
+  body.printing-official-schedule .posm-modal-container {
+    page: official-schedule-landscape;
   }
 
   body.printing-official-schedule .navbar-mega,
@@ -58052,7 +58122,7 @@ body.light-theme .mp-btn-print {
 
 /* @media print */
 @media print {
-  body * {
+  body:has(.mp-printable-sheet):not(.printing-rental-contract):not(.printing-official-statement):not(.printing-statement-xray):not(.printing-official-schedule) * {
     visibility: hidden;
   }
 

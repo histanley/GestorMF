@@ -206,3 +206,46 @@ export async function exportSheetToMultiPagePdf(element, filename) {
     element.scrollTop = prevScrollTop;
   }
 }
+
+/**
+ * Prepara e dispara a impressão nativa A4 retrato para modais de extrato oficial
+ * renderizados via portal no document.body (.official-statement-overlay).
+ */
+export async function printOfficialSheet(element) {
+  if (!element) return;
+
+  await waitForImages(element);
+
+  const prevScrollTop = element.scrollTop;
+  element.scrollTop = 0;
+
+  let cleaned = false;
+  let fallbackTimer = null;
+
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    document.body.classList.remove('printing-rental-contract');
+    document.body.classList.remove('printing-official-statement');
+    element.scrollTop = prevScrollTop;
+  };
+
+  document.body.classList.add('printing-official-statement');
+  window.addEventListener('afterprint', cleanup, { once: true });
+  fallbackTimer = setTimeout(cleanup, 60000);
+
+  await new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+
+  try {
+    window.print();
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}

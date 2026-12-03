@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Printer,
@@ -22,7 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { exportSheetToMultiPagePdf } from '../utils/pdfExport';
+import { exportSheetToMultiPagePdf, printOfficialSheet } from '../utils/pdfExport';
 import { alertDialog } from '../utils/dialog';
 
 /**
@@ -132,16 +133,18 @@ export default function PayrollOfficialStatementModal({
     }
   }, []);
 
-  // Impressão nativa A4
-  const handlePrint = () => {
-    if (!sheetRef.current) return;
-    document.body.classList.add('printing-rental-contract');
-    document.body.classList.add('printing-official-statement');
-    window.print();
-    setTimeout(() => {
+  // Limpeza preventiva da classe de impressão ao desmontar
+  useEffect(() => {
+    return () => {
       document.body.classList.remove('printing-rental-contract');
       document.body.classList.remove('printing-official-statement');
-    }, 1500);
+    };
+  }, []);
+
+  // Impressão nativa A4 retrato fiel ao documento exportado
+  const handlePrint = async () => {
+    if (!sheetRef.current) return;
+    await printOfficialSheet(sheetRef.current);
   };
 
   // Download do arquivo PDF em alta definição
@@ -229,7 +232,7 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
 
   const isAllPaid = summaryTotals.totalPendentes === 0 && (summaryTotals.totalPagos || 0) > 0;
 
-  return (
+  return createPortal(
     <div
       className="modal-overlay rental-contract-overlay official-statement-overlay"
       onClick={onClose}
@@ -245,11 +248,8 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
           <div className="rc-topbar-left">
             <div className="rc-topbar-brand-badge">
               <FileText size={16} className="text-gold" />
-              <span>Termo Oficial</span>
+              <span>Folha Consolidada &nbsp;•&nbsp; {monthLabel}</span>
             </div>
-            <span className="rc-topbar-status-chip">
-              Folha Consolidada • {monthLabel}
-            </span>
           </div>
 
           <div className="rc-topbar-actions">
@@ -589,6 +589,7 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
