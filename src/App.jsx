@@ -435,8 +435,8 @@ export default function App() {
       const saleTs = sale.created_at
         ? new Date(sale.created_at).getTime()
         : sale.sale_date
-        ? new Date(`${String(sale.sale_date).slice(0, 10)}T09:00:00`).getTime()
-        : Date.now();
+          ? new Date(`${String(sale.sale_date).slice(0, 10)}T09:00:00`).getTime()
+          : Date.now();
 
       // 1. Notificação de Pedido Realizado (em tempo real ou pedidos recentes em aberto na carga inicial)
       const orderNotifId = `mp-order-${sale.id}`;
@@ -492,14 +492,14 @@ export default function App() {
               urgency === 'overdue'
                 ? `🚨 Prazo Atrasado: ${saleCode}`
                 : urgency === 'today'
-                ? `⏰ Entrega Hoje: ${saleCode}`
-                : `📅 Entrega Amanhã: ${saleCode}`;
+                  ? `⏰ Entrega Hoje: ${saleCode}`
+                  : `📅 Entrega Amanhã: ${saleCode}`;
             const diffMsg =
               urgency === 'overdue'
                 ? `${clientLabel} — Venceu há ${Math.abs(diffDays)} dia(s) (${deliveryLabel}).`
                 : urgency === 'today'
-                ? `${clientLabel} — Entrega programada para hoje (${deliveryLabel}).`
-                : `${clientLabel} — Entrega prevista para amanhã (${deliveryLabel}).`;
+                  ? `${clientLabel} — Entrega programada para hoje (${deliveryLabel}).`
+                  : `${clientLabel} — Entrega prevista para amanhã (${deliveryLabel}).`;
 
             deadlineNotifs.push({
               id: deadlineId,
@@ -983,8 +983,8 @@ export default function App() {
       const myRolesList = Array.isArray(myMissionRolesRaw)
         ? myMissionRolesRaw.filter(Boolean)
         : myMissionRolesRaw
-        ? [String(myMissionRolesRaw)]
-        : [];
+          ? [String(myMissionRolesRaw)]
+          : [];
       const isDriverHere =
         mis.transportType !== 'client_vehicle' &&
         mis.transportType !== 'no_vehicle' &&
@@ -1003,8 +1003,8 @@ export default function App() {
         mis.transportType === 'client_vehicle'
           ? 'Viatura do Contratante'
           : mis.transportType === 'no_vehicle'
-          ? 'Sem Viatura (Próprio / A Pé)'
-          : mis.vehicleNameDisplay || 'Mega';
+            ? 'Sem Viatura (Próprio / A Pé)'
+            : mis.vehicleNameDisplay || 'Mega';
 
       return {
         id: id || `notif-mis-${mis.id}`,
@@ -2504,25 +2504,25 @@ export default function App() {
 
             const nextAllocs = Array.isArray(m.vehicleAllocations)
               ? m.vehicleAllocations.map((a) =>
-                  a && a.vehicleId === vehId
-                    ? {
-                        ...a,
-                        vehicleName:
-                          a.vehicleName && a.vehicleName !== 'Viatura'
-                            ? a.vehicleName
-                            : snapshotLabel,
-                        fuelType: a.fuelType || targetVeh.fuelType,
-                      }
-                    : a
-                )
+                a && a.vehicleId === vehId
+                  ? {
+                    ...a,
+                    vehicleName:
+                      a.vehicleName && a.vehicleName !== 'Viatura'
+                        ? a.vehicleName
+                        : snapshotLabel,
+                    fuelType: a.fuelType || targetVeh.fuelType,
+                  }
+                  : a
+              )
               : m.vehicleAllocations;
 
             return {
               ...m,
               vehicleNameDisplay:
                 m.vehicleNameDisplay &&
-                m.vehicleNameDisplay !== 'Viatura' &&
-                m.vehicleNameDisplay !== 'Não alocada'
+                  m.vehicleNameDisplay !== 'Viatura' &&
+                  m.vehicleNameDisplay !== 'Não alocada'
                   ? m.vehicleNameDisplay
                   : snapshotLabel,
               vehicleAllocations: nextAllocs,
@@ -2536,11 +2536,11 @@ export default function App() {
           res.archivedVehicle ||
           (targetVeh
             ? {
-                ...targetVeh,
-                isArchived: true,
-                status: 'Baixada',
-                archivedAt: new Date().toISOString(),
-              }
+              ...targetVeh,
+              isArchived: true,
+              status: 'Baixada',
+              archivedAt: new Date().toISOString(),
+            }
             : null);
         if (archObj) {
           setArchivedVehicles((prevArch) => [
@@ -3320,10 +3320,8 @@ export default function App() {
               )}
 
               <button
-                className={`tab-btn ${activeTab === 'me' ? 'active' : ''}`}
                 className={`tab-btn tab-btn-meu-espaco ${activeTab === 'me' ? 'active' : ''}`}
                 onClick={() => setActiveTab('me')}
-                title="Meu Espaço Mega Print: Gamificação CMYK, Conquistas e PIX"
                 title="Meu Espaço Mega Print: Gamificação CMYK, Financeiro e PIX"
               >
                 <span className="tab-icon-box">
@@ -4450,16 +4448,16 @@ export default function App() {
           isMegaPrintOnlyUser
             ? null
             : (id) => {
-                setDetailMissionId(null);
-                const target = missions.find((m) => m.id === id);
-                if (target && isMissionFinalizada(target)) {
-                  setMapMissionFilter('finalizadas');
-                } else {
-                  setMapMissionFilter('ativas');
-                }
-                setSelectedMissionId(id);
-                setActiveTab('map');
+              setDetailMissionId(null);
+              const target = missions.find((m) => m.id === id);
+              if (target && isMissionFinalizada(target)) {
+                setMapMissionFilter('finalizadas');
+              } else {
+                setMapMissionFilter('ativas');
               }
+              setSelectedMissionId(id);
+              setActiveTab('map');
+            }
         }
         onUpdateEditionStatus={(id, status) => {
           handleUpdateEditionStatus(id, status);
