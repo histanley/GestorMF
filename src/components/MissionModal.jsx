@@ -288,6 +288,7 @@ export default function MissionModal({
     isRoundTrip: true,
     notes: '',
     serverFilePath: '',
+    rawFilesPath: '',
     equipmentAllocations: [],
     isMultiDay: false,
     endDate: '',
@@ -587,6 +588,7 @@ export default function MissionModal({
         ...editingMission,
         notes: cleanedNotes,
         serverFilePath: editingMission.serverFilePath || extractedServerPath || '',
+        rawFilesPath: editingMission.rawFilesPath || '',
         eventStartTime: editingMission.eventStartTime || '',
         eventEndTime: editingMission.eventEndTime || '',
         antecedenceMinutes: editingMission.antecedenceMinutes !== undefined && editingMission.antecedenceMinutes !== null ? Number(editingMission.antecedenceMinutes) : 30,
@@ -742,6 +744,7 @@ export default function MissionModal({
         isRoundTrip: true,
         notes: '',
         serverFilePath: '',
+        rawFilesPath: '',
         equipmentAllocations: [],
         isMultiDay: false,
         endDate: '',
@@ -2022,6 +2025,7 @@ export default function MissionModal({
       editionHistory: currentHistory,
       editionDeliveryStatus: isNotApp ? '' : (formData.editionDeliveryStatus || editingMission?.editionDeliveryStatus || ''),
       serverFilePath: isNotApp ? null : (formData.serverFilePath || editingMission?.serverFilePath || null),
+      rawFilesPath: isNotApp ? null : (formData.rawFilesPath || editingMission?.rawFilesPath || null),
       isOverdue: isNotApp ? 0 : (formData.isOverdue ?? editingMission?.isOverdue ?? 0),
       reopenReason: isNotApp ? '' : (formData.reopenReason ?? editingMission?.reopenReason ?? ''),
       // Campos legados para compatibilidade total
@@ -4087,12 +4091,70 @@ export default function MissionModal({
                     })()}
                   </div>
 
-                  {/* CAMPO DEDICADO: LOCAL DOS ARQUIVOS / PASTA NO SERVIDOR (PÓS-PRODUÇÃO) */}
+                  {/* CAMPO DEDICADO 1: LOCAL DOS MATERIAIS BRUTOS (ARQUIVOS GERADOS EM CAMPO) */}
                   {!isEditionNotApplicable && (
                     <div
                       className="form-group"
                       style={{
                         marginTop: '16px',
+                        marginBottom: 0,
+                        padding: '12px 14px',
+                        background: 'rgba(245, 158, 11, 0.06)',
+                        border: '1px solid rgba(245, 158, 11, 0.28)',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '0.84rem', color: '#fbbf24' }}>
+                          <Folder size={14} className="text-amber" />
+                          <span>Local dos Materiais Brutos (Arquivos Gerados em Campo):</span>
+                        </span>
+                        {formData.rawFilesPath && (
+                          <button
+                            type="button"
+                            className="btn-text-action"
+                            style={{
+                              fontSize: '0.73rem',
+                              color: '#fbbf24',
+                              background: 'rgba(245, 158, 11, 0.14)',
+                              border: '1px solid rgba(245, 158, 11, 0.3)',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              padding: '2px 8px',
+                            }}
+                            onClick={() => {
+                              navigator.clipboard.writeText(formData.rawFilesPath);
+                              alertDialog({
+                                title: 'Caminho dos Brutos Copiado',
+                                message: 'Caminho dos materiais brutos copiado para a área de transferência!',
+                                variant: 'info',
+                              });
+                            }}
+                          >
+                            📋 Copiar Caminho
+                          </button>
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Ex: S:\MEGA FILMES\BRUTOS\2026\TERCEIRÃO SESI 14.11 ou HD 04 / Link Drive"
+                        value={formData.rawFilesPath || ''}
+                        onChange={(e) => setFormData({ ...formData, rawFilesPath: e.target.value })}
+                        style={{ fontFamily: 'monospace', fontSize: '0.82rem' }}
+                      />
+                      <small style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: '4px', display: 'block' }}>
+                        Informe onde a equipe de campo descarregou os vídeos/fotos brutos para que o(s) editor(es) da pós-produção encontrem os arquivos com facilidade.
+                      </small>
+                    </div>
+                  )}
+
+                  {/* CAMPO DEDICADO 2: LOCAL DOS ARQUIVOS / PASTA NO SERVIDOR (PÓS-PRODUÇÃO FINALIZADA) */}
+                  {!isEditionNotApplicable && (
+                    <div
+                      className="form-group"
+                      style={{
+                        marginTop: '12px',
                         marginBottom: 0,
                         padding: '12px 14px',
                         background: 'rgba(2, 132, 199, 0.05)',
@@ -4103,7 +4165,7 @@ export default function MissionModal({
                       <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700, fontSize: '0.84rem' }}>
                           <HardDrive size={14} className="text-amber" />
-                          <span>Local do Arquivo / Pasta no Servidor (Pós-Produção):</span>
+                          <span>Local do Arquivo Finalizado / Pasta no Servidor (Pós-Produção):</span>
                         </span>
                         {formData.serverFilePath && (
                           <button

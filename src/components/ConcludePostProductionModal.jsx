@@ -15,6 +15,8 @@ import {
   X,
   Send,
   HardDrive,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { getMissionCode, formatDateBR } from '../utils/geo';
 import {
@@ -79,6 +81,8 @@ export default function ConcludePostProductionModal({
       setEditorMessage('');
     }
   };
+
+  const [copiedRaw, setCopiedRaw] = useState(false);
 
   if (!isOpen || !mission) return null;
 
@@ -301,6 +305,58 @@ export default function ConcludePostProductionModal({
                     também conclua{otherPending.length > 1 ? 'm' : ''}.
                   </span>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* LOCAL DOS MATERIAIS BRUTOS (REFERÊNCIA PARA O EDITOR) */}
+          {mission.rawFilesPath && (
+            <div className="mrh-form-field">
+              <div className="mrh-field-header">
+                <span className="mrh-field-label" style={{ color: '#fbbf24' }}>
+                  <Folder size={14} className="text-amber" />
+                  <span>Materiais Brutos (Arquivos Gerados em Campo):</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (navigator.clipboard) {
+                      navigator.clipboard.writeText(mission.rawFilesPath);
+                      setCopiedRaw(true);
+                      setTimeout(() => setCopiedRaw(false), 2000);
+                    }
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    background: 'rgba(245, 158, 11, 0.14)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    color: '#fcd34d',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedRaw ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedRaw ? 'Copiado!' : 'Copiar'}</span>
+                </button>
+              </div>
+              <div
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  background: 'rgba(245, 158, 11, 0.08)',
+                  border: '1px solid rgba(245, 158, 11, 0.25)',
+                  fontFamily: 'monospace',
+                  fontSize: '0.8rem',
+                  color: '#fde68a',
+                  wordBreak: 'break-all',
+                }}
+              >
+                {mission.rawFilesPath}
               </div>
             </div>
           )}

@@ -46,6 +46,8 @@ import {
   Eye,
   ArrowUpRight,
   ArrowDownRight,
+  Folder,
+  HardDrive,
 } from 'lucide-react';
 import ConcludePostProductionModal from './ConcludePostProductionModal';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
@@ -275,6 +277,41 @@ export default function CollaboratorSpace({
   const [requestedHours, setRequestedHours] = useState(1.0);
   const [requestReason, setRequestReason] = useState('');
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+
+  // Edição rápida e cópia do caminho dos Materiais Brutos (campo -> pós-produção)
+  const [rawPathEdit, setRawPathEdit] = useState({ missionId: null, value: '', saving: false });
+  const [copiedRawMissionId, setCopiedRawMissionId] = useState(null);
+
+  const handleSaveRawFilesPath = async (mission) => {
+    if (!mission || !onSaveMission) return;
+    setRawPathEdit((prev) => ({ ...prev, saving: true }));
+    try {
+      const updated = {
+        ...mission,
+        rawFilesPath: String(rawPathEdit.value || '').trim() || null,
+        version: Number(mission.version ?? 1),
+      };
+      const res = await onSaveMission(updated);
+      if (res && res.success === false) {
+        await alertDialog({
+          title: 'Não foi possível salvar',
+          message: res.error || 'Erro ao salvar o caminho dos materiais brutos.',
+          variant: 'danger',
+        });
+      } else {
+        setRawPathEdit({ missionId: null, value: '', saving: false });
+        if (onReloadMissions) onReloadMissions();
+      }
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro ao Salvar',
+        message: 'Não foi possível registrar o local dos materiais brutos no momento.',
+        variant: 'danger',
+      });
+    } finally {
+      setRawPathEdit((prev) => ({ ...prev, saving: false }));
+    }
+  };
 
   // Monitor em tempo real: atualiza a cada 20s para verificar reta final das missões
   const [liveTick, setLiveTick] = useState(0);
@@ -1859,6 +1896,152 @@ export default function CollaboratorSpace({
                           {m.description}
                         </strong>
                         <span className="cs-mission-loc">📍 {m.locationName}</span>
+
+                        {/* Bloco rápido de Localização dos Materiais Brutos (visível para equipe de campo e editores) */}
+                        {(() => {
+                          const hasPP = m.editionStatus && m.editionStatus !== 'Não se aplica' && m.editionStatus !== 'Não se aplica (Mega Print / Instalação)';
+                          const isEditingThisRaw = String(rawPathEdit.missionId) === String(m.id);
+                          if (!hasPP && !m.rawFilesPath && !isEditingThisRaw) return null;
+
+                          return (
+                            <div
+                              style={{
+                                marginTop: '8px',
+                                padding: '8px 10px',
+                                background: m.rawFilesPath ? 'rgba(245, 158, 11, 0.08)' : 'rgba(148, 163, 184, 0.06)',
+                                border: `1px solid ${m.rawFilesPath ? 'rgba(245, 158, 11, 0.32)' : 'rgba(148, 163, 184, 0.18)'}`,
+                                borderRadius: '8px',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', fontWeight: 700, color: m.rawFilesPath ? '#fbbf24' : '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                  <Folder size={13} />
+                                  <span>Materiais Brutos (Arquivos de Campo)</span>
+                                </span>
+
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                  {m.rawFilesPath && !isEditingThisRaw && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (navigator.clipboard) {
+                                          navigator.clipboard.writeText(m.rawFilesPath);
+                                          setCopiedRawMissionId(m.id);
+                                          setTimeout(() => setCopiedRawMissionId(null), 2000);
+                                        }
+                                      }}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '2px 8px',
+                                        borderRadius: '5px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        background: 'rgba(245, 158, 11, 0.16)',
+                                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                                        color: '#fde68a',
+                                        cursor: 'pointer',
+                                      }}
+                                      title="Copiar caminho dos materiais brutos"
+                                    >
+                                      {copiedRawMissionId === m.id ? <Check size={11} /> : <Copy size={11} />}
+                                      <span>{copiedRawMissionId === m.id ? 'Copiado!' : 'Copiar'}</span>
+                                    </button>
+                                  )}
+
+                                  {onSaveMission && !isEditingThisRaw && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setRawPathEdit({ missionId: m.id, value: m.rawFilesPath || '', saving: false })}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '2px 8px',
+                                        borderRadius: '5px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 600,
+                                        background: 'rgba(255, 255, 255, 0.06)',
+                                        border: '1px solid rgba(148, 163, 184, 0.28)',
+                                        color: '#cbd5e1',
+                                        cursor: 'pointer',
+                                      }}
+                                      title={m.rawFilesPath ? 'Alterar caminho dos materiais brutos' : 'Informar onde os arquivos brutos foram salvos'}
+                                    >
+                                      <Edit2 size={11} />
+                                      <span>{m.rawFilesPath ? 'Editar' : 'Informar Pasta'}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {isEditingThisRaw ? (
+                                <div style={{ marginTop: '8px', display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                  <input
+                                    type="text"
+                                    value={rawPathEdit.value}
+                                    onChange={(e) => setRawPathEdit((prev) => ({ ...prev, value: e.target.value }))}
+                                    placeholder="Ex: S:\MEGA FILMES\BRUTOS\2026\EVENTO ou HD 04"
+                                    disabled={rawPathEdit.saving}
+                                    style={{
+                                      flex: '1 1 220px',
+                                      padding: '6px 10px',
+                                      borderRadius: '6px',
+                                      background: 'rgba(15, 23, 42, 0.85)',
+                                      border: '1px solid rgba(245, 158, 11, 0.45)',
+                                      color: '#f8fafc',
+                                      fontFamily: 'monospace',
+                                      fontSize: '0.78rem',
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveRawFilesPath(m)}
+                                    disabled={rawPathEdit.saving}
+                                    style={{
+                                      padding: '6px 10px',
+                                      borderRadius: '6px',
+                                      background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                                      border: 'none',
+                                      color: '#0b0f19',
+                                      fontSize: '0.74rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    {rawPathEdit.saving ? 'Salvando...' : 'Salvar'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRawPathEdit({ missionId: null, value: '', saving: false })}
+                                    disabled={rawPathEdit.saving}
+                                    style={{
+                                      padding: '6px 10px',
+                                      borderRadius: '6px',
+                                      background: 'rgba(255, 255, 255, 0.06)',
+                                      border: '1px solid rgba(148, 163, 184, 0.25)',
+                                      color: '#cbd5e1',
+                                      fontSize: '0.74rem',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              ) : m.rawFilesPath ? (
+                                <code style={{ display: 'block', marginTop: '5px', fontSize: '0.78rem', color: '#fde68a', wordBreak: 'break-all' }}>
+                                  {m.rawFilesPath}
+                                </code>
+                              ) : (
+                                <small style={{ display: 'block', marginTop: '4px', fontSize: '0.72rem', color: '#94a3b8' }}>
+                                  Ainda não informado. Quem descarregar os arquivos pode registrar o caminho aqui para os editores.
+                                </small>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {/* Bloco Operacional de Pós-Produção para o Editor Responsável */}
                         {(() => {

@@ -3910,6 +3910,53 @@ export default function ServiceBoard({
                               </div>
                             )}
 
+                            {/* Exibição Destacada dos Materiais Brutos de Campo */}
+                            {detailMission.rawFilesPath && (
+                              <div
+                                style={{
+                                  marginTop: '10px',
+                                  padding: '8px 12px',
+                                  background: 'rgba(245, 158, 11, 0.08)',
+                                  border: '1px solid rgba(245, 158, 11, 0.3)',
+                                  borderRadius: '6px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '10px'
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                                  <Folder size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                                  <div style={{ overflow: 'hidden' }}>
+                                    <div style={{ fontSize: '0.68rem', color: '#fcd34d', textTransform: 'uppercase', fontWeight: 700 }}>
+                                      Materiais Brutos (Arquivos de Campo)
+                                    </div>
+                                    <code style={{ fontSize: '0.82rem', color: '#fde68a', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {detailMission.rawFilesPath}
+                                    </code>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ padding: '3px 8px', fontSize: '0.72rem', flexShrink: 0 }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (navigator.clipboard) {
+                                      navigator.clipboard.writeText(detailMission.rawFilesPath);
+                                      alertDialog({
+                                        title: 'Caminho Copiado!',
+                                        message: `Caminho dos materiais brutos copiado:\n\n${detailMission.rawFilesPath}`,
+                                        variant: 'info'
+                                      });
+                                    }
+                                  }}
+                                >
+                                  Copiar
+                                </button>
+                              </div>
+                            )}
+
                             {/* Exibição Destacada do Caminho no Servidor */}
                             {detailMission.serverFilePath && (
                               <div

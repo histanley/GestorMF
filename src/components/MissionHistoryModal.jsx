@@ -36,10 +36,10 @@ export default function MissionHistoryModal({
   currentUser = null,
   onSaveMission = null,
 }) {
-  if (!isOpen || !mission) return null;
-
   const [messageText, setMessageText] = useState('');
   const [isSending, setIsSending] = useState(false);
+
+  if (!isOpen || !mission) return null;
 
   const missionCode = getMissionCode(mission, missions);
   const totalKm = getMissionTotalKm(mission);
@@ -376,6 +376,37 @@ export default function MissionHistoryModal({
                     <span className="text-muted">Aguardando Conclusão</span>
                   )}
                 </div>
+                {mission.rawFilesPath && (
+                  <div className="msc-stat-row" style={{ alignItems: 'flex-start', marginTop: '4px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                      <Folder size={12} className="text-amber" />
+                      <span>Brutos (Campo):</span>
+                    </span>
+                    <strong
+                      style={{
+                        fontFamily: 'monospace',
+                        fontSize: '0.74rem',
+                        color: '#fbbf24',
+                        wordBreak: 'break-all',
+                        cursor: 'pointer',
+                        background: 'rgba(245, 158, 11, 0.08)',
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                      }}
+                      title="Clique para copiar o caminho dos materiais brutos"
+                      onClick={() => {
+                        navigator.clipboard.writeText(mission.rawFilesPath);
+                        alertDialog({
+                          title: 'Caminho Copiado',
+                          message: 'Local dos materiais brutos copiado para a área de transferência!',
+                          variant: 'info',
+                        });
+                      }}
+                    >
+                      {mission.rawFilesPath} 📋
+                    </strong>
+                  </div>
+                )}
                 {mission.serverFilePath && (
                   <div className="msc-stat-row" style={{ alignItems: 'flex-start', marginTop: '4px' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>

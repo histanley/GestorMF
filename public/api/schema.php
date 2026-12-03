@@ -249,6 +249,7 @@ function runDatabaseInstallation($db) {
         'is_overdue'                  => 'TINYINT(1) DEFAULT 0',
         'edition_delivery_status'     => 'VARCHAR(30) NULL',
         'server_file_path'            => 'VARCHAR(500) NULL',
+        'raw_files_path'              => 'VARCHAR(500) NULL',
         'reopen_reason'               => 'TEXT NULL',
         'edition_history'             => 'LONGTEXT NULL',
         'edition_status'              => "VARCHAR(50) DEFAULT 'Pendente'",

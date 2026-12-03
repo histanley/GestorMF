@@ -49,6 +49,7 @@ function ensureMissionColumnsExist($db)
             'suggested_departure_time' => 'VARCHAR(10) NULL',
             'guests' => 'LONGTEXT NULL',
             'server_file_path' => 'VARCHAR(500) NULL',
+            'raw_files_path' => 'VARCHAR(500) NULL',
             'is_recurring' => 'TINYINT(1) DEFAULT 0',
             'recurrence_id' => 'VARCHAR(64) NULL',
             'recurrence_rule' => 'VARCHAR(255) NULL',
@@ -656,6 +657,7 @@ if ($method === 'GET') {
             'isOverdue' => !empty($m['is_overdue']),
             'editionDeliveryStatus' => $m['edition_delivery_status'] ?? null,
             'serverFilePath' => $m['server_file_path'] ?? null,
+            'rawFilesPath' => $m['raw_files_path'] ?? null,
             'reopenReason' => $m['reopen_reason'] ?? null,
             'editionHistory' => !empty($m['edition_history']) ? json_decode($m['edition_history'], true) : [],
             'editorsDelivery' => !empty($editorsDelivery) ? $editorsDelivery : (!empty($m['editors_delivery']) ? json_decode($m['editors_delivery'], true) : new stdClass()),
@@ -1177,6 +1179,7 @@ if ($method === 'POST' || $method === 'PUT') {
         $editionCompletedAt = $existing['edition_completed_at'] ?? null;
         $editionCompletedBy = $existing['edition_completed_by'] ?? null;
         $serverFilePath = $data['serverFilePath'] ?? $existing['server_file_path'] ?? null;
+        $rawFilesPath = array_key_exists('rawFilesPath', $data) ? $data['rawFilesPath'] : ($existing['raw_files_path'] ?? null);
         $editionDeliveryStatus = $data['editionDeliveryStatus'] ?? $existing['edition_delivery_status'] ?? null;
         $isOverdue = isset($data['isOverdue']) ? (int) $data['isOverdue'] : ($existing['is_overdue'] ?? 0);
         $editionHistory = isset($data['editionHistory']) ? (is_array($data['editionHistory']) ? json_encode($data['editionHistory'], JSON_UNESCAPED_UNICODE) : $data['editionHistory']) : ($existing['edition_history'] ?? null);
@@ -1329,6 +1332,7 @@ if ($method === 'POST' || $method === 'PUT') {
                     edition_completed_at = ?,
                     edition_completed_by = ?,
                     server_file_path = ?,
+                    raw_files_path = ?,
                     reopen_reason = ?,
                     notes = ?,
                     editors_delivery = ?,
@@ -1336,7 +1340,7 @@ if ($method === 'POST' || $method === 'PUT') {
                     updated_at = NOW()
                 WHERE id = ? AND version = ?
             ");
-            $stmtOp->execute([$newMissionStatus, $newEditionStatus, $editionDeliveryStatus, $isOverdue, $editionHistory, $editionCompletedAt, $editionCompletedBy, $serverFilePath, $reopenReason, $notes, $editorsDeliveryJson, $id, $expectedOpVer]);
+            $stmtOp->execute([$newMissionStatus, $newEditionStatus, $editionDeliveryStatus, $isOverdue, $editionHistory, $editionCompletedAt, $editionCompletedBy, $serverFilePath, $rawFilesPath, $reopenReason, $notes, $editorsDeliveryJson, $id, $expectedOpVer]);
 
             if ($stmtOp->rowCount() === 0) {
                 $db->rollBack();
@@ -1501,7 +1505,7 @@ if ($method === 'POST' || $method === 'PUT') {
             driver_id, driver_name, team_ids, team_names_display, guests,
             editor_id, editor_name, editor_ids, editor_names_display,
             delivery_deadline_date, delivery_deadline_time,
-            edition_completed_at, edition_completed_by, is_overdue, edition_delivery_status, server_file_path, reopen_reason, edition_history,
+            edition_completed_at, edition_completed_by, is_overdue, edition_delivery_status, server_file_path, raw_files_path, reopen_reason, edition_history,
             edition_status, mission_status, is_round_trip,
             distance_km, total_distance_km, driving_duration_minutes, round_trip_duration_minutes,
             estimated_fuel_liters, estimated_fuel_cost,
@@ -1522,7 +1526,7 @@ if ($method === 'POST' || $method === 'PUT') {
             :driver_id, :driver_name, :team_ids, :team_names_display, :guests,
             :editor_id, :editor_name, :editor_ids, :editor_names_display,
             :delivery_deadline_date, :delivery_deadline_time,
-            :edition_completed_at, :edition_completed_by, :is_overdue, :edition_delivery_status, :server_file_path, :reopen_reason, :edition_history,
+            :edition_completed_at, :edition_completed_by, :is_overdue, :edition_delivery_status, :server_file_path, :raw_files_path, :reopen_reason, :edition_history,
             :edition_status, :mission_status, :is_round_trip,
             :distance_km, :total_distance_km, :driving_duration_minutes, :round_trip_duration_minutes,
             :estimated_fuel_liters, :estimated_fuel_cost,
@@ -1572,6 +1576,7 @@ if ($method === 'POST' || $method === 'PUT') {
             is_overdue = VALUES(is_overdue),
             edition_delivery_status = VALUES(edition_delivery_status),
             server_file_path = VALUES(server_file_path),
+            raw_files_path = VALUES(raw_files_path),
             reopen_reason = VALUES(reopen_reason),
             edition_history = VALUES(edition_history),
             edition_status = VALUES(edition_status),
@@ -1678,6 +1683,7 @@ if ($method === 'POST' || $method === 'PUT') {
             ':is_overdue' => !empty($data['isOverdue']) ? 1 : 0,
             ':edition_delivery_status' => $data['editionDeliveryStatus'] ?? null,
             ':server_file_path' => $data['serverFilePath'] ?? null,
+            ':raw_files_path' => $data['rawFilesPath'] ?? null,
             ':reopen_reason' => $data['reopenReason'] ?? null,
             ':edition_history' => !empty($data['editionHistory']) ? json_encode($data['editionHistory'], JSON_UNESCAPED_UNICODE) : null,
             ':edition_status' => $effectiveEditionStatus,
