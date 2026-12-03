@@ -22,8 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
+import { exportSheetToMultiPagePdf } from '../utils/pdfExport';
 import { alertDialog } from '../utils/dialog';
 
 /**
@@ -151,41 +150,8 @@ export default function PayrollOfficialStatementModal({
     setIsDownloadingPdf(true);
 
     try {
-      const element = sheetRef.current;
-
-      const images = Array.from(element.querySelectorAll('img'));
-      await Promise.all(
-        images.map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      const canvas = await html2canvas(element, {
-        scale: 2.2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
-
       const filename = `Folha_Consolidada_MegaFilmes_${monthKey}.pdf`;
-      pdf.save(filename);
+      await exportSheetToMultiPagePdf(sheetRef.current, filename);
 
       alertDialog({
         title: 'PDF Baixado com Sucesso!',

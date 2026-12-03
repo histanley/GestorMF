@@ -21,8 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
+import { exportSheetToMultiPagePdf } from '../utils/pdfExport';
 import { alertDialog } from '../utils/dialog';
 
 /**
@@ -185,56 +184,10 @@ export default function FinancialOfficialStatementModal({
     setIsDownloadingPdf(true);
 
     try {
-      const element = sheetRef.current;
-
-      // Garantir carregamento das imagens (incluindo logo e QR Code sistêmico) antes da captura
-      const images = Array.from(element.querySelectorAll('img'));
-      await Promise.all(
-        images.map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      const canvas = await html2canvas(element, {
-        scale: 2.2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.96);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
-
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 2) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
-        heightLeft -= pageHeight;
-      }
-
       const cleanName = (collaborator.name || 'Colaborador').replace(/[^a-zA-Z0-9_-]/g, '_');
       const filename = `RaioX_Oficial_${cleanName}_${monthKey}.pdf`;
 
-      pdf.save(filename);
+      await exportSheetToMultiPagePdf(sheetRef.current, filename);
 
       alertDialog({
         title: 'PDF Baixado com Sucesso!',
