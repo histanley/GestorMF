@@ -527,6 +527,51 @@ export function isOffHoursTime(dateInput, timeStr = null) {
 }
 
 /**
+ * Retorna a data local atual no formato YYYY-MM-DD (sem deslocamento UTC após as 20h).
+ */
+export function getLocalTodayIso(referenceDate = new Date()) {
+  const d = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Calcula o horário efetivo de término da missão (HH:mm) somando
+ * as horas extras já aprovadas pela gestão ao retorno base previsto.
+ */
+export function resolveEffectiveMissionEndTimeStr(mission) {
+  const baseReturn = mission?.returnTimeEstimated || mission?.arrivalTimeEstimated || '18:00';
+  const extraHours = Number(mission?.extraHoursApproved || 0);
+  if (!extraHours || !String(baseReturn).includes(':')) {
+    return baseReturn;
+  }
+
+  const [retH, retM] = String(baseReturn).split(':').map(Number);
+  if (isNaN(retH) || isNaN(retM)) return baseReturn;
+
+  const dateParts = String(mission?.date || getLocalTodayIso()).split('-').map(Number);
+  const baseDate = new Date(dateParts[0], dateParts[1] - 1, dateParts[2], retH, retM, 0, 0);
+  const effectiveDate = new Date(baseDate.getTime() + Math.round(extraHours * 60) * 60 * 1000);
+  const hStr = String(effectiveDate.getHours()).padStart(2, '0');
+  const mStr = String(effectiveDate.getMinutes()).padStart(2, '0');
+  return `${hStr}:${mStr}`;
+}
+
+function isOffHoursMinuteInterval(dateObj) {
+  const dayOfWeek = dateObj.getDay();
+  const minuteOfDay = dateObj.getHours() * 60 + dateObj.getMinutes();
+  if (dayOfWeek >= 1 && dayOfWeek <= 5) {
+    return minuteOfDay < 480 || minuteOfDay >= 1080;
+  }
+  if (dayOfWeek === 6) {
+    return minuteOfDay < 480 || minuteOfDay >= 720;
+  }
+  return true;
+}
+
+/**
  * Avalia uma extensão de horário de uma missão (ex: +30min, +1h, +2h).
  * Informa se o novo horário permanece integralmente no expediente ou se gera horas extras.
  * 
@@ -540,13 +585,17 @@ export function evaluateMissionExtension(missionDate, currentEndTimeStr, extensi
     return {
       isFullInHours: true,
       isOffHours: false,
+      isMixedExtension: false,
       newEndTimeStr: '--:--',
-      offHoursDeltaMinutes: 0,
+      inHoursCapTimeStr: null,
+      inHoursExtensionMinutes: 0,
+      offHoursExtensionMinutes: 0,
+      offHoursExtensionHours: 0,
     };
   }
 
   const [retH, retM] = String(currentEndTimeStr).split(':').map(Number);
-  const dateParts = String(missionDate || new Date().toISOString().slice(0, 10)).split('-').map(Number);
+  const dateParts = String(missionDate || getLocalTodayIso()).split('-').map(Number);
   const baseEnd = new Date(dateParts[0], dateParts[1] - 1, dateParts[2], retH || 0, retM || 0, 0, 0);
 
   const extensionMs = Math.round(Number(extensionHours || 1.0) * 60) * 60 * 1000;
@@ -559,31 +608,45 @@ export function evaluateMissionExtension(missionDate, currentEndTimeStr, extensi
   const currentIsOffHours = isOffHoursTime(baseEnd);
   const extendedIsOffHours = isOffHoursTime(extendedEnd);
 
-  // Calcula minuto a minuto o trecho estendido
+  // Calcula minuto a minuto o intervalo estendido [cur, cur + 1min)
   let inHoursExtensionMinutes = 0;
   let offHoursExtensionMinutes = 0;
+  let inHoursBoundaryDate = null;
   const cur = new Date(baseEnd.getTime());
   while (cur < extendedEnd) {
-    if (isOffHoursTime(cur)) {
+    if (isOffHoursMinuteInterval(cur)) {
       offHoursExtensionMinutes++;
     } else {
       inHoursExtensionMinutes++;
+      if (offHoursExtensionMinutes === 0) {
+        inHoursBoundaryDate = new Date(cur.getTime() + 60 * 1000);
+      }
     }
     cur.setMinutes(cur.getMinutes() + 1);
   }
 
   const isFullInHours = offHoursExtensionMinutes === 0 && !currentIsOffHours;
   const isOffHours = offHoursExtensionMinutes > 0 || currentIsOffHours;
+  const isMixedExtension = inHoursExtensionMinutes > 0 && offHoursExtensionMinutes > 0;
+
+  let inHoursCapTimeStr = null;
+  if (isMixedExtension && inHoursBoundaryDate) {
+    const capH = String(inHoursBoundaryDate.getHours()).padStart(2, '0');
+    const capM = String(inHoursBoundaryDate.getMinutes()).padStart(2, '0');
+    inHoursCapTimeStr = `${capH}:${capM}`;
+  }
 
   return {
     isFullInHours,
     isOffHours,
+    isMixedExtension,
     currentIsOffHours,
     extendedIsOffHours,
     newEndTimeStr,
+    inHoursCapTimeStr,
     inHoursExtensionMinutes,
     offHoursExtensionMinutes,
-    offHoursExtensionHours: Number((offHoursExtensionMinutes / 60).toFixed(1)),
+    offHoursExtensionHours: Number((offHoursExtensionMinutes / 60).toFixed(2)),
   };
 }
 

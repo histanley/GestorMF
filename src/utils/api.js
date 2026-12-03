@@ -241,10 +241,26 @@ export async function apiDeleteMission(missionId, deleteSeries = false) {
   });
 }
 
-export async function apiRequestExtraHours({ missionId, hoursRequested = 1.0, reason = '', memberId = null, memberName = null }) {
+export async function apiRequestExtraHours({
+  missionId,
+  hoursRequested = 1.0,
+  reason = '',
+  memberId = null,
+  memberName = null,
+  totalExtensionHours = null,
+  inHoursReturnTime = null,
+}) {
   return await apiRequest('/missions.php?action=request_extra_hours', {
     method: 'POST',
-    body: JSON.stringify({ missionId, hoursRequested, reason, memberId, memberName })
+    body: JSON.stringify({
+      missionId,
+      hoursRequested,
+      reason,
+      memberId,
+      memberName,
+      totalExtensionHours,
+      inHoursReturnTime,
+    })
   });
 }
 

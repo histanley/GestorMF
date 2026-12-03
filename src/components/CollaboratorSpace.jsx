@@ -78,6 +78,8 @@ import {
   isMemberEligibleForExtraHours,
   calculateExtraHoursRemuneration,
   evaluateMissionExtension,
+  getLocalTodayIso,
+  resolveEffectiveMissionEndTimeStr,
   isOffHoursTime,
   isTotemOutsideBusinessHours
 } from '../utils/workHours';
@@ -668,10 +670,10 @@ export default function CollaboratorSpace({
     }
   };
 
-  // Avaliação em tempo real da extensão selecionada no modal (dentro vs. fora do expediente)
+  // Avaliação em tempo real da extensão selecionada no modal (considerando horas extras já aprovadas)
   const modalExtEval = useMemo(() => {
     if (!requestModalMission) return null;
-    const baseReturn = requestModalMission.returnTimeEstimated || requestModalMission.arrivalTimeEstimated || '18:00';
+    const baseReturn = resolveEffectiveMissionEndTimeStr(requestModalMission);
     return evaluateMissionExtension(requestModalMission.date, baseReturn, requestedHours);
   }, [requestModalMission, requestedHours]);
 
@@ -681,7 +683,7 @@ export default function CollaboratorSpace({
     if (!requestModalMission) return;
     setIsSubmittingRequest(true);
     try {
-      const baseReturn = requestModalMission.returnTimeEstimated || requestModalMission.arrivalTimeEstimated || '18:00';
+      const baseReturn = resolveEffectiveMissionEndTimeStr(requestModalMission);
       const extEval = evaluateMissionExtension(requestModalMission.date, baseReturn, requestedHours);
 
       // Se a prorrogação for 100% dentro do expediente comercial regular (não gera horas extras):
@@ -713,19 +715,28 @@ export default function CollaboratorSpace({
           });
         }
       } else {
-        // Se a prorrogação atinge ou ultrapassa o horário de expediente comercial (gera horas extras financeiras):
+        // Se a prorrogação é mista ou integralmente fora do expediente: cobra apenas as horas fora do expediente
+        const billableExtraHours = extEval.isMixedExtension && extEval.offHoursExtensionHours > 0
+          ? extEval.offHoursExtensionHours
+          : requestedHours;
+
         const res = await apiRequestExtraHours({
           missionId: requestModalMission.id,
-          hoursRequested: requestedHours,
+          hoursRequested: billableExtraHours,
+          totalExtensionHours: requestedHours,
+          inHoursReturnTime: extEval.inHoursCapTimeStr || null,
           reason: requestReason.trim() || 'Necessário tempo adicional de trabalho fora do expediente regular.',
           memberId: myMember?.id,
           memberName: myMember?.name,
         });
 
         if (res.success) {
+          const detailText = extEval.isMixedExtension
+            ? `Prorrogação total até as ${extEval.newEndTimeStr} (${billableExtraHours}h fora do expediente)`
+            : `+${billableExtraHours}h fora do expediente`;
           await alertDialog({
             title: '⚡ Solicitação de Hora Extra Enviada',
-            message: `Sua solicitação de +${requestedHours}h fora do expediente foi enviada para aprovação do administrador.`,
+            message: `Sua solicitação (${detailText}) foi enviada para aprovação do administrador.`,
             variant: 'success',
           });
           setRequestModalMission(null);
@@ -1831,7 +1842,7 @@ export default function CollaboratorSpace({
                   mStatus === 'pendente (pós-prod.)' ||
                   mStatus === 'cancelada' ||
                   mStatus === 'cancelado' ||
-                  Boolean(m.date && (m.endDate || m.date) < new Date().toISOString().slice(0, 10) && mStatus !== 'em execução' && mStatus !== 'em andamento')
+                  Boolean(m.date && (m.endDate || m.date) < getLocalTodayIso() && mStatus !== 'em execução' && mStatus !== 'em andamento')
                 );
                 const progress = getMissionLiveProgress(m);
 
@@ -2225,8 +2236,13 @@ export default function CollaboratorSpace({
       {/* ============================================================== */}
       {requestModalMission && (() => {
         const isFullInHours = modalExtEval?.isFullInHours ?? true;
+        const isMixed = Boolean(modalExtEval?.isMixedExtension && modalExtEval?.offHoursExtensionHours > 0);
+        const billableExtraHours = isFullInHours
+          ? 0
+          : (isMixed ? modalExtEval.offHoursExtensionHours : requestedHours);
+        const memberExtraRate = Number(myMember?.extraHourRate) || 50;
         const newEndTime = modalExtEval?.newEndTimeStr || '--:--';
-        const currentEndTime = requestModalMission.returnTimeEstimated || requestModalMission.arrivalTimeEstimated || '--:--';
+        const currentEndTime = resolveEffectiveMissionEndTimeStr(requestModalMission) || '--:--';
 
         return (
           <div className="modal-overlay cs-modal-overlay" onClick={() => setRequestModalMission(null)}>
@@ -2264,7 +2280,11 @@ export default function CollaboratorSpace({
                 <div className={`cs-modal-hint-box ${isFullInHours ? 'hint-inhours' : 'hint-offhours'}`}>
                   <div className="cs-modal-hint-header">
                     <span className={`cs-modal-scope-tag ${isFullInHours ? 'scope-inhours' : 'scope-offhours'}`}>
-                      {isFullInHours ? '🌿 Expediente Comercial Regular (Sem Hora Extra)' : '⚡ Fora do Expediente • Gera Hora Extra (R$ 50/h)'}
+                      {isFullInHours
+                        ? '🌿 Expediente Comercial Regular (Sem Hora Extra)'
+                        : isMixed
+                          ? `⚡ Prorrogação Mista • +${billableExtraHours}h Extra (R$ ${memberExtraRate}/h)`
+                          : `⚡ Fora do Expediente • +${billableExtraHours}h Extra (R$ ${memberExtraRate}/h)`}
                     </span>
                     <span className="cs-modal-time-preview">
                       Retorno: <strong>{currentEndTime}</strong> ➔ <strong className="new-time-highlight">{newEndTime}</strong>
@@ -2273,7 +2293,9 @@ export default function CollaboratorSpace({
                   <p className="cs-modal-hint-text">
                     {isFullInHours
                       ? `Esta prorrogação estende a gravação dentro do horário comercial regular (até 18:00). A previsão de retorno da viatura e da equipe para a base será atualizada para as ${newEndTime}, mantendo a escala do dia sincronizada.`
-                      : `Esta prorrogação ultrapassa o expediente regular (18:00) e estende o término até às ${newEndTime}. A solicitação será enviada para aprovação do administrador e computada na folha do colaborador.`
+                      : isMixed
+                        ? `Até às ${modalExtEval.inHoursCapTimeStr} permanece no expediente regular; apenas as ${billableExtraHours}h excedentes até às ${newEndTime} serão enviadas para aprovação como hora extra remunerada.`
+                        : `Esta prorrogação ultrapassa o expediente regular e estende o término até às ${newEndTime}. A solicitação será enviada para aprovação do administrador e computada na folha do colaborador.`
                     }
                   </p>
                 </div>
@@ -2344,7 +2366,7 @@ export default function CollaboratorSpace({
                         ? 'Processando...'
                         : isFullInHours
                           ? `Confirmar Prorrogação (até ${newEndTime})`
-                          : `Enviar Solicitação (+${requestedHours}h)`
+                          : `Enviar Solicitação (+${billableExtraHours}h extra)`
                       }
                     </span>
                   </button>

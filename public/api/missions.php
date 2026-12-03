@@ -880,7 +880,11 @@ if ($method === 'POST' && $action === 'request_extra_hours') {
     $user = requireAuth();
     $data = getJsonInput();
     $missionId = trim($data['missionId'] ?? '');
-    $hours = max(0.5, (float) ($data['hoursRequested'] ?? 1.0));
+    $hours = max(0.25, (float) ($data['hoursRequested'] ?? 1.0));
+    $totalExtHours = isset($data['totalExtensionHours']) && $data['totalExtensionHours'] !== null
+        ? max($hours, (float) $data['totalExtensionHours'])
+        : $hours;
+    $inHoursReturnTime = !empty($data['inHoursReturnTime']) ? trim((string) $data['inHoursReturnTime']) : null;
     $reason = trim($data['reason'] ?? 'Necessário tempo adicional para finalizar os trabalhos.');
 
     if (empty($missionId)) {
@@ -904,6 +908,8 @@ if ($method === 'POST' && $action === 'request_extra_hours') {
         'memberId' => $data['memberId'] ?? $user['id'],
         'memberName' => $data['memberName'] ?? $user['name'],
         'hoursRequested' => $hours,
+        'totalExtensionHours' => $totalExtHours,
+        'inHoursReturnTime' => $inHoursReturnTime,
         'reason' => $reason,
         'status' => 'PENDING',
         'createdAt' => date('Y-m-d H:i:s')
@@ -1014,16 +1020,25 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
         $existingRequests = [];
 
     $found = false;
+    $alreadyProcessed = false;
     $approvedHoursDelta = 0.0;
+    $inHoursReturnTime = null;
     foreach ($existingRequests as &$req) {
         if ($req['id'] === $requestId) {
+            $found = true;
+            if (($req['status'] ?? 'PENDING') !== 'PENDING') {
+                $alreadyProcessed = true;
+                break;
+            }
             $req['status'] = ($decision === 'APPROVE') ? 'APPROVED' : 'REJECTED';
             $req['respondedAt'] = date('Y-m-d H:i:s');
             $req['respondedBy'] = $user['name'];
             if ($decision === 'APPROVE') {
                 $approvedHoursDelta = (float) ($req['hoursRequested'] ?? 1.0);
+                if (!empty($req['inHoursReturnTime'])) {
+                    $inHoursReturnTime = trim((string) $req['inHoursReturnTime']);
+                }
             }
-            $found = true;
             break;
         }
     }
@@ -1032,15 +1047,32 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
         jsonResponse(['success' => false, 'error' => 'Solicitação não encontrada nesta missão.'], 404);
     }
 
+    if ($alreadyProcessed) {
+        jsonResponse(['success' => false, 'error' => 'Esta solicitação já foi avaliada anteriormente.'], 409);
+    }
+
     $newApproved = (float) ($m['extra_hours_approved'] ?? 0.0) + $approvedHoursDelta;
+    $newReturnTimeEst = $m['return_time_estimated'];
+    $newArrivalTimeEst = $m['arrival_time_estimated'];
+    if ($inHoursReturnTime && preg_match('/^\d{2}:\d{2}$/', $inHoursReturnTime)) {
+        if (empty($newReturnTimeEst) || strcmp($inHoursReturnTime, $newReturnTimeEst) > 0) {
+            $newReturnTimeEst = $inHoursReturnTime;
+        }
+        if (empty($newArrivalTimeEst) || strcmp($inHoursReturnTime, $newArrivalTimeEst) > 0) {
+            $newArrivalTimeEst = $inHoursReturnTime;
+        }
+    }
+
     $stmtUp = $db->prepare("
         UPDATE missions
-        SET extra_hours_requests = ?, extra_hours_approved = ?, version = version + 1
+        SET extra_hours_requests = ?, extra_hours_approved = ?, return_time_estimated = ?, arrival_time_estimated = ?, version = version + 1
         WHERE id = ?
     ");
     $stmtUp->execute([
         json_encode($existingRequests, JSON_UNESCAPED_UNICODE),
         $newApproved,
+        $newReturnTimeEst,
+        $newArrivalTimeEst,
         $missionId
     ]);
 
