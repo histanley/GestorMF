@@ -30,6 +30,7 @@ import {
   Package,
   Camera,
   HardDrive,
+  Folder,
   UserCheck,
   ChevronDown,
   ChevronUp,
