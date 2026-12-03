@@ -69912,3 +69912,63 @@ body.light-theme .backup-stats-grid-v2 .backup-count-item.is-media {
   color: #fbbf24;
   border-color: rgba(245, 158, 11, 0.38);
 }
+
+/* === SETTINGS MODAL V2 UNIFIED LAYOUT & NO-WRAP SIDEBAR === */
+.settings-modal-box {
+  max-width: 940px !important;
+}
+
+@media (min-width: 901px) {
+  .settings-layout {
+    grid-template-columns: 248px 1fr;
+  }
+}
+
+.settings-tab-btn {
+  white-space: nowrap;
+  font-size: 0.82rem;
+  padding: 10px 11px;
+  gap: 9px;
+}
+
+.settings-tab-btn > span {
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-unified-lists-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-mini-block {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.settings-mini-block .settings-section-title.is-compact {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+}
+
+.settings-mini-desc {
+  font-size: 0.77rem;
+  line-height: 1.45;
+  color: #94a3b8;
+  margin: 0 0 10px 0;
+}
+
+body.light-theme .settings-mini-block {
+  background: rgba(248, 250, 252, 0.85);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+body.light-theme .settings-mini-desc {
+  color: #475569;
+}

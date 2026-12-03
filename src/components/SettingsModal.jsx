@@ -12,6 +12,9 @@ import {
   Palette,
   Tag,
   Car,
+  ListChecks,
+  FileText,
+  Phone,
   ImagePlus,
   X,
   Plus,
@@ -41,10 +44,10 @@ import { confirmDialog, alertDialog } from '../utils/dialog';
 import { SYSTEM_VERSION, SYSTEM_RELEASE_NAME } from '../utils/version';
 import { getNativePosition } from '../utils/nativeBridge';
 
-function SectionTitle({ icon: Icon, label }) {
+function SectionTitle({ icon: Icon, label, compact = false }) {
   return (
-    <div className="settings-section-title">
-      {Icon && <Icon size={15} />}
+    <div className={`settings-section-title ${compact ? 'is-compact' : ''}`}>
+      {Icon && <Icon size={compact ? 14 : 15} />}
       <span>{label}</span>
     </div>
   );
@@ -84,7 +87,7 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
             }
           }}
         />
-        <button className="btn-primary btn-sm" onClick={handleAdd} disabled={!newItem.trim()}>
+        <button type="button" className="btn-primary btn-sm" onClick={handleAdd} disabled={!newItem.trim()}>
           <Plus size={13} /> Adicionar
         </button>
       </div>
@@ -107,10 +110,10 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
                     if (e.key === 'Escape') setEditingIdx(null);
                   }}
                 />
-                <button className="btn-icon-action text-green" onClick={() => handleSaveEdit(item)} title="Salvar">
+                <button type="button" className="btn-icon-action text-green" onClick={() => handleSaveEdit(item)} title="Salvar">
                   <Save size={13} />
                 </button>
-                <button className="btn-icon-action" onClick={() => setEditingIdx(null)} title="Cancelar">
+                <button type="button" className="btn-icon-action" onClick={() => setEditingIdx(null)} title="Cancelar">
                   <X size={13} />
                 </button>
               </>
@@ -119,6 +122,7 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
                 <span className="editable-list-item-text">{item}</span>
                 <div className="editable-list-item-actions">
                   <button
+                    type="button"
                     className="btn-icon-action"
                     onClick={() => {
                       setEditingIdx(idx);
@@ -128,7 +132,7 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
                   >
                     <Edit2 size={13} />
                   </button>
-                  <button className="btn-icon-action text-danger" onClick={() => onDelete(item)} title="Excluir">
+                  <button type="button" className="btn-icon-action text-danger" onClick={() => onDelete(item)} title="Excluir">
                     <Trash2 size={13} />
                   </button>
                 </div>
@@ -147,6 +151,27 @@ function parseBrlNumber(val, fallback = 0) {
   const str = String(val).trim().replace(/\s/g, '').replace('R$', '').replace(',', '.');
   const num = parseFloat(str);
   return isNaN(num) ? fallback : num;
+}
+
+export function formatPhoneMask(val) {
+  if (!val) return '';
+  const digits = String(val).replace(/\D/g, '').slice(0, 11);
+  if (digits.length === 0) return '';
+  if (digits.length <= 2) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+}
+
+export function formatCnpjMask(val) {
+  if (!val) return '';
+  const digits = String(val).replace(/\D/g, '').slice(0, 14);
+  if (digits.length === 0) return '';
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  if (digits.length <= 8) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
+  if (digits.length <= 12) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
+  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12, 14)}`;
 }
 
 function formatBytesSize(bytes) {
@@ -170,10 +195,16 @@ export default function SettingsModal({
   onUpdateRole,
   onDeleteRole,
 }) {
-  const [activeTab, setActiveTab] = useState('identidade');
+  // Sede / Base em primeiro lugar por padrão
+  const [activeTab, setActiveTab] = useState('sede');
 
   const [formData, setFormData] = useState({
     companyName: settings?.companyName || 'MegaFilmes & Mega Print',
+    tagline: settings?.tagline || 'Sistema de Agendas, Equipes e Viaturas',
+    phone: formatPhoneMask(settings?.phone || '(95) 99999-9999'),
+    email: settings?.email || 'contato@megafilmes.com.br',
+    website: settings?.website || 'https://megafilmes.com.br',
+    cnpj: formatCnpjMask(settings?.cnpj || '00.000.000/0001-00'),
     fuelPricePerLiter: settings?.fuelPricePerLiter || 6.45,
     gasolinePricePerLiter: String(settings?.gasolinePricePerLiter ?? (settings?.fuelPricePerLiter || 6.45)).replace('.', ','),
     dieselPricePerLiter: String(settings?.dieselPricePerLiter ?? 6.89).replace('.', ','),
@@ -188,12 +219,38 @@ export default function SettingsModal({
     logoUrl: settings?.logoUrl || '',
   });
 
+  const [companies, setCompanies] = useState(
+    settings?.companies || ['MegaFilmes', 'Mega Print']
+  );
+  const [missionStatuses, setMissionStatuses] = useState(
+    settings?.missionStatuses || ['Agendada', 'Em Preparo', 'Em Execução', 'Pendente', 'Finalizada']
+  );
+  const [editionStatuses, setEditionStatuses] = useState(
+    settings?.editionStatuses || ['Pendente', 'Em Edição', 'Edição Concluída', 'Entregue', 'Não se aplica']
+  );
+  const [vehicleTypes, setVehicleTypes] = useState(
+    settings?.vehicleTypes || [
+      'Hatch / Produção Leve',
+      'Picape / Carga',
+      'Furgão / Entregas e Fachadas',
+      'Minivan / Equipe Completa',
+      'SUV / Terreno',
+      'Van / Transporte',
+    ]
+  );
+
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current && settings) {
+      setActiveTab('sede');
       setFormData({
         companyName: settings.companyName || 'MegaFilmes & Mega Print',
+        tagline: settings.tagline || 'Sistema de Agendas, Equipes e Viaturas',
+        phone: formatPhoneMask(settings.phone || '(95) 99999-9999'),
+        email: settings.email || 'contato@megafilmes.com.br',
+        website: settings.website || 'https://megafilmes.com.br',
+        cnpj: formatCnpjMask(settings.cnpj || '00.000.000/0001-00'),
         fuelPricePerLiter: settings.fuelPricePerLiter || 6.45,
         gasolinePricePerLiter: String(settings.gasolinePricePerLiter ?? (settings.fuelPricePerLiter || 6.45)).replace('.', ','),
         dieselPricePerLiter: String(settings.dieselPricePerLiter ?? 6.89).replace('.', ','),
@@ -207,6 +264,10 @@ export default function SettingsModal({
         accentColorSecondary: settings.accentColorSecondary || '#06b6d4',
         logoUrl: settings.logoUrl || '',
       });
+      if (settings.companies) setCompanies(settings.companies);
+      if (settings.missionStatuses) setMissionStatuses(settings.missionStatuses);
+      if (settings.editionStatuses) setEditionStatuses(settings.editionStatuses);
+      if (settings.vehicleTypes) setVehicleTypes(settings.vehicleTypes);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, settings]);
@@ -301,6 +362,11 @@ export default function SettingsModal({
     onSaveSettings({
       ...settings,
       companyName: (formData.companyName || '').trim() || 'MegaFilmes & Mega Print',
+      tagline: formData.tagline,
+      phone: formData.phone,
+      email: formData.email,
+      website: formData.website,
+      cnpj: formData.cnpj,
       fuelPricePerLiter: gasPrice,
       gasolinePricePerLiter: gasPrice,
       dieselPricePerLiter: diePrice,
@@ -309,6 +375,10 @@ export default function SettingsModal({
       accentColor: formData.accentColor || '#f59e0b',
       accentColorSecondary: formData.accentColorSecondary || '#06b6d4',
       logoUrl: formData.logoUrl || '',
+      companies,
+      missionStatuses,
+      editionStatuses,
+      vehicleTypes,
       baseLocation: {
         name: formData.baseName,
         address: formData.baseAddress,
@@ -421,7 +491,6 @@ export default function SettingsModal({
 
     setIsRestoring(true);
     try {
-      // Envia via multipart FormData para suportar backups grandes com todas as fotos/anexos
       const res = await apiRestoreBackup(file);
       if (!res || res.success === false) {
         throw new Error(res?.error || 'Falha ao restaurar o backup no banco de dados.');
@@ -467,11 +536,12 @@ export default function SettingsModal({
     }
   };
 
+  // Sede / Base em primeiro lugar; todas as etiquetas sem quebra de linha
   const TABS = [
-    { id: 'identidade', icon: Building2, label: 'Identidade & Visual' },
     { id: 'sede', icon: MapPin, label: 'Sede / Base' },
+    { id: 'empresa', icon: Building2, label: 'Empresa & Visual' },
     { id: 'combustivel', icon: Fuel, label: 'Combustível & Frota' },
-    { id: 'funcoes', icon: Tag, label: 'Funções da Equipe' },
+    { id: 'funcoes_status', icon: ListChecks, label: 'Funções & Status' },
     { id: 'backup', icon: Database, label: 'Backup Total' },
     { id: 'auditoria', icon: ShieldCheck, label: 'Auditoria' },
   ];
@@ -575,7 +645,7 @@ export default function SettingsModal({
                 <span className="settings-version-badge">v{SYSTEM_VERSION}</span>
               </div>
               <p className="settings-subtitle">
-                Parâmetros operacionais, identidade visual, backup completo e auditoria • {SYSTEM_RELEASE_NAME}
+                Base operacional, empresa, listas, backup completo e auditoria • {SYSTEM_RELEASE_NAME}
               </p>
             </div>
           </div>
@@ -603,130 +673,7 @@ export default function SettingsModal({
 
           {/* ---- Conteúdo da Aba ---- */}
           <div className="settings-content">
-            {/* ========== ABA 1: IDENTIDADE & VISUAL ========== */}
-            {activeTab === 'identidade' && (
-              <div className="settings-panel">
-                <SectionTitle icon={Building2} label="Identificação do Sistema" />
-                <div className="form-group">
-                  <label>Nome de Exibição / Organização</label>
-                  <input
-                    type="text"
-                    value={formData.companyName}
-                    onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                    placeholder="Ex: MegaFilmes & Mega Print"
-                  />
-                  <small className="helper-text">
-                    Define o título oficial da aba do navegador, backups e identificação geral do sistema.
-                  </small>
-                </div>
-
-                <SectionTitle icon={ImagePlus} label="Logotipo do Cabeçalho" />
-                <div className="logo-upload-zone" onClick={() => logoInputRef.current?.click()}>
-                  {formData.logoUrl ? (
-                    <div className="logo-preview-wrapper">
-                      <img src={formData.logoUrl} alt="Logotipo" className="logo-preview-img" />
-                      <button
-                        type="button"
-                        className="logo-remove-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFormData((p) => ({ ...p, logoUrl: '' }));
-                        }}
-                        title="Remover logotipo personalizado e voltar ao padrão"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="logo-upload-placeholder">
-                      <ImagePlus size={30} />
-                      <span>Clique para enviar logotipo personalizado</span>
-                      <small>PNG, JPG ou SVG (máx. 2 MB) — substitui o logo no menu superior</small>
-                    </div>
-                  )}
-                  <input
-                    ref={logoInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={handleLogoUpload}
-                  />
-                </div>
-
-                <SectionTitle icon={Palette} label="Cores de Destaque do Sistema" />
-                <div className="form-row">
-                  <div className="form-group flex-1">
-                    <label>Cor Principal</label>
-                    <div className="color-input-row">
-                      <input
-                        type="color"
-                        className="color-picker"
-                        value={formData.accentColor}
-                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
-                      />
-                      <input
-                        type="text"
-                        className="color-hex-input"
-                        value={formData.accentColor}
-                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
-                        maxLength={7}
-                        placeholder="#f59e0b"
-                      />
-                    </div>
-                    <small className="helper-text">Aplicada em títulos, botões e badges ativos.</small>
-                  </div>
-
-                  <div className="form-group flex-1">
-                    <label>Cor Secundária</label>
-                    <div className="color-input-row">
-                      <input
-                        type="color"
-                        className="color-picker"
-                        value={formData.accentColorSecondary}
-                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
-                      />
-                      <input
-                        type="text"
-                        className="color-hex-input"
-                        value={formData.accentColorSecondary}
-                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
-                        maxLength={7}
-                        placeholder="#06b6d4"
-                      />
-                    </div>
-                    <small className="helper-text">Aplicada em rotas no mapa, alertas e realces.</small>
-                  </div>
-                </div>
-
-                <div className="settings-color-preview-row">
-                  <div
-                    className="color-preview-bar"
-                    style={{
-                      background: `linear-gradient(135deg, ${formData.accentColor} 0%, ${formData.accentColorSecondary} 100%)`,
-                      flex: 1,
-                    }}
-                  >
-                    <span>Prévia das cores aplicadas ao vivo</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-outline-action settings-reset-colors-btn"
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        accentColor: '#f59e0b',
-                        accentColorSecondary: '#06b6d4',
-                      }))
-                    }
-                    title="Voltar para as cores padrão do sistema"
-                  >
-                    <RotateCcw size={13} /> Padrão
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* ========== ABA 2: SEDE / BASE ========== */}
+            {/* ========== ABA 1: SEDE / BASE (PRIMEIRO LUGAR) ========== */}
             {activeTab === 'sede' && (
               <div className="settings-panel">
                 <SectionTitle icon={MapPin} label="Sede / Base de Saída Operacional" />
@@ -806,6 +753,215 @@ export default function SettingsModal({
                   <span>
                     Alterar as coordenadas da sede recalcula imediatamente os trajetos e custos previstos das rotas.
                   </span>
+                </div>
+              </div>
+            )}
+
+            {/* ========== ABA 2: EMPRESA & VISUAL ========== */}
+            {activeTab === 'empresa' && (
+              <div className="settings-panel">
+                <SectionTitle icon={Building2} label="Dados da Empresa" />
+                <div className="form-row">
+                  <div className="form-group flex-1">
+                    <label>Nome da Empresa / Grupo</label>
+                    <input
+                      type="text"
+                      value={formData.companyName}
+                      onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                      placeholder="Ex: MegaFilmes & Mega Print"
+                    />
+                  </div>
+                  <div className="form-group flex-1">
+                    <label>CNPJ</label>
+                    <input
+                      type="text"
+                      value={formData.cnpj}
+                      onChange={(e) => setFormData({ ...formData, cnpj: formatCnpjMask(e.target.value) })}
+                      placeholder="00.000.000/0001-00"
+                      maxLength={18}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Slogan / Descrição do Sistema</label>
+                  <input
+                    type="text"
+                    value={formData.tagline}
+                    onChange={(e) => setFormData({ ...formData, tagline: e.target.value })}
+                    placeholder="Ex: Sistema de Agendas, Equipes e Viaturas"
+                  />
+                </div>
+
+                <SectionTitle icon={Phone} label="Contato" />
+                <div className="form-row">
+                  <div className="form-group flex-1">
+                    <label>Telefone / WhatsApp</label>
+                    <input
+                      type="tel"
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: formatPhoneMask(e.target.value) })}
+                      placeholder="(95) 99999-9999"
+                      maxLength={15}
+                    />
+                  </div>
+                  <div className="form-group flex-1">
+                    <label>E-mail</label>
+                    <input
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value.toLowerCase().trim() })}
+                      placeholder="contato@megafilmes.com.br"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Site / Redes Sociais</label>
+                  <input
+                    type="text"
+                    value={formData.website}
+                    onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                    onBlur={(e) => {
+                      const val = e.target.value.trim();
+                      if (val && !val.startsWith('http://') && !val.startsWith('https://')) {
+                        setFormData((prev) => ({ ...prev, website: `https://${val}` }));
+                      }
+                    }}
+                    placeholder="https://megafilmes.com.br"
+                  />
+                </div>
+
+                <SectionTitle icon={Building2} label="Unidades / Empresas Cadastradas" />
+                <p style={{ fontSize: '0.78rem', opacity: 0.7, marginBottom: '0.6rem' }}>
+                  Empresas exibidas nos cadastros e filtros do sistema.
+                </p>
+                <EditableList
+                  items={companies}
+                  placeholder="Nova empresa... (Ex: Mega Eventos)"
+                  onAdd={(v) => setCompanies((p) => (p.includes(v) ? p : [...p, v]))}
+                  onRename={(old, nw) => setCompanies((p) => p.map((c) => (c === old ? nw : c)))}
+                  onDelete={async (v) => {
+                    if (companies.length <= 1) {
+                      await alertDialog({
+                        title: 'Limite Mínimo',
+                        message: 'Deve haver pelo menos uma empresa cadastrada no sistema.',
+                        variant: 'warning',
+                      });
+                      return;
+                    }
+                    const confirmed = await confirmDialog({
+                      title: 'Excluir Empresa',
+                      message: `Deseja remover a empresa "${v}"?`,
+                      confirmText: 'Excluir Empresa',
+                      variant: 'danger',
+                    });
+                    if (confirmed) {
+                      setCompanies((p) => p.filter((c) => c !== v));
+                    }
+                  }}
+                />
+
+                <SectionTitle icon={ImagePlus} label="Logotipo do Cabeçalho" />
+                <div className="logo-upload-zone" onClick={() => logoInputRef.current?.click()}>
+                  {formData.logoUrl ? (
+                    <div className="logo-preview-wrapper">
+                      <img src={formData.logoUrl} alt="Logotipo" className="logo-preview-img" />
+                      <button
+                        type="button"
+                        className="logo-remove-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFormData((p) => ({ ...p, logoUrl: '' }));
+                        }}
+                        title="Remover logotipo personalizado e voltar ao padrão"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="logo-upload-placeholder">
+                      <ImagePlus size={28} />
+                      <span>Clique para enviar logotipo personalizado</span>
+                      <small>PNG, JPG ou SVG (máx. 2 MB) — substitui o logo no menu superior</small>
+                    </div>
+                  )}
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handleLogoUpload}
+                  />
+                </div>
+
+                <SectionTitle icon={Palette} label="Cores de Destaque do Sistema" />
+                <div className="form-row">
+                  <div className="form-group flex-1">
+                    <label>Cor Principal</label>
+                    <div className="color-input-row">
+                      <input
+                        type="color"
+                        className="color-picker"
+                        value={formData.accentColor}
+                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
+                      />
+                      <input
+                        type="text"
+                        className="color-hex-input"
+                        value={formData.accentColor}
+                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
+                        maxLength={7}
+                        placeholder="#f59e0b"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-group flex-1">
+                    <label>Cor Secundária</label>
+                    <div className="color-input-row">
+                      <input
+                        type="color"
+                        className="color-picker"
+                        value={formData.accentColorSecondary}
+                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
+                      />
+                      <input
+                        type="text"
+                        className="color-hex-input"
+                        value={formData.accentColorSecondary}
+                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
+                        maxLength={7}
+                        placeholder="#06b6d4"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="settings-color-preview-row">
+                  <div
+                    className="color-preview-bar"
+                    style={{
+                      background: `linear-gradient(135deg, ${formData.accentColor} 0%, ${formData.accentColorSecondary} 100%)`,
+                      flex: 1,
+                    }}
+                  >
+                    <span>Prévia das cores aplicadas ao vivo</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-outline-action settings-reset-colors-btn"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        accentColor: '#f59e0b',
+                        accentColorSecondary: '#06b6d4',
+                      }))
+                    }
+                    title="Voltar para as cores padrão do sistema"
+                  >
+                    <RotateCcw size={13} /> Padrão
+                  </button>
                 </div>
               </div>
             )}
@@ -956,28 +1112,102 @@ export default function SettingsModal({
               </div>
             )}
 
-            {/* ========== ABA 4: FUNÇÕES ========== */}
-            {activeTab === 'funcoes' && (
-              <div className="settings-panel">
-                <SectionTitle icon={Tag} label="Funções & Cargos dos Colaboradores" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.7, marginBottom: '0.85rem' }}>
-                  As funções abaixo ficam disponíveis no cadastro de membros e nas escalas de missão. Ao renomear uma função, todos os colaboradores vinculados são atualizados automaticamente.
-                </p>
-                <EditableList
-                  items={roles}
-                  placeholder="Nova função... (Ex: Colorista, Produtor Executivo)"
-                  onAdd={onAddRole}
-                  onRename={onUpdateRole}
-                  onDelete={async (role) => {
-                    const confirmed = await confirmDialog({
-                      title: 'Excluir Função',
-                      message: `Tem certeza que deseja excluir a função "${role}"?`,
-                      confirmText: 'Excluir Função',
-                      variant: 'danger',
-                    });
-                    if (confirmed) onDeleteRole(role);
-                  }}
-                />
+            {/* ========== ABA 4: FUNÇÕES & STATUS (UNIFICADA) ========== */}
+            {activeTab === 'funcoes_status' && (
+              <div className="settings-panel settings-unified-lists-panel">
+                <div className="settings-mini-block">
+                  <SectionTitle icon={Tag} label="Funções / Cargos dos Colaboradores" compact />
+                  <p className="settings-mini-desc">
+                    Disponíveis no cadastro de equipe e escalas de missão. Renomear atualiza os membros vinculados.
+                  </p>
+                  <EditableList
+                    items={roles}
+                    placeholder="Nova função... (Ex: Colorista, Produtor Executivo)"
+                    onAdd={onAddRole}
+                    onRename={onUpdateRole}
+                    onDelete={async (role) => {
+                      const confirmed = await confirmDialog({
+                        title: 'Excluir Função',
+                        message: `Tem certeza que deseja excluir a função "${role}"?`,
+                        confirmText: 'Excluir Função',
+                        variant: 'danger',
+                      });
+                      if (confirmed) onDeleteRole(role);
+                    }}
+                  />
+                </div>
+
+                <div className="settings-mini-block">
+                  <SectionTitle icon={ListChecks} label="Status de Missão" compact />
+                  <p className="settings-mini-desc">
+                    Etiquetas utilizadas para acompanhamento operacional na tabela de serviço e mapa.
+                  </p>
+                  <EditableList
+                    items={missionStatuses}
+                    placeholder="Novo status... (Ex: Em Trânsito, Aguardando Cliente)"
+                    onAdd={(v) => setMissionStatuses((p) => (p.includes(v) ? p : [...p, v]))}
+                    onRename={(old, nw) => setMissionStatuses((p) => p.map((s) => (s === old ? nw : s)))}
+                    onDelete={async (v) => {
+                      if (missionStatuses.length <= 2) {
+                        await alertDialog({
+                          title: 'Limite Mínimo',
+                          message: 'Deve haver pelo menos 2 status de missão cadastrados.',
+                          variant: 'warning',
+                        });
+                        return;
+                      }
+                      setMissionStatuses((p) => p.filter((s) => s !== v));
+                    }}
+                  />
+                </div>
+
+                <div className="settings-mini-block">
+                  <SectionTitle icon={FileText} label="Status de Edição / Pós-Produção" compact />
+                  <p className="settings-mini-desc">
+                    Etapas exibidas na coluna de pós-produção para controle de entrega de material.
+                  </p>
+                  <EditableList
+                    items={editionStatuses}
+                    placeholder="Novo status... (Ex: Exportando, Aprovado pelo Cliente)"
+                    onAdd={(v) => setEditionStatuses((p) => (p.includes(v) ? p : [...p, v]))}
+                    onRename={(old, nw) => setEditionStatuses((p) => p.map((s) => (s === old ? nw : s)))}
+                    onDelete={async (v) => {
+                      if (editionStatuses.length <= 2) {
+                        await alertDialog({
+                          title: 'Limite Mínimo',
+                          message: 'Deve haver pelo menos 2 status de edição cadastrados.',
+                          variant: 'warning',
+                        });
+                        return;
+                      }
+                      setEditionStatuses((p) => p.filter((s) => s !== v));
+                    }}
+                  />
+                </div>
+
+                <div className="settings-mini-block">
+                  <SectionTitle icon={Car} label="Tipos / Categorias de Veículos" compact />
+                  <p className="settings-mini-desc">
+                    Categorias disponíveis para organização da frota no cadastro de viaturas.
+                  </p>
+                  <EditableList
+                    items={vehicleTypes}
+                    placeholder="Novo tipo... (Ex: Caminhonete, Moto Mensageiro)"
+                    onAdd={(v) => setVehicleTypes((p) => (p.includes(v) ? p : [...p, v]))}
+                    onRename={(old, nw) => setVehicleTypes((p) => p.map((t) => (t === old ? nw : t)))}
+                    onDelete={async (v) => {
+                      if (vehicleTypes.length <= 1) {
+                        await alertDialog({
+                          title: 'Limite Mínimo',
+                          message: 'Deve haver pelo menos 1 categoria de viatura.',
+                          variant: 'warning',
+                        });
+                        return;
+                      }
+                      setVehicleTypes((p) => p.filter((t) => t !== v));
+                    }}
+                  />
+                </div>
               </div>
             )}
 

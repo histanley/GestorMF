@@ -708,14 +708,17 @@ if ($method === 'POST' && $action === 'restore') {
             $accentSec = $s['accent_color_secondary'] ?? ($s['accentColorSecondary'] ?? '#06b6d4');
             $logoUrl = $s['logo_url'] ?? ($s['logoUrl'] ?? null);
             $companies = $s['companies'] ?? null;
+            $misStatuses = $s['mission_statuses'] ?? ($s['missionStatuses'] ?? null);
+            $editStatuses = $s['edition_statuses'] ?? ($s['editionStatuses'] ?? null);
+            $vehTypes = $s['vehicle_types'] ?? ($s['vehicleTypes'] ?? null);
 
             $stmtSet = $db->prepare("
                 REPLACE INTO settings (
                     id, company_name, company_name2, tagline, phone, email, website, cnpj,
                     fuel_price_per_liter, gasoline_price_per_liter, diesel_price_per_liter, electric_price_per_kwh, default_autonomy,
-                    base_location, roles, accent_color, accent_color_secondary, logo_url, companies
+                    base_location, roles, accent_color, accent_color_secondary, logo_url, companies, mission_statuses, edition_statuses, vehicle_types
                 )
-                VALUES (1, :comp, :comp2, :tagline, :phone, :email, :website, :cnpj, :fuel, :gas, :die, :elec, :auto, :base, :roles, :accent, :accent_sec, :logo, :companies)
+                VALUES (1, :comp, :comp2, :tagline, :phone, :email, :website, :cnpj, :fuel, :gas, :die, :elec, :auto, :base, :roles, :accent, :accent_sec, :logo, :companies, :mis_stat, :edit_stat, :veh_types)
             ");
             $stmtSet->execute([
                 ':comp'       => $comp,
@@ -735,7 +738,10 @@ if ($method === 'POST' && $action === 'restore') {
                 ':accent'     => $accentColor,
                 ':accent_sec' => $accentSec,
                 ':logo'       => $logoUrl,
-                ':companies'  => is_array($companies) ? json_encode($companies, JSON_UNESCAPED_UNICODE) : $companies
+                ':companies'  => is_array($companies) ? json_encode($companies, JSON_UNESCAPED_UNICODE) : $companies,
+                ':mis_stat'   => is_array($misStatuses) ? json_encode($misStatuses, JSON_UNESCAPED_UNICODE) : $misStatuses,
+                ':edit_stat'  => is_array($editStatuses) ? json_encode($editStatuses, JSON_UNESCAPED_UNICODE) : $editStatuses,
+                ':veh_types'  => is_array($vehTypes) ? json_encode($vehTypes, JSON_UNESCAPED_UNICODE) : $vehTypes
             ]);
         }
 
