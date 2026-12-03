@@ -1757,13 +1757,13 @@ export default function AdminCenter({
                       key={mission.id}
                       className={`ac-request-card ac-pp-card ${isPending ? 'card-pending-pp' : 'card-approved'}`}
                     >
-                      {/* Topo do Card: Código, Status e Ações Rápidas */}
+                      {/* Topo Compacto: Código, Status e Auditoria na mesma linha */}
                       <div className="ac-rc-header ac-pp-header">
                         <div className="ac-rc-header-left">
                           <span className="ac-rc-code">#{mCode}</span>
                           <span className={`ac-rc-status-pill ${isPending ? 'status-pending-gold' : 'status-approved'}`}>
                             <span className="ac-status-dot" />
-                            {isPending ? 'Aguardando Confirmação' : 'Missão Finalizada'}
+                            {isPending ? 'Aguardando Validação' : 'Finalizada'}
                           </span>
                         </div>
 
@@ -1774,73 +1774,67 @@ export default function AdminCenter({
                             onClick={() => setSelectedHistoryMission(mission)}
                             title="Ver histórico e auditoria completa da missão"
                           >
-                            <History size={13} />
+                            <History size={12} />
                             <span>Auditoria</span>
                           </button>
                         </div>
                       </div>
 
-                      {/* Sub-header com Data e Saída em chips elegantes */}
-                      <div className="ac-rc-meta-chips">
-                        <span className="ac-meta-chip">
-                          <Calendar size={13} className="text-amber" />
-                          <span>{formatDateBR(mission.date)}</span>
-                        </span>
-                        {mission.departureTime && (
-                          <span className="ac-meta-chip">
-                            <Clock size={13} className="text-cyan" />
-                            <span>Saída: {mission.departureTime}</span>
-                          </span>
-                        )}
-                        {hasMultipleEditors && (
-                          <span className="ac-meta-chip ac-meta-chip-editors">
-                            <Users size={12} />
-                            <span>{assignedEditors.length} Editores • {deliverySummary.isFullyDelivered ? `${assignedEditors.length}/${assignedEditors.length} Entregues` : `${deliverySummary.deliveredCount}/${assignedEditors.length} Entregues`}</span>
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Descrição / Pauta e Local */}
+                      {/* Título da Pauta + Meta Compacta (Data, Saída e Local em 1 linha limpa) */}
                       <div className="ac-rc-mission-box ac-pp-mission-box">
                         <h4 className="ac-rc-mission-title ac-pp-title">
                           {mission.description}
                         </h4>
-                        <div className="ac-rc-mission-loc ac-pp-loc">
-                          <MapPin size={14} className="text-amber" />
-                          <span className="ac-pp-loc-name">{mission.locationName || mission.address || 'Local não definido'}</span>
+                        <div className="ac-pp-inline-meta">
+                          <span className="ac-pp-inline-item">
+                            <Calendar size={12} className="text-amber" />
+                            <span>{formatDateBR(mission.date)}</span>
+                          </span>
+                          {mission.departureTime && (
+                            <span className="ac-pp-inline-item">
+                              <Clock size={12} className="text-cyan" />
+                              <span>{mission.departureTime}</span>
+                            </span>
+                          )}
+                          <span className="ac-pp-inline-item ac-pp-inline-loc" title={mission.locationName || mission.address || 'Local não definido'}>
+                            <MapPin size={12} className="text-amber" />
+                            <span className="ac-pp-loc-name">{mission.locationName || mission.address || 'Local não definido'}</span>
+                          </span>
                         </div>
                       </div>
 
-                      {/* Painel Moderno de Pós-Produção */}
+                      {/* Painel Compacto de Pós-Produção */}
                       <div className="ac-pp-details-panel">
-                        {/* Faixa Executiva Unificada de Prazo de Entrega */}
+                        {/* Faixa Unificada de Prazo + Progresso de Editores */}
                         <div className="ac-pp-deadline-banner">
                           <div className="ac-pp-deadline-col-info">
-                            <span className="ac-pp-deadline-sub">Prazo de Entrega da Edição:</span>
+                            <span className="ac-pp-deadline-sub">Prazo de Edição</span>
                             <div className="ac-pp-deadline-time-row">
-                              <Calendar size={13} className="text-amber" />
+                              <Calendar size={12} className="text-amber" />
                               <strong className="ac-pp-deadline-date">
-                                {mission.deliveryDeadlineDate ? `${formatDateBR(mission.deliveryDeadlineDate)} às ${mission.deliveryDeadlineTime || '18:00'}` : 'Não estipulado'}
+                                {mission.deliveryDeadlineDate ? `${formatDateBR(mission.deliveryDeadlineDate)} • ${mission.deliveryDeadlineTime || '18:00'}` : 'Não estipulado'}
                               </strong>
                             </div>
                           </div>
 
                           <div className="ac-pp-deadline-col-badges">
                             <span className={`ac-pp-status-badge ${isOverdue ? 'overdue' : 'ontime'}`}>
-                              {isOverdue ? '⚠️ Atrasado' : '✅ No Prazo'}
+                              {isOverdue ? 'Atrasado' : 'No Prazo'}
                             </span>
                             {!hasMultipleEditors && editorName && (
                               <div className="ac-pp-single-editor-pill">
-                                <div className="ac-pp-avatar-circle" style={{ width: '22px', height: '22px', fontSize: '0.65rem' }}>
+                                <div className="ac-pp-avatar-circle" style={{ width: '19px', height: '19px', fontSize: '0.6rem' }}>
                                   {editorName.slice(0, 2).toUpperCase()}
                                 </div>
-                                <span className="ac-pp-user-name" style={{ fontSize: '0.8rem' }}>{editorName}</span>
+                                <span className="ac-pp-user-name">{editorName}</span>
                               </div>
                             )}
                             {hasMultipleEditors && (
                               <span className="ac-pp-editors-summary-pill">
-                                <Users size={12} className="text-cyan" />
-                                <span>{assignedEditors.length} Editores ({deliverySummary.isFullyDelivered ? `${assignedEditors.length}/${assignedEditors.length} Entregue` : `${deliverySummary.deliveredCount}/${assignedEditors.length}`})</span>
+                                <Users size={11} className="text-cyan" />
+                                <span>
+                                  {assignedEditors.length} Editores ({deliverySummary.isFullyDelivered ? `${assignedEditors.length}/${assignedEditors.length}` : `${deliverySummary.deliveredCount}/${assignedEditors.length}`})
+                                </span>
                               </span>
                             )}
                           </div>
@@ -1861,18 +1855,18 @@ export default function AdminCenter({
                               if (!isDone && !edPath && !edNote) return null;
 
                               return (
-                                <div key={ed.id} className="ac-pp-editor-delivery-card">
+                                <div key={ed.id} className={`ac-pp-editor-delivery-card ${isDone ? 'is-done' : 'is-pending'}`}>
                                   <div className="ac-pp-delivery-card-header">
                                     <div className="ac-pp-delivery-editor-title">
-                                      <div className="ac-pp-avatar-circle" style={{ width: '24px', height: '24px', fontSize: '0.68rem' }}>
+                                      <div className="ac-pp-avatar-circle" style={{ width: '21px', height: '21px', fontSize: '0.62rem' }}>
                                         {ed.name.slice(0, 2).toUpperCase()}
                                       </div>
-                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                        <span>Entrega: <strong>{ed.name}</strong></span>
+                                      <div className="ac-pp-editor-name-stack">
+                                        <strong>{ed.name}</strong>
                                         {deliveredFullStr && (
-                                          <small style={{ fontSize: '0.72rem', color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
-                                            <Clock size={11} />
-                                            <span>Entregue em {deliveredFullStr}</span>
+                                          <small className="ac-pp-delivered-at">
+                                            <Clock size={10} />
+                                            <span>{deliveredFullStr}</span>
                                           </small>
                                         )}
                                       </div>
@@ -1880,12 +1874,12 @@ export default function AdminCenter({
                                     <span className={`ac-pp-delivery-done-tag ${isDone ? 'tag-done' : 'tag-pending'}`}>
                                       {isDone ? (
                                         <>
-                                          <CheckCircle2 size={12} />
-                                          <span>Concluído</span>
+                                          <CheckCircle2 size={11} />
+                                          <span>Entregue</span>
                                         </>
                                       ) : (
                                         <>
-                                          <Clock size={12} />
+                                          <Clock size={11} />
                                           <span>Pendente</span>
                                         </>
                                       )}
@@ -1895,7 +1889,7 @@ export default function AdminCenter({
                                   {edPath && (
                                     <div className="ac-pp-server-path-box">
                                       <div className="ac-pp-path-left">
-                                        <HardDrive size={14} className="text-amber icon-shrink" />
+                                        <HardDrive size={13} className="text-amber icon-shrink" />
                                         <code className="ac-pp-path-text" title={edPath}>{edPath}</code>
                                       </div>
                                       <button
@@ -1906,12 +1900,12 @@ export default function AdminCenter({
                                       >
                                         {copiedPathId === `${mission.id}-${ed.id}` ? (
                                           <>
-                                            <Check size={12} className="text-emerald" />
-                                            <span>Copiado!</span>
+                                            <Check size={11} className="text-emerald" />
+                                            <span>Copiado</span>
                                           </>
                                         ) : (
                                           <>
-                                            <Copy size={12} />
+                                            <Copy size={11} />
                                             <span>Copiar</span>
                                           </>
                                         )}
@@ -1921,10 +1915,7 @@ export default function AdminCenter({
 
                                   {edNote && (
                                     <div className="ac-pp-message-bubble">
-                                      <div className="ac-pp-msg-label">
-                                        <MessageSquare size={12} className="text-amber" />
-                                        <span>Observação do Editor:</span>
-                                      </div>
+                                      <MessageSquare size={11} className="text-amber icon-shrink" />
                                       <p className="ac-pp-msg-content">"{edNote}"</p>
                                     </div>
                                   )}
@@ -1943,107 +1934,88 @@ export default function AdminCenter({
                               );
                               if (!singleTimeStr) return null;
                               return (
-                                <div className="ac-pp-section-block">
-                                  <div style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '7px',
-                                    padding: '7px 11px',
-                                    borderRadius: '7px',
-                                    background: 'rgba(16, 185, 129, 0.08)',
-                                    border: '1px solid rgba(16, 185, 129, 0.25)',
-                                    fontSize: '0.78rem',
-                                    color: '#a7f3d0',
-                                  }}>
-                                    <Clock size={13} style={{ color: '#34d399', flexShrink: 0 }} />
-                                    <span>
-                                      Material entregue em: <strong style={{ color: '#ecfdf5' }}>{singleTimeStr}</strong>
-                                    </span>
-                                  </div>
+                                <div className="ac-pp-single-delivered-pill">
+                                  <Clock size={12} className="text-emerald icon-shrink" />
+                                  <span>
+                                    Entregue em <strong>{singleTimeStr}</strong>
+                                  </span>
                                 </div>
                               );
                             })()}
 
                             {/* Caminho dos Arquivos no Servidor */}
                             {serverPath && (
-                              <div className="ac-pp-section-block">
-                                <span className="ac-pp-section-label">Local dos Arquivos no Servidor:</span>
-                                <div className="ac-pp-server-path-box">
-                                  <div className="ac-pp-path-left">
-                                    <HardDrive size={15} className="text-amber icon-shrink" />
-                                    <code className="ac-pp-path-text" title={serverPath}>{serverPath}</code>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className="ac-btn-copy-path"
-                                    onClick={() => handleCopyServerPath(serverPath, mission.id)}
-                                    title="Copiar caminho da pasta"
-                                  >
-                                    {copiedPathId === mission.id ? (
-                                      <>
-                                        <Check size={13} className="text-emerald" />
-                                        <span>Copiado!</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Copy size={13} />
-                                        <span>Copiar</span>
-                                      </>
-                                    )}
-                                  </button>
+                              <div className="ac-pp-server-path-box">
+                                <div className="ac-pp-path-left">
+                                  <HardDrive size={13} className="text-amber icon-shrink" />
+                                  <code className="ac-pp-path-text" title={serverPath}>{serverPath}</code>
                                 </div>
+                                <button
+                                  type="button"
+                                  className="ac-btn-copy-path"
+                                  onClick={() => handleCopyServerPath(serverPath, mission.id)}
+                                  title="Copiar caminho da pasta"
+                                >
+                                  {copiedPathId === mission.id ? (
+                                    <>
+                                      <Check size={11} className="text-emerald" />
+                                      <span>Copiado</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy size={11} />
+                                      <span>Copiar</span>
+                                    </>
+                                  )}
+                                </button>
                               </div>
                             )}
 
                             {/* Mensagem / Observações do Editor */}
                             {editorMessage && (
-                              <div className="ac-pp-section-block">
-                                <div className="ac-pp-message-bubble">
-                                  <div className="ac-pp-msg-label">
-                                    <MessageSquare size={12} className="text-amber" />
-                                    <span>Observação do Editor:</span>
-                                  </div>
-                                  <p className="ac-pp-msg-content">"{editorMessage}"</p>
-                                </div>
+                              <div className="ac-pp-message-bubble">
+                                <MessageSquare size={11} className="text-amber icon-shrink" />
+                                <p className="ac-pp-msg-content">"{editorMessage}"</p>
                               </div>
                             )}
                           </>
                         )}
 
-                        {/* Equipe de Campo */}
-                        <div className="ac-pp-section-block ac-pp-field-team-section">
-                          <span className="ac-pp-section-label">Equipe de Gravação em Campo:</span>
-                          <div className="ac-pp-team-chips">
-                            {(mission.vehicleNameDisplay || mission.driverName) && (
-                              <span className="ac-team-chip ac-team-chip-veh">
-                                {mission.vehicleNameDisplay && (
-                                  <>
-                                    <Car size={13} className="text-rose" />
-                                    <strong>{mission.vehicleNameDisplay}</strong>
-                                  </>
-                                )}
-                                {mission.vehicleNameDisplay && mission.driverName && (
-                                  <span className="chip-dot-sep">•</span>
-                                )}
-                                {mission.driverName && (
-                                  <>
-                                    <User size={13} className="text-amber" />
-                                    <span>Motorista: <strong>{mission.driverName}</strong></span>
-                                  </>
-                                )}
-                              </span>
-                            )}
-                            {mission.teamNamesDisplay && (
-                              <span className="ac-team-chip ac-team-chip-crew">
-                                <Users size={13} className="text-indigo" />
-                                <span>{mission.teamNamesDisplay}</span>
-                              </span>
-                            )}
+                        {/* Equipe de Campo Compacta */}
+                        {(mission.vehicleNameDisplay || mission.driverName || mission.teamNamesDisplay) && (
+                          <div className="ac-pp-field-team-section">
+                            <div className="ac-pp-team-chips">
+                              {(mission.vehicleNameDisplay || mission.driverName) && (
+                                <span className="ac-team-chip ac-team-chip-veh">
+                                  {mission.vehicleNameDisplay && (
+                                    <>
+                                      <Car size={12} className="text-rose" />
+                                      <strong>{mission.vehicleNameDisplay}</strong>
+                                    </>
+                                  )}
+                                  {mission.vehicleNameDisplay && mission.driverName && (
+                                    <span className="chip-dot-sep">•</span>
+                                  )}
+                                  {mission.driverName && (
+                                    <>
+                                      <User size={12} className="text-amber" />
+                                      <span>{mission.driverName}</span>
+                                    </>
+                                  )}
+                                </span>
+                              )}
+                              {mission.teamNamesDisplay && (
+                                <span className="ac-team-chip ac-team-chip-crew">
+                                  <Users size={12} className="text-indigo" />
+                                  <span>{mission.teamNamesDisplay}</span>
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
 
-                      {/* Botões de Ação para o Administrador - Ultra Expressivos e Decisivos */}
+                      {/* Botões de Ação Compactos e Equilibrados */}
                       {isPending ? (
                         <div className="ac-rc-actions-row ac-pp-actions-footer">
                           <button
@@ -2059,14 +2031,8 @@ export default function AdminCenter({
                             })}
                             title="Rejeitar material e solicitar ajustes com novo prazo aos editores"
                           >
-                            <div className="ac-btn-icon-circle reject">
-                              <RotateCcw size={18} />
-                            </div>
-                            <div className="ac-btn-text-group">
-                              <strong className="ac-btn-main-title">Rejeitar e Reabrir</strong>
-                              <span className="ac-btn-sub-title">Solicitar ajustes com novo prazo</span>
-                            </div>
-                            <ChevronRight size={17} className="ac-btn-arrow-icon" />
+                            <RotateCcw size={14} />
+                            <span>Rejeitar e Reabrir</span>
                           </button>
 
                           <button
@@ -2075,22 +2041,15 @@ export default function AdminCenter({
                             onClick={() => handleApproveEdition(mission)}
                             title="Confirmar finalização da missão e aprovar material entregue"
                           >
-                            <div className="ac-btn-icon-circle approve">
-                              <CheckCheck size={20} />
-                            </div>
-                            <div className="ac-btn-text-group">
-                              <strong className="ac-btn-main-title">Confirmar Finalização</strong>
-                              <span className="ac-btn-sub-title">Aprovar entrega e concluir</span>
-                            </div>
-                            <ChevronRight size={17} className="ac-btn-arrow-icon" />
+                            <CheckCheck size={15} />
+                            <span>Confirmar Finalização</span>
                           </button>
                         </div>
                       ) : (
-                        <div className="ac-rc-actions-row ac-pp-actions-footer">
+                        <div className="ac-rc-actions-row ac-pp-actions-footer ac-pp-actions-single">
                           <button
                             type="button"
                             className="ac-pp-btn-action ac-pp-btn-reject"
-                            style={{ width: '100%', justifyContent: 'center' }}
                             onClick={() => setReopenModal({
                               isOpen: true,
                               mission,
@@ -2101,19 +2060,138 @@ export default function AdminCenter({
                             })}
                             title="Reabrir esta missão finalizada e deixar em aberto novamente as entregas da pós-produção"
                           >
-                            <div className="ac-btn-icon-circle reject">
-                              <RotateCcw size={17} />
-                            </div>
-                            <div className="ac-btn-text-group" style={{ textAlign: 'center' }}>
-                              <strong className="ac-btn-main-title">Reabrir Missão &amp; Pós-Produção</strong>
-                              <span className="ac-btn-sub-title">Liberar entregas para nova edição</span>
-                            </div>
+                            <RotateCcw size={14} />
+                            <span>Reabrir Missão &amp; Pós-Produção</span>
                           </button>
                         </div>
                       )}
                     </div>
                   );
                 })}
+
+                {/* Cards temporários elegantes para preencher as 3 colunas quando houver 0, 1 ou 2 cards */}
+                {displayedEditions.length < 3 &&
+                  Array.from({ length: 3 - displayedEditions.length }).map((_, slotIdx) => {
+                    const posNum = String(displayedEditions.length + slotIdx + 1).padStart(2, '0');
+                    const isAllClear = displayedEditions.length === 0;
+                    const hasSearch = Boolean(searchTerm && searchTerm.trim());
+
+                    let slotBadge = `POSIÇÃO ${posNum}`;
+                    let statusTag = ppSubView === 'pending' ? 'FILA LIVRE' : 'SEM REGISTROS';
+                    let title = 'Sem Produções Pendentes';
+                    let desc = 'Por hora, não há novas entregas aguardando validação nesta posição. Assim que um editor concluir, o card aparecerá aqui.';
+
+                    if (hasSearch) {
+                      title = 'Nenhum Resultado';
+                      desc = 'Nenhuma produção corresponde ao termo pesquisado nesta coluna.';
+                      statusTag = 'FILTRO';
+                    } else if (ppSubView !== 'pending') {
+                      title = isAllClear ? 'Histórico Vazio por Hora' : 'Espaço do Histórico';
+                      desc = 'As produções aprovadas e concluídas pela gestão ficam listadas automaticamente nesta área.';
+                    } else if (!isAllClear) {
+                      title = 'Espaço Livre para Validação';
+                      desc = 'Por hora, não há outras produções pendentes de validação. Novas entregas aparecerão aqui automaticamente.';
+                    } else {
+                      slotBadge = `ILHA DE EDIÇÃO • 0${slotIdx + 1}`;
+                      title = 'Por hora, tudo validado!';
+                      desc = 'Não há produções pendentes de validação no momento. Quando um editor enviar material finalizado, ele aparecerá aqui.';
+                    }
+
+                    return (
+                      <div
+                        key={`pp-empty-slot-${ppSubView}-${posNum}`}
+                        className={`pp-empty-slot-card ${isAllClear ? 'is-primary-empty' : 'is-filler-slot'}`}
+                      >
+                        <div className="pes-top-bar">
+                          <span className="pes-box-tag">{slotBadge}</span>
+                          <span className="pes-status-tag">{statusTag}</span>
+                        </div>
+
+                        {/* Arte Blueprint Minimalista da Ilha de Pós-Produção */}
+                        <div className="pes-artwork-wrap" aria-hidden="true">
+                          <div className="pes-spotlight-glow" />
+                          <svg
+                            viewBox="0 0 240 132"
+                            className="pes-blueprint-svg"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            {/* Monitor / Ilha de Edição */}
+                            <rect
+                              x="44"
+                              y="22"
+                              width="152"
+                              height="84"
+                              rx="10"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeDasharray="5 4"
+                            />
+                            {/* Barra superior do monitor */}
+                            <line
+                              x1="56"
+                              y1="36"
+                              x2="184"
+                              y2="36"
+                              stroke="currentColor"
+                              strokeWidth="1.2"
+                              strokeOpacity="0.45"
+                            />
+                            <circle cx="58" cy="29" r="2" fill="currentColor" fillOpacity="0.6" />
+                            <circle cx="65" cy="29" r="2" fill="currentColor" fillOpacity="0.4" />
+                            <circle cx="72" cy="29" r="2" fill="currentColor" fillOpacity="0.3" />
+
+                            {/* Faixas da Timeline */}
+                            <rect x="58" y="76" width="52" height="8" rx="3" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.55" />
+                            <rect x="116" y="76" width="66" height="8" rx="3" stroke="#f59e0b" strokeWidth="1.2" strokeOpacity="0.65" />
+                            <rect x="58" y="89" width="84" height="7" rx="3" stroke="currentColor" strokeWidth="1.1" strokeOpacity="0.4" />
+                            <rect x="148" y="89" width="34" height="7" rx="3" stroke="currentColor" strokeWidth="1.1" strokeOpacity="0.35" />
+
+                            {/* Check de Validação Central */}
+                            <circle cx="120" cy="56" r="13" stroke="#10b981" strokeWidth="1.7" strokeDasharray="3 2" />
+                            <path
+                              d="M114.5 56 L118.2 59.8 L126 52"
+                              stroke="#34d399"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+
+                            {/* Base do Monitor */}
+                            <path
+                              d="M106 106 L102 117 H138 L134 106"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeOpacity="0.55"
+                              strokeLinecap="round"
+                            />
+                            <line
+                              x1="84"
+                              y1="118"
+                              x2="156"
+                              y2="118"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeDasharray="4 3"
+                              strokeOpacity="0.45"
+                            />
+                          </svg>
+                        </div>
+
+                        <div className="pes-content">
+                          <strong className="pes-title">{title}</strong>
+                          <p className="pes-desc">{desc}</p>
+                        </div>
+
+                        <div className="pes-footer">
+                          <span className="pes-pill">
+                            <CheckCircle2 size={13} />
+                            <span>{ppSubView === 'pending' ? 'Monitoramento Automático' : 'Arquivo Sincronizado'}</span>
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </div>
