@@ -282,6 +282,23 @@ export default function SettingsModal({
   const [backupStats, setBackupStats] = useState(null);
   const [backupStatsLoading, setBackupStatsLoading] = useState(false);
   const logoInputRef = useRef(null);
+  const saveSuccessTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSaveSuccess(false);
+      if (saveSuccessTimerRef.current) {
+        clearTimeout(saveSuccessTimerRef.current);
+        saveSuccessTimerRef.current = null;
+      }
+    }
+    return () => {
+      if (saveSuccessTimerRef.current) {
+        clearTimeout(saveSuccessTimerRef.current);
+        saveSuccessTimerRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   const loadBackupStats = async () => {
     setBackupStatsLoading(true);
@@ -387,10 +404,13 @@ export default function SettingsModal({
       },
     });
     setSaveSuccess(true);
-    setTimeout(() => {
+    if (saveSuccessTimerRef.current) {
+      clearTimeout(saveSuccessTimerRef.current);
+    }
+    saveSuccessTimerRef.current = setTimeout(() => {
       setSaveSuccess(false);
-      onClose();
-    }, 800);
+      saveSuccessTimerRef.current = null;
+    }, 2000);
   };
 
   const handleExportFullJson = async () => {
@@ -1530,7 +1550,7 @@ export default function SettingsModal({
           </span>
           <div className="settings-footer-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>
-              Cancelar
+              Fechar
             </button>
             <button
               type="button"
