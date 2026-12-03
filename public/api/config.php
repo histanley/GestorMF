@@ -746,3 +746,93 @@ function runVersionedMigration($db, $migrationKey, callable $migrationFn) {
     }
 }
 
+// Insere mensagem direcionada na tabela real system_messages com suporte a colunas opcionais
+function insertSystemMessageTargeted($db, $sender, $recipientType, $recipientId, $recipientUserId, $recipientName, $title, $message, $priority = 'NORMAL', $senderRoleLabel = null) {
+    static $colsSM = null;
+    if ($colsSM === null) {
+        $colsSM = [];
+        try {
+            $stCols = $db->query("SHOW COLUMNS FROM system_messages");
+            while ($cRow = $stCols->fetch()) {
+                $colsSM[strtolower($cRow['Field'])] = true;
+            }
+        } catch (Exception $eCols) {
+        }
+    }
+
+    $validPriority = in_array($priority, ['NORMAL', 'HIGH', 'URGENT'], true) ? $priority : 'NORMAL';
+    $senderRole = $senderRoleLabel ?: ($sender['role'] ?? 'USER');
+    $msgId = 'msg-sys-' . bin2hex(random_bytes(8));
+
+    $colNames = ['id', 'sender_id', 'sender_name', 'sender_role', 'recipient_type', 'recipient_id'];
+    $placeholders = ['?', '?', '?', '?', '?', '?'];
+    $params = [
+        $msgId,
+        $sender['id'] ?? 'system',
+        $sender['name'] ?? 'Sistema',
+        $senderRole,
+        $recipientType,
+        $recipientId,
+    ];
+
+    if (isset($colsSM['recipient_user_id'])) {
+        $colNames[] = 'recipient_user_id';
+        $placeholders[] = '?';
+        $params[] = $recipientUserId;
+    }
+
+    $colNames = array_merge($colNames, ['recipient_name', 'title', 'message', 'priority', 'read_by']);
+    $placeholders = array_merge($placeholders, ['?', '?', '?', '?', '?']);
+    $params = array_merge($params, [$recipientName, $title, $message, $validPriority, '[]']);
+
+    if (isset($colsSM['dismissed_by'])) {
+        $colNames[] = 'dismissed_by';
+        $placeholders[] = '?';
+        $params[] = '[]';
+    }
+
+    $colNames[] = 'created_at';
+    $placeholders[] = 'NOW()';
+
+    $sql = 'INSERT INTO system_messages (' . implode(', ', $colNames) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    $db->prepare($sql)->execute($params);
+}
+
+// Envia notificação individual em system_messages exclusivamente para Administradores e Gestores
+function notifyAdminsAndManagersSystemMessage($db, $sender, $title, $message, $priority = 'HIGH', $senderRoleLabel = 'Sistema') {
+    try {
+        $stmtAdmins = $db->query("
+            SELECT id, name, role
+            FROM users
+            WHERE UPPER(TRIM(role)) IN ('ADMIN', 'ADMINISTRADOR', 'MANAGER', 'GESTOR', 'GERENTE')
+        ");
+        $targets = $stmtAdmins ? $stmtAdmins->fetchAll() : [];
+        if (empty($targets)) {
+            return;
+        }
+        $seen = [];
+        foreach ($targets as $adm) {
+            $admId = trim((string) ($adm['id'] ?? ''));
+            if ($admId === '' || isset($seen[$admId])) {
+                continue;
+            }
+            $seen[$admId] = true;
+            insertSystemMessageTargeted(
+                $db,
+                $sender,
+                'INDIVIDUAL',
+                $admId,
+                $admId,
+                $adm['name'] ?? 'Administrador',
+                $title,
+                $message,
+                $priority,
+                $senderRoleLabel
+            );
+        }
+    } catch (Exception $e) {
+        error_log('[GestorMF Notify Admins Error] ' . $e->getMessage());
+    }
+}
+
+

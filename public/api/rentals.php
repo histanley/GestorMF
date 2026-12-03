@@ -1805,6 +1805,20 @@ if ($method === 'POST' && $action === 'create_rental') {
         logAudit('CREATE_RENTAL', 'RENTALS', $rentalId, "{$actionLabel} {$code} para {$clientName} criada por {$user['name']}.", $user['id'], $user['name']);
         bumpSyncVersion('create_rental');
 
+        $itemsPreviewParts = array_map(function ($it) {
+            return ($it['quantity'] ?? 1) . 'x ' . ($it['name'] ?? 'Equipamento');
+        }, array_slice($validatedItems, 0, 3));
+        $itemsPreview = implode(', ', $itemsPreviewParts) . (count($validatedItems) > 3 ? ' (+' . (count($validatedItems) - 3) . ')' : '');
+        $endDateBr = date('d/m/Y', strtotime($endDate));
+        notifyAdminsAndManagersSystemMessage(
+            $db,
+            $user,
+            "📦 Nova {$actionLabel}: {$code}",
+            "{$user['name']} registrou {$actionLabel} para {$clientName} ({$itemsPreview}) • Devolução prevista em {$endDateBr} às {$endTime}.",
+            'HIGH',
+            'Locações & Equipamentos'
+        );
+
         jsonResponse([
             'success' => true,
             'rentalId' => $rentalId,
@@ -1948,6 +1962,15 @@ if ($method === 'POST' && $action === 'return_rental') {
         $logMsg = "Devolução da locação {$rental['code']} confirmada por {$user['name']}." . ($sendToMaintenance ? " Equipamento(s) encaminhado(s) para manutenção." : " Equipamentos liberados no estoque.");
         logAudit('RETURN_RENTAL', 'RENTALS', $rentalId, $logMsg, $user['id'], $user['name']);
         bumpSyncVersion('return_rental');
+
+        notifyAdminsAndManagersSystemMessage(
+            $db,
+            $user,
+            "🔁 Devolução Confirmada: {$rental['code']}",
+            $logMsg,
+            $sendToMaintenance ? 'HIGH' : 'NORMAL',
+            'Locações & Equipamentos'
+        );
 
         $returnSuccessMsg = $sendToMaintenance
             ? "Devolução da locação {$rental['code']} registrada. Equipamento(s) com avaria encaminhado(s) para Manutenção Técnica com sucesso!"

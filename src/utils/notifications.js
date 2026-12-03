@@ -4,6 +4,7 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { isNativeApp } from './nativeBridge';
 import { ROLES, normalizeRole } from './auth';
+import { getLocalTodayIso } from './workHours';
 
 let sharedAudioCtx = null;
 let channelCreated = false;
@@ -335,9 +336,8 @@ export function checkAndNotifyPendingRentals(rentals = [], currentUser = null) {
   if (!Array.isArray(rentals) || rentals.length === 0) return [];
 
   const now = Date.now();
-  const todayStr = new Date().toISOString().split('T')[0];
-  const tomorrowDate = new Date(Date.now() + 86400000);
-  const tomorrowStr = tomorrowDate.toISOString().split('T')[0];
+  const todayStr = getLocalTodayIso();
+  const tomorrowStr = getLocalTodayIso(new Date(now + 86400000));
 
   const generatedNotifications = [];
 
@@ -413,6 +413,61 @@ export function checkAndNotifyPendingRentals(rentals = [], currentUser = null) {
   });
 
   return generatedNotifications;
+}
+
+/**
+ * Detecta locações/reservas recém-criadas desde o último ciclo de sincronização
+ * e notifica Administradores e Gestores (Push + som + sininho) em tempo real.
+ */
+export function detectAndNotifyNewRentals(prevRentalsMap, freshRentals = [], currentUser = null) {
+  if (!currentUser || !(prevRentalsMap instanceof Map) || !Array.isArray(freshRentals)) {
+    return [];
+  }
+  const role = normalizeRole(currentUser?.role || currentUser);
+  if (role !== ROLES.ADMIN && role !== ROLES.MANAGER) {
+    return [];
+  }
+
+  const createdAlerts = [];
+  freshRentals.forEach((r) => {
+    if (!r || !r.id) return;
+    if (prevRentalsMap.has(String(r.id))) return;
+    if (r.status === 'returned' || r.status === 'cancelled') return;
+
+    const actionLabel = r.status === 'reserved' ? 'Reserva/Agendamento' : 'Nova Locação';
+    const itemsSummary = Array.isArray(r.items) && r.items.length > 0
+      ? r.items.map((it) => `${it.quantity || 1}x ${it.name}`).slice(0, 2).join(', ') +
+        (r.items.length > 2 ? ` +${r.items.length - 2}` : '')
+      : 'Equipamentos locados';
+    const endDateFmt = r.endDate ? String(r.endDate).split('-').reverse().join('/') : '--/--/----';
+    const notifTitle = `📦 ${actionLabel}: ${r.code || ''}`;
+    const notifBody = `Cliente ${r.clientName || 'Não informado'} • ${itemsSummary} • Devolução em ${endDateFmt} às ${r.endTime || '18:00'}.`;
+
+    const notifItem = {
+      id: `rental-new-${r.id}`,
+      type: 'rental',
+      rentalId: r.id,
+      rentalCode: r.code,
+      title: notifTitle,
+      message: notifBody,
+      priority: 'high',
+      read: false,
+      timestamp: Date.now(),
+      status: r.status === 'reserved' ? 'Reserva' : 'Ativa',
+      clientName: r.clientName,
+    };
+
+    createdAlerts.push(notifItem);
+
+    sendPushNotification(notifTitle, {
+      body: notifBody,
+      tag: `rental-new-${r.id}`,
+      data: { rentalId: r.id, type: 'rental_new' },
+    });
+    playNotificationSound();
+  });
+
+  return createdAlerts;
 }
 
 /**

@@ -123,6 +123,7 @@ import {
   playNotificationSound,
   checkAndNotifyPendingPostProductions,
   checkAndNotifyPendingRentals,
+  detectAndNotifyNewRentals,
   checkAndNotifyPendingExtraHours,
   clearPostProductionNotification,
 } from './utils/notifications';
@@ -853,8 +854,10 @@ export default function App() {
     return () => clearInterval(ppCheckInterval);
   }, [missions, currentUser, isMegaPrintOnlyUser]);
 
-  // Monitora continuamente locações/aluguéis que vencem hoje, amanhã ou estão em atraso
+  // Monitora continuamente locações/aluguéis (novas locações, vencimentos hoje/amanhã e atrasos)
   // Alerta apenas usuários com acesso MegaFilmes/ADM (nunca colaboradores exclusivos da Mega Print)
+  const prevRentalsMapRef = useRef(null);
+
   useEffect(() => {
     if (!currentUser || isMegaPrintOnlyUser) return;
 
@@ -866,17 +869,31 @@ export default function App() {
         if (res && res.success && Array.isArray(res.rentals)) {
           setRentals(res.rentals);
           const rentalAlerts = checkAndNotifyPendingRentals(res.rentals, currentUser);
-          if (rentalAlerts.length > 0) {
-            setNotifications((prev) => {
-              const prevMap = new Map(prev.map((n) => [n.id, n]));
-              rentalAlerts.forEach((a) => {
-                if (!prevMap.has(a.id)) {
-                  prevMap.set(a.id, a);
-                }
-              });
-              return Array.from(prevMap.values());
+          const newRentalAlerts = detectAndNotifyNewRentals(prevRentalsMapRef.current, res.rentals, currentUser);
+          prevRentalsMapRef.current = new Map(res.rentals.map((r) => [String(r.id), r]));
+
+          setNotifications((prev) => {
+            const prevRentalMap = new Map(prev.filter((n) => n.type === 'rental').map((n) => [n.id, n]));
+
+            // Mantém avisos de nova locação e remove alertas antigos de vencimento/atraso já resolvidos
+            const preservedNewRentalNotifs = prev.filter(
+              (n) => n.type === 'rental' && String(n.id).startsWith('rental-new-')
+            );
+
+            const nextDueAlerts = rentalAlerts.map((a) => {
+              const existing = prevRentalMap.get(a.id);
+              return existing ? { ...a, read: existing.read } : a;
             });
-          }
+
+            const existingNewIds = new Set(preservedNewRentalNotifs.map((n) => n.id));
+            const mergedNewAlerts = [
+              ...newRentalAlerts.filter((a) => !existingNewIds.has(a.id)),
+              ...preservedNewRentalNotifs,
+            ];
+
+            const nonRentalNotifs = prev.filter((n) => n.type !== 'rental');
+            return [...mergedNewAlerts, ...nextDueAlerts, ...nonRentalNotifs];
+          });
         }
       } catch (e) {
         // silencioso
@@ -884,12 +901,12 @@ export default function App() {
     };
 
     checkRentals();
-    const rentalInterval = setInterval(checkRentals, 60000);
+    const rentalInterval = setInterval(checkRentals, 30000);
     return () => {
       isMounted = false;
       clearInterval(rentalInterval);
     };
-  }, [currentUser]);
+  }, [currentUser, isMegaPrintOnlyUser]);
 
   // Verifica com precisão se o usuário faz parte da missão (motorista, equipe ou editor)
   const isUserInMission = useCallback((mis, user, membersOverride = null) => {
