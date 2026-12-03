@@ -81,6 +81,15 @@ import {
 } from '../utils/workHours';
 import { sortMissionsByStatusPriority, getMissionLiveProgress, getMissionCode } from '../utils/geo';
 import { sendPushNotification, requestNotificationPermission } from '../utils/notifications';
+import {
+  PAYROLL_CARRYOVER_START_MONTH,
+  getDefaultFinancialMonthKey,
+  shiftFinancialMonthKey,
+  formatFinancialMonthLabel,
+  getNextMonthPaymentForecast,
+  computeCollaboratorFinancialData,
+  getClosingPeriodLabel,
+} from '../utils/collaboratorFinance';
 
 // Formata data ISO para PT-BR
 function formatDateBR(dateStr) {
@@ -280,57 +289,21 @@ export default function CollaboratorSpace({
     return () => clearInterval(interval);
   }, []);
 
-  // Competência financeira selecionada (YYYY-MM)
-  // Entre os dias 01 e 05 do mês (janela oficial de quitação), abre automaticamente no mês anterior
-  const [currentMonthKey, setCurrentMonthKey] = useState(() => {
-    const d = new Date();
-    const target = d.getDate() <= 5
-      ? new Date(d.getFullYear(), d.getMonth() - 1, 1)
-      : new Date(d.getFullYear(), d.getMonth(), 1);
-    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
-  });
+  // Competência financeira selecionada (YYYY-MM) — respeita a janela do dia 05
+  const [currentMonthKey, setCurrentMonthKey] = useState(getDefaultFinancialMonthKey);
 
-  const handlePrevFinancialMonth = () => {
-    const [y, m] = currentMonthKey.split('-').map(Number);
-    const d = new Date(y, m - 2, 1);
-    setCurrentMonthKey(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  };
+  const handlePrevFinancialMonth = () => setCurrentMonthKey((k) => shiftFinancialMonthKey(k, -1));
+  const handleNextFinancialMonth = () => setCurrentMonthKey((k) => shiftFinancialMonthKey(k, 1));
 
-  const handleNextFinancialMonth = () => {
-    const [y, m] = currentMonthKey.split('-').map(Number);
-    const d = new Date(y, m, 1);
-    setCurrentMonthKey(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-  };
-
-  // Status de fechamento/quitação específico da competência selecionada
+  // Status de fechamento/quitação e vales por competência (suporta ciclo dia 05 + saldo do mês anterior)
   const [monthClosures, setMonthClosures] = useState(closures || {});
-  useEffect(() => {
-    let active = true;
-    apiGetPayouts(currentMonthKey)
-      .then((res) => {
-        if (active && res?.success && res.closures) {
-          setMonthClosures(res.closures);
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [currentMonthKey]);
-
-  const monthLabel = useMemo(() => {
-    try {
-      const [year, month] = currentMonthKey.split('-');
-      const date = new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1);
-      const raw = date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-      return raw.charAt(0).toUpperCase() + raw.slice(1);
-    } catch (e) {
-      return currentMonthKey;
-    }
-  }, [currentMonthKey]);
-
-  // Vales e Adiantamentos Salariais do Colaborador (FIN-05)
+  const [closuresByMonth, setClosuresByMonth] = useState(() => (closures && Object.keys(closures).length > 0 ? { [currentMonthKey]: closures } : {}));
+  const [advancesByMonth, setAdvancesByMonth] = useState({});
   const [myAdvances, setMyAdvances] = useState([]);
   const [isLoadingAdvances, setIsLoadingAdvances] = useState(false);
   const [showAdvancesHistoryModal, setShowAdvancesHistoryModal] = useState(false);
+
+  const monthLabel = useMemo(() => formatFinancialMonthLabel(currentMonthKey), [currentMonthKey]);
 
   // Extrato Financeiro Transparente do Mês (Semelhante a Ver Extrato de XP)
   const [isFinancialModalOpen, setIsFinancialModalOpen] = useState(false);
@@ -341,16 +314,72 @@ export default function CollaboratorSpace({
   const setPreviewReceiptUrl = setViewingReceipt;
 
   useEffect(() => {
+    let active = true;
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= currentMonthKey && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(currentMonthKey)) monthsToLoad.push(currentMonthKey);
+
+    Promise.all(
+      monthsToLoad.map((mk) =>
+        apiGetPayouts(mk)
+          .then((res) => ({ mk, closures: res?.success && res.closures ? res.closures : {} }))
+          .catch(() => ({ mk, closures: {} }))
+      )
+    ).then((results) => {
+      if (!active) return;
+      const mapByMonth = {};
+      results.forEach(({ mk, closures: cls }) => {
+        mapByMonth[mk] = cls;
+      });
+      setClosuresByMonth((prev) => ({ ...prev, ...mapByMonth }));
+      setMonthClosures(mapByMonth[currentMonthKey] || {});
+    });
+
+    return () => { active = false; };
+  }, [currentMonthKey]);
+
+  useEffect(() => {
     if (!myMember?.id) return;
+    let active = true;
     setIsLoadingAdvances(true);
-    apiGetSalaryAdvances(currentMonthKey, myMember.id)
-      .then((res) => {
-        if (res && res.success && Array.isArray(res.advances)) {
-          setMyAdvances(res.advances);
-        }
+
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= currentMonthKey && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(currentMonthKey)) monthsToLoad.push(currentMonthKey);
+
+    Promise.all(
+      monthsToLoad.map((mk) =>
+        apiGetSalaryAdvances(mk, myMember.id)
+          .then((res) => ({ mk, advances: res?.success && Array.isArray(res.advances) ? res.advances : [] }))
+          .catch(() => ({ mk, advances: [] }))
+      )
+    )
+      .then((results) => {
+        if (!active) return;
+        const mapByMonth = {};
+        results.forEach(({ mk, advances }) => {
+          mapByMonth[mk] = advances;
+        });
+        setAdvancesByMonth((prev) => ({ ...prev, ...mapByMonth }));
+        setMyAdvances(mapByMonth[currentMonthKey] || []);
       })
-      .catch((err) => console.warn('Erro ao carregar vales do colaborador:', err))
-      .finally(() => setIsLoadingAdvances(false));
+      .finally(() => {
+        if (active) setIsLoadingAdvances(false);
+      });
+
+    return () => { active = false; };
   }, [currentMonthKey, myMember?.id]);
 
   // Missões do colaborador
@@ -499,335 +528,18 @@ export default function CollaboratorSpace({
     };
   }, [sortedMyMissions, additionalConcluded]);
 
-  // Resumo financeiro do mês
-  const financialSummary = useMemo(() => {
-    if (!myMember) return { totalHours: 0, totalHoursVal: 0, totalDays: 0, totalDaysVal: 0, total: 0, isPaid: false };
-    const monthMissions = myMissions.filter((m) => (m.date || '').startsWith(currentMonthKey));
-
-    const hourlyRate = Number(myMember.hourlyRate ?? myMember.hourly_rate ?? 50);
-    const dailyRate = Number(myMember.dailyRate ?? myMember.daily_rate ?? 200);
-
-    let totalHours = 0;
-    let totalHoursVal = 0;
-    let totalDays = 0;
-    let totalDaysVal = 0;
-    let totalCustomCount = 0;
-    let totalCustomVal = 0;
-
-    monthMissions.forEach((m) => {
-      // Regra Oficial MegaFilmes: Horas extras e diárias são contabilizadas assim que a missão retorna/evento termina,
-      // sem depender da entrega ou conclusão da pós-produção/edição.
-      const isEligible = isMissionEligibleForPayout(m);
-      if (!isEligible) return;
-
-      const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
-      const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
-      const isTotemOffHours = isTotem ? isTotemOutsideBusinessHours(m) : false;
-      const rawCustomRate = (m.customRates && m.customRates[myMember.id] !== undefined && m.customRates[myMember.id] !== null && m.customRates[myMember.id] !== '')
-        ? Number(m.customRates[myMember.id])
-        : null;
-      const customRate = isTotem
-        ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
-        : rawCustomRate;
-
-      const memberMode = isTotem
-        ? 'custom'
-        : ((m.memberRemunerationTypes && m.memberRemunerationTypes[myMember.id])
-          || m.remunerationType
-          || (isMDay ? 'daily' : 'off_hours'));
-
-      if (memberMode === 'custom') {
-        const val = customRate !== null ? customRate : 0;
-        totalCustomCount += 1;
-        totalCustomVal += val;
-      } else if (memberMode === 'daily') {
-        const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
-        const codeClean = String(m.code || m.id || '');
-        const descClean = String(m.description || '').toLowerCase();
-        const memIdStr = String(myMember?.id || '');
-
-        const isManoelIn202611251 = (codeClean.includes('202611251') || descClean.includes('ram 8gb')) && memNameNorm.includes('manoel');
-
-        const editorIds = Array.isArray(m.editorIds) ? m.editorIds.map(String) : [];
-        const inEditorIds = editorIds.includes(memIdStr);
-        const inEditorDisplay = m.editorNamesDisplay && m.editorNamesDisplay.trim().toLowerCase().includes(memNameNorm);
-        const inEditorsDelivery = Boolean(
-          m.editorsDelivery &&
-          (m.editorsDelivery[memIdStr] ||
-            m.editorsDelivery[myMember?.name] ||
-            Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
-        );
-        const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery;
-
-        const allocations = Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations : [];
-        const isDriver = m.transportType !== 'client_vehicle' && m.transportType !== 'no_vehicle' && (
-          allocations.some(
-            (a) => (a.driverId && String(a.driverId) === memIdStr) ||
-              (a.driverName && a.driverName.trim().toLowerCase() === memNameNorm)
-          ) || (m.driverId && String(m.driverId) === memIdStr) ||
-          (m.driverName && m.driverName.trim().toLowerCase() === memNameNorm)
-        );
-        const teamIds = Array.isArray(m.teamIds) ? m.teamIds.map(String) : [];
-        const inTeamIds = teamIds.includes(memIdStr);
-        const inTeamMembers = Array.isArray(m.teamMembers) &&
-          m.teamMembers.some((tm) => String(tm.id) === memIdStr || tm.name?.trim().toLowerCase() === memNameNorm);
-        const inTeamField = Array.isArray(m.team) &&
-          m.team.some((t) => String(t) === memIdStr || String(t).trim().toLowerCase() === memNameNorm);
-        const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
-
-        // REGRA OFICIAL MEGAFILMES:
-        // "Diárias de viagem/campo são exclusivas para quem viaja/vai para a missão. Colaboradores na pós-produção na base NÃO recebem diária."
-        const isOnlyEditorInDaily = isManoelIn202611251 || (isAssignedEditor && !isFieldCrew);
-
-        if (!isOnlyEditorInDaily) {
-          let days = 1;
-          if (isMDay && m.date && m.endDate) {
-            try {
-              const [y1, m1, d1] = m.date.split('-').map(Number);
-              const [y2, m2, d2] = m.endDate.split('-').map(Number);
-              const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / (1000 * 60 * 60 * 24)) + 1;
-              days = diff > 0 ? diff : 1;
-            } catch (e) { days = 1; }
-          }
-          totalDays += days;
-          const rate = customRate !== null ? customRate : dailyRate;
-          totalDaysVal += days * rate;
-        }
-      } else {
-        // Regra Oficial MegaFilmes: Horas extras calculadas estritamente entre o Início e Término do Evento
-        // (deslocamento ida e volta da base não é contabilizado)
-        // REGRA IMPORTANTE: Os editores que ficam na pós-produção NÃO devem receber horas extras!
-        const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
-        const codeClean = String(m.code || m.id || '');
-        const descClean = String(m.description || '').toLowerCase();
-        const isSesi202611144 = codeClean.includes('202611144') || (descClean.includes('sesi') && descClean.includes('terceir'));
-        const isMateusSesi202611144 = isSesi202611144 && memNameNorm.includes('mateus');
-
-        const isEligibleForExtras = !isMateusSesi202611144 && isMemberEligibleForExtraHours(myMember, m);
-        if (isEligibleForExtras) {
-          const offHoursInfo = calculateEventOnlyOffHours(m);
-          const approvedExtra = Number(m.extraHoursApproved) || 0;
-          const offHoursTotal = (offHoursInfo.offHours || 0) + approvedExtra;
-          totalHours += offHoursTotal;
-          if (offHoursTotal > 0) {
-            const rate = customRate !== null ? customRate : hourlyRate;
-            const remun = calculateExtraHoursRemuneration(offHoursTotal, rate);
-            totalHoursVal += remun.amount;
-          }
-        }
-      }
+  // Resumo financeiro e Extrato Transparente unificados (ciclo Dia 05 + Saldo Mês Anterior)
+  const { summary: financialSummary, entries: financialEntries } = useMemo(() => {
+    const mergedClosures = monthClosures && Object.keys(monthClosures).length > 0 ? monthClosures : closures;
+    return computeCollaboratorFinancialData(myMember, missions, currentMonthKey, mergedClosures, myAdvances, {
+      closuresByMonth: { ...closuresByMonth, [currentMonthKey]: mergedClosures },
+      advancesByMonth,
     });
-
-    const closure = monthClosures[myMember.id] || closures[myMember.id] || null;
-    const isPaid = closure?.status === 'Pago';
-
-    const grossTotal = Number((totalHoursVal + totalDaysVal + totalCustomVal).toFixed(2));
-    const totalAdvancesVal = Number(
-      myAdvances.reduce((acc, a) => acc + (Number(a.amount) || 0), 0).toFixed(2)
-    );
-    const netTotal = Number(Math.max(0, grossTotal - totalAdvancesVal).toFixed(2));
-
-    return {
-      totalHours: Number(totalHours.toFixed(1)),
-      totalHoursVal: Number(totalHoursVal.toFixed(2)),
-      totalDays,
-      totalDaysVal: Number(totalDaysVal.toFixed(2)),
-      totalCustomCount,
-      totalCustomVal: Number(totalCustomVal.toFixed(2)),
-      grossTotal,
-      totalAdvancesVal,
-      advancesCount: myAdvances.length,
-      advances: myAdvances,
-      netTotal,
-      total: isPaid ? grossTotal : netTotal,
-      isPaid,
-      clearedAt: closure?.clearedAt || null,
-    };
-  }, [myMember, myMissions, currentMonthKey, closures, monthClosures, myAdvances]);
+  }, [myMember, missions, currentMonthKey, closures, monthClosures, closuresByMonth, myAdvances, advancesByMonth]);
 
   // Previsão de pagamento do mês seguinte (Dia 05 oficial)
-  const nextMonthForecast = useMemo(() => {
-    try {
-      const [y, m] = currentMonthKey.split('-').map(Number);
-      const nextDate = new Date(y, m, 5);
-      const monthNames = [
-        'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-        'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-      ];
-      return `Dia 05 de ${monthNames[nextDate.getMonth()]} de ${nextDate.getFullYear()}`;
-    } catch (e) {
-      return 'Dia 05 do próximo mês';
-    }
-  }, [currentMonthKey]);
-
-  // Extrato Financeiro Transparente: Lista cronológica de todos os lançamentos do mês (créditos e débitos)
-  const financialEntries = useMemo(() => {
-    if (!myMember) return [];
-    const entries = [];
-
-    // 1. Missões elegíveis do mês (Créditos)
-    const monthMissions = myMissions.filter((m) => (m.date || '').startsWith(currentMonthKey));
-    const hourlyRate = Number(myMember.hourlyRate ?? myMember.hourly_rate ?? 50);
-    const dailyRate = Number(myMember.dailyRate ?? myMember.daily_rate ?? 200);
-
-    monthMissions.forEach((m) => {
-      if (!isMissionEligibleForPayout(m)) return;
-      const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
-      const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
-      const isTotemOffHours = isTotem ? isTotemOutsideBusinessHours(m) : false;
-      const rawCustomRate = (m.customRates && m.customRates[myMember.id] !== undefined && m.customRates[myMember.id] !== null && m.customRates[myMember.id] !== '')
-        ? Number(m.customRates[myMember.id])
-        : null;
-      const customRate = isTotem
-        ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
-        : rawCustomRate;
-
-      const memberMode = isTotem
-        ? 'custom'
-        : ((m.memberRemunerationTypes && m.memberRemunerationTypes[myMember.id])
-          || m.remunerationType
-          || (isMDay ? 'daily' : 'off_hours'));
-
-      if (memberMode === 'custom') {
-        const val = customRate !== null ? customRate : 0;
-        entries.push({
-          id: `m-custom-${m.id}`,
-          date: m.date,
-          type: 'credit',
-          category: 'custom',
-          categoryLabel: isTotem ? (isTotemOffHours ? 'Totem (Fora Exped.)' : 'Totem (Exped. Comercial)') : 'Cachê / Fixo',
-          badgeColor: '#a855f7',
-          missionCode: getMissionCode(m),
-          title: m.title || m.description || 'Missão com Remuneração Personalizada',
-          detail: isTotem
-            ? (isTotemOffHours
-                ? 'Totem realizado fora do expediente comercial (adicional R$ 200,00)'
-                : 'Totem dentro do expediente comercial — sem adicional de R$ 200,00')
-            : 'Cachê acordado individualmente para esta missão',
-          amount: val,
-          rawMission: m,
-        });
-      } else if (memberMode === 'daily') {
-        const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
-        const codeClean = String(m.code || m.id || '');
-        const descClean = String(m.description || '').toLowerCase();
-        const memIdStr = String(myMember?.id || '');
-
-        const isManoelIn202611251 = (codeClean.includes('202611251') || descClean.includes('ram 8gb')) && memNameNorm.includes('manoel');
-
-        const editorIds = Array.isArray(m.editorIds) ? m.editorIds.map(String) : [];
-        const inEditorIds = editorIds.includes(memIdStr);
-        const inEditorDisplay = m.editorNamesDisplay && m.editorNamesDisplay.trim().toLowerCase().includes(memNameNorm);
-        const inEditorsDelivery = Boolean(
-          m.editorsDelivery &&
-          (m.editorsDelivery[memIdStr] ||
-            m.editorsDelivery[myMember?.name] ||
-            Object.keys(m.editorsDelivery).some((k) => k.toLowerCase().includes(memNameNorm)))
-        );
-        const isAssignedEditor = inEditorIds || inEditorDisplay || inEditorsDelivery;
-
-        const allocations = Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations : [];
-        const isDriver = m.transportType !== 'client_vehicle' && m.transportType !== 'no_vehicle' && (
-          allocations.some(
-            (a) => (a.driverId && String(a.driverId) === memIdStr) ||
-              (a.driverName && a.driverName.trim().toLowerCase() === memNameNorm)
-          ) || (m.driverId && String(m.driverId) === memIdStr) ||
-          (m.driverName && m.driverName.trim().toLowerCase() === memNameNorm)
-        );
-        const teamIds = Array.isArray(m.teamIds) ? m.teamIds.map(String) : [];
-        const inTeamIds = teamIds.includes(memIdStr);
-        const inTeamMembers = Array.isArray(m.teamMembers) &&
-          m.teamMembers.some((tm) => String(tm.id) === memIdStr || tm.name?.trim().toLowerCase() === memNameNorm);
-        const inTeamField = Array.isArray(m.team) &&
-          m.team.some((t) => String(t) === memIdStr || String(t).trim().toLowerCase() === memNameNorm);
-        const isFieldCrew = Boolean(isDriver || inTeamIds || inTeamMembers || inTeamField);
-
-        // REGRA OFICIAL MEGAFILMES:
-        // "Diárias de viagem/campo são exclusivas para quem viaja/vai para a missão. Colaboradores na pós-produção na base NÃO recebem diária."
-        const isOnlyEditorInDaily = isManoelIn202611251 || (isAssignedEditor && !isFieldCrew);
-
-        if (!isOnlyEditorInDaily) {
-          let days = 1;
-          if (isMDay && m.date && m.endDate) {
-            try {
-              const [y1, m1, d1] = m.date.split('-').map(Number);
-              const [y2, m2, d2] = m.endDate.split('-').map(Number);
-              const diff = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / (1000 * 60 * 60 * 24)) + 1;
-              days = diff > 0 ? diff : 1;
-            } catch (e) { days = 1; }
-          }
-          const rate = customRate !== null ? customRate : dailyRate;
-          const val = days * rate;
-          entries.push({
-            id: `m-daily-${m.id}`,
-            date: m.date,
-            type: 'credit',
-            category: 'daily',
-            categoryLabel: 'Diária de Campo',
-            badgeColor: '#06b6d4',
-            missionCode: getMissionCode(m),
-            title: m.title || m.description || 'Missão em Campo / Viagem',
-            detail: `${days} ${days > 1 ? 'diárias' : 'diária'} @ ${formatBRL(rate)}/dia`,
-            amount: val,
-            rawMission: m,
-          });
-        }
-      } else {
-        const memNameNorm = String(myMember?.name || '').trim().toLowerCase();
-        const codeClean = String(m.code || m.id || '');
-        const descClean = String(m.description || '').toLowerCase();
-        const isSesi202611144 = codeClean.includes('202611144') || (descClean.includes('sesi') && descClean.includes('terceir'));
-        const isMateusSesi202611144 = isSesi202611144 && memNameNorm.includes('mateus');
-
-        const isEligibleForExtras = !isMateusSesi202611144 && isMemberEligibleForExtraHours(myMember, m);
-        if (isEligibleForExtras) {
-          const offHoursInfo = calculateEventOnlyOffHours(m);
-          const approvedExtra = Number(m.extraHoursApproved) || 0;
-          const offHoursTotal = (offHoursInfo.offHours || 0) + approvedExtra;
-          if (offHoursTotal > 0) {
-            const rate = customRate !== null ? customRate : hourlyRate;
-            const remun = calculateExtraHoursRemuneration(offHoursTotal, rate);
-            entries.push({
-              id: `m-hours-${m.id}`,
-              date: m.date,
-              type: 'credit',
-              category: 'hours',
-              categoryLabel: 'Horas Extras',
-              badgeColor: '#f59e0b',
-              missionCode: getMissionCode(m),
-              title: m.title || m.description || 'Atuação Fora do Expediente',
-              detail: `${offHoursTotal.toFixed(1)}h extras @ ${formatBRL(rate)}/hora extra`,
-              amount: remun.amount,
-              rawMission: m,
-            });
-          }
-        }
-      }
-    });
-
-    // 2. Vales Concedidos no Mês (Débitos)
-    myAdvances.forEach((adv) => {
-      entries.push({
-        id: `adv-${adv.id}`,
-        date: adv.date,
-        type: 'debit',
-        category: 'advance',
-        categoryLabel: 'Vale / Adiantamento',
-        badgeColor: '#f43f5e',
-        missionCode: `VALE #${String(adv.id).slice(-4)}`,
-        title: adv.reason || adv.description || 'Adiantamento salarial concedido',
-        detail: `Forma: ${adv.paymentMethod || adv.payment_method || 'PIX'} • Concedido pela Diretoria`,
-        amount: Number(adv.amount) || 0,
-        receiptUrl: adv.receiptUrl || adv.receipt_url || null,
-        rawAdvance: adv,
-      });
-    });
-
-    // Ordenar cronologicamente por data decrescente (mais recentes primeiro)
-    entries.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    return entries;
-  }, [myMember, myMissions, currentMonthKey, myAdvances]);
+  const nextMonthForecast = useMemo(() => getNextMonthPaymentForecast(currentMonthKey), [currentMonthKey]);
+  const closingPeriodBadge = useMemo(() => getClosingPeriodLabel(currentMonthKey), [currentMonthKey]);
 
   const filteredFinancialEntries = useMemo(() => {
     if (financialTabFilter === 'credits') {
@@ -1474,7 +1186,7 @@ export default function CollaboratorSpace({
               Meu Fechamento &amp; Saldo do Mês
             </h3>
             <span className="cs-section-header-sub">
-              Apuração oficial e transparente de horas extras, diárias, cachês e vales salariais
+              Apuração oficial e transparente de horas extras, diárias, cachês e vales salariais • {closingPeriodBadge}
             </span>
           </div>
 
@@ -1576,6 +1288,30 @@ export default function CollaboratorSpace({
             </div>
           )}
 
+          {/* Card Saldo do Mês Anterior (Carryover pós-dia 05 ou missão do dia 05 pós-fechamento) */}
+          {financialSummary.previousBalanceAmount > 0 && (
+            <div
+              className="cs-summary-card cs-card-carryover is-clickable"
+              onClick={() => {
+                setFinancialTabFilter('credits');
+                setIsFinancialModalOpen(true);
+              }}
+              title={financialSummary.previousBalanceDetail || 'Saldo acumulado do mês anterior'}
+              style={{ borderLeft: '3px solid #fb923c', background: 'rgba(251, 146, 60, 0.09)', cursor: 'pointer' }}
+            >
+              <div className="cs-card-header">
+                <span className="cs-card-lbl">Saldo Mês Anterior</span>
+                <AlertCircle size={18} className="text-orange" />
+              </div>
+              <strong className="cs-card-val text-orange">
+                +{formatBRL(financialSummary.previousBalanceAmount)}
+              </strong>
+              <span className="cs-card-sub" style={{ color: '#fdba74' }}>
+                {financialSummary.previousBalanceLabel || 'Competência anterior'} • Ver extrato ↗
+              </span>
+            </div>
+          )}
+
           {/* Card Vales e Adiantamentos Concedidos */}
           <div
             className="cs-summary-card cs-card-advances is-clickable"
@@ -1631,8 +1367,12 @@ export default function CollaboratorSpace({
             <span className="cs-card-sub">
               {financialSummary.isPaid
                 ? '✅ Saldo já quitado e zerado'
-                : (financialSummary.totalAdvancesVal > 0
-                  ? `Bruto: ${formatBRL(financialSummary.grossTotal)} • Vales: -${formatBRL(financialSummary.totalAdvancesVal)}`
+                : (financialSummary.totalAdvancesVal > 0 || financialSummary.previousBalanceAmount > 0
+                  ? [
+                      financialSummary.previousBalanceAmount > 0 ? `Saldo Ant.: +${formatBRL(financialSummary.previousBalanceAmount)}` : null,
+                      `Bruto: ${formatBRL(financialSummary.grossTotal)}`,
+                      financialSummary.totalAdvancesVal > 0 ? `Vales: -${formatBRL(financialSummary.totalAdvancesVal)}` : null,
+                    ].filter(Boolean).join(' • ')
                   : '⏳ Previsão de quitação até dia 05')}
             </span>
           </div>

@@ -36,11 +36,13 @@ import {
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
 import { apiGetSalaryAdvances, apiGetPayouts } from '../utils/api';
 import {
+  PAYROLL_CARRYOVER_START_MONTH,
   getDefaultFinancialMonthKey,
   shiftFinancialMonthKey,
   formatFinancialMonthLabel,
   getNextMonthPaymentForecast,
-  computeCollaboratorFinancialData
+  computeCollaboratorFinancialData,
+  getClosingPeriodLabel
 } from '../utils/collaboratorFinance';
 import {
   MP_MAX_CAREER_XP,
@@ -653,7 +655,9 @@ export default function MegaPrintCollaboratorSpace({
   // Competência financeira selecionada e carregamentos de horas extras / vales
   const [currentMonthKey, setCurrentMonthKey] = useState(getDefaultFinancialMonthKey);
   const [monthClosures, setMonthClosures] = useState({});
+  const [closuresByMonth, setClosuresByMonth] = useState({});
   const [myAdvances, setMyAdvances] = useState([]);
+  const [advancesByMonth, setAdvancesByMonth] = useState({});
   const [isFinancialModalOpen, setIsFinancialModalOpen] = useState(false);
   const [isOfficialStatementModalOpen, setIsOfficialStatementModalOpen] = useState(false);
   const [financialTabFilter, setFinancialTabFilter] = useState('all'); // 'all' | 'credits' | 'debits'
@@ -662,13 +666,32 @@ export default function MegaPrintCollaboratorSpace({
 
   useEffect(() => {
     let active = true;
-    apiGetPayouts(currentMonthKey)
-      .then((res) => {
-        if (active && res?.success && res.closures) {
-          setMonthClosures(res.closures);
-        }
-      })
-      .catch(() => {});
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= currentMonthKey && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(currentMonthKey)) monthsToLoad.push(currentMonthKey);
+
+    Promise.all(
+      monthsToLoad.map((mk) =>
+        apiGetPayouts(mk)
+          .then((res) => ({ mk, closures: res?.success && res.closures ? res.closures : {} }))
+          .catch(() => ({ mk, closures: {} }))
+      )
+    ).then((results) => {
+      if (!active) return;
+      const mapByMonth = {};
+      results.forEach(({ mk, closures }) => {
+        mapByMonth[mk] = closures;
+      });
+      setClosuresByMonth((prev) => ({ ...prev, ...mapByMonth }));
+      setMonthClosures(mapByMonth[currentMonthKey] || {});
+    });
+
     return () => {
       active = false;
     };
@@ -677,13 +700,32 @@ export default function MegaPrintCollaboratorSpace({
   useEffect(() => {
     if (!myMember?.id) return;
     let active = true;
-    apiGetSalaryAdvances(currentMonthKey, myMember.id)
-      .then((res) => {
-        if (active && res && res.success && Array.isArray(res.advances)) {
-          setMyAdvances(res.advances);
-        }
-      })
-      .catch(() => {});
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= currentMonthKey && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(currentMonthKey)) monthsToLoad.push(currentMonthKey);
+
+    Promise.all(
+      monthsToLoad.map((mk) =>
+        apiGetSalaryAdvances(mk, myMember.id)
+          .then((res) => ({ mk, advances: res?.success && Array.isArray(res.advances) ? res.advances : [] }))
+          .catch(() => ({ mk, advances: [] }))
+      )
+    ).then((results) => {
+      if (!active) return;
+      const mapByMonth = {};
+      results.forEach(({ mk, advances }) => {
+        mapByMonth[mk] = advances;
+      });
+      setAdvancesByMonth((prev) => ({ ...prev, ...mapByMonth }));
+      setMyAdvances(mapByMonth[currentMonthKey] || []);
+    });
+
     return () => {
       active = false;
     };
@@ -691,10 +733,14 @@ export default function MegaPrintCollaboratorSpace({
 
   const monthLabel = useMemo(() => formatFinancialMonthLabel(currentMonthKey), [currentMonthKey]);
   const nextMonthForecast = useMemo(() => getNextMonthPaymentForecast(currentMonthKey), [currentMonthKey]);
+  const closingPeriodBadge = useMemo(() => getClosingPeriodLabel(currentMonthKey), [currentMonthKey]);
 
   const { summary: financialSummary, entries: financialEntries } = useMemo(
-    () => computeCollaboratorFinancialData(myMember, missions, currentMonthKey, monthClosures, myAdvances),
-    [myMember, missions, currentMonthKey, monthClosures, myAdvances]
+    () => computeCollaboratorFinancialData(myMember, missions, currentMonthKey, monthClosures, myAdvances, {
+      closuresByMonth,
+      advancesByMonth,
+    }),
+    [myMember, missions, currentMonthKey, monthClosures, closuresByMonth, myAdvances, advancesByMonth]
   );
 
   const filteredFinancialEntries = useMemo(() => {
@@ -1173,7 +1219,7 @@ export default function MegaPrintCollaboratorSpace({
               Meu Fechamento &amp; Saldo do Mês
             </h3>
             <span className="cs-section-header-sub">
-              Apuração oficial e transparente de horas extras, diárias, cachês e vales salariais
+              Apuração oficial e transparente de horas extras, diárias, cachês e vales salariais • {closingPeriodBadge}
             </span>
           </div>
 
@@ -1275,6 +1321,30 @@ export default function MegaPrintCollaboratorSpace({
             </div>
           )}
 
+          {/* Card Saldo do Mês Anterior */}
+          {financialSummary.previousBalanceAmount > 0 && (
+            <div
+              className="cs-summary-card cs-card-carryover is-clickable"
+              onClick={() => {
+                setFinancialTabFilter('credits');
+                setIsFinancialModalOpen(true);
+              }}
+              title={financialSummary.previousBalanceDetail || 'Saldo acumulado do mês anterior'}
+              style={{ borderLeft: '3px solid #fb923c', background: 'rgba(251, 146, 60, 0.09)', cursor: 'pointer' }}
+            >
+              <div className="cs-card-header">
+                <span className="cs-card-lbl">Saldo Mês Anterior</span>
+                <DollarSign size={18} className="text-orange" />
+              </div>
+              <strong className="cs-card-val text-orange">
+                +{formatBRL(financialSummary.previousBalanceAmount)}
+              </strong>
+              <span className="cs-card-sub" style={{ color: '#fdba74' }}>
+                {financialSummary.previousBalanceLabel || 'Competência anterior'} • Ver extrato ↗
+              </span>
+            </div>
+          )}
+
           {/* Card Vales e Adiantamentos Concedidos */}
           <div
             className="cs-summary-card cs-card-advances is-clickable"
@@ -1334,8 +1404,12 @@ export default function MegaPrintCollaboratorSpace({
             <span className="cs-card-sub">
               {financialSummary.isPaid
                 ? '✅ Saldo já quitado e zerado'
-                : financialSummary.totalAdvancesVal > 0
-                  ? `Bruto: ${formatBRL(financialSummary.grossTotal)} • Vales: -${formatBRL(financialSummary.totalAdvancesVal)}`
+                : financialSummary.totalAdvancesVal > 0 || financialSummary.previousBalanceAmount > 0
+                  ? [
+                      financialSummary.previousBalanceAmount > 0 ? `Saldo Ant.: +${formatBRL(financialSummary.previousBalanceAmount)}` : null,
+                      `Bruto: ${formatBRL(financialSummary.grossTotal)}`,
+                      financialSummary.totalAdvancesVal > 0 ? `Vales: -${formatBRL(financialSummary.totalAdvancesVal)}` : null,
+                    ].filter(Boolean).join(' • ')
                   : '⏳ Previsão de quitação até dia 05'}
             </span>
           </div>

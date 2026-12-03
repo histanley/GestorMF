@@ -47,6 +47,16 @@ import {
   isMemberEligibleForExtraHours,
   calculateExtraHoursRemuneration
 } from '../utils/workHours';
+import {
+  PAYROLL_CARRYOVER_START_MONTH,
+  getDefaultFinancialMonthKey as getCycleDefaultMonthKey,
+  shiftFinancialMonthKey,
+  getClosingPeriodLabel,
+  resolveMemberMissionsForCycle,
+  computePreviousCarryoverForMember,
+  computeCollaboratorFinancialData,
+  isClosureCarriedOverTo,
+} from '../utils/collaboratorFinance';
 
 // Formata data ISO para PT-BR (dd/mm/aaaa)
 function formatDateBR(dateStr) {
@@ -115,11 +125,13 @@ export default function TeamPayoutsDashboard({
   onUpdateMember,
   onEditMission = null,
 }) {
-  // Mês selecionado (YYYY-MM) — respeita a janela de fechamento até o dia 05
-  const [selectedMonth, setSelectedMonth] = useState(getDefaultPayrollMonthKey);
+  // Determina a competência padrão respeitando a janela do dia 05
+  const [selectedMonth, setSelectedMonth] = useState(getCycleDefaultMonthKey);
 
-  // Detecta se o mês anterior ao mês calendário atual ainda possui lançamentos sem quitação
+  // Detecta pendências do mês anterior e mantém histórico de fechamentos/vales por competência
   const [prevMonthClosures, setPrevMonthClosures] = useState({});
+  const [closuresByMonth, setClosuresByMonth] = useState({});
+  const [advancesByMonth, setAdvancesByMonth] = useState({});
   const calendarMonthInfo = useMemo(() => {
     const now = new Date();
     const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -136,6 +148,10 @@ export default function TeamPayoutsDashboard({
       .then((res) => {
         if (active && res?.success && res.closures) {
           setPrevMonthClosures(res.closures);
+          setClosuresByMonth((prev) => ({
+            ...prev,
+            [calendarMonthInfo.prevKey]: res.closures,
+          }));
         }
       })
       .catch(() => {});
@@ -221,33 +237,77 @@ export default function TeamPayoutsDashboard({
 
   const loadAdvances = () => {
     setIsLoadingAdvances(true);
-    apiGetSalaryAdvances(selectedMonth)
-      .then((res) => {
-        if (res && res.success && Array.isArray(res.advances)) {
-          const map = {};
-          res.advances.forEach((adv) => {
-            const memId = String(adv.memberId);
-            if (!map[memId]) map[memId] = [];
-            map[memId].push(adv);
-          });
-          setAdvancesMap(map);
-        }
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= selectedMonth && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(selectedMonth)) {
+      monthsToLoad.push(selectedMonth);
+    }
+
+    Promise.all(
+      monthsToLoad.map((mk) =>
+        apiGetSalaryAdvances(mk)
+          .then((res) => ({ mk, advances: res?.success && Array.isArray(res.advances) ? res.advances : [] }))
+          .catch(() => ({ mk, advances: [] }))
+      )
+    )
+      .then((results) => {
+        const nextByMonth = {};
+        results.forEach(({ mk, advances }) => {
+          nextByMonth[mk] = advances;
+        });
+        setAdvancesByMonth((prev) => ({ ...prev, ...nextByMonth }));
+
+        const currentAdvances = nextByMonth[selectedMonth] || [];
+        const map = {};
+        currentAdvances.forEach((adv) => {
+          const memId = String(adv.memberId);
+          if (!map[memId]) map[memId] = [];
+          map[memId].push(adv);
+        });
+        setAdvancesMap(map);
       })
-      .catch((err) => console.warn('Erro ao carregar vales:', err))
       .finally(() => setIsLoadingAdvances(false));
   };
 
-  // Carrega status de pagamentos e vales para o mês selecionado
+  // Carrega status de pagamentos e vales para o mês selecionado e competências anteriores (saldo anterior)
   useEffect(() => {
     let isMounted = true;
     setIsLoadingClosures(true);
-    apiGetPayouts(selectedMonth)
-      .then((res) => {
-        if (isMounted && res.success && res.closures) {
-          setClosures(res.closures);
-        }
+
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= selectedMonth && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(selectedMonth)) {
+      monthsToLoad.push(selectedMonth);
+    }
+
+    Promise.all(
+      monthsToLoad.map((mk) =>
+        apiGetPayouts(mk)
+          .then((res) => ({ mk, closures: res?.success && res.closures ? res.closures : {} }))
+          .catch(() => ({ mk, closures: {} }))
+      )
+    )
+      .then((results) => {
+        if (!isMounted) return;
+        const mapByMonth = {};
+        results.forEach(({ mk, closures: cls }) => {
+          mapByMonth[mk] = cls;
+        });
+        setClosuresByMonth((prev) => ({ ...prev, ...mapByMonth }));
+        setClosures(mapByMonth[selectedMonth] || {});
       })
-      .catch((err) => console.warn('Erro ao carregar fechamentos:', err))
       .finally(() => {
         if (isMounted) setIsLoadingClosures(false);
       });
@@ -277,7 +337,7 @@ export default function TeamPayoutsDashboard({
     return name.charAt(0).toUpperCase() + name.slice(1);
   }, [selectedMonth]);
 
-  // Próximo mês para dia 5
+  // Próximo mês para dia 5 e período oficial do ciclo
   const closingDeadlineLabel = useMemo(() => {
     const [y, m] = selectedMonth.split('-').map(Number);
     const nextDate = new Date(y, m, 1);
@@ -285,19 +345,34 @@ export default function TeamPayoutsDashboard({
     return `Fechamento Oficial da Folha: Dia 05 de ${nextMonthName}`;
   }, [selectedMonth]);
 
+  const closingPeriodLabel = useMemo(() => getClosingPeriodLabel(selectedMonth), [selectedMonth]);
+
   // --------------------------------------------------------------------------
-  // APURAÇÃO DE HORAS, DIÁRIAS E VALORES POR COLABORADOR
+  // APURAÇÃO DE HORAS, DIÁRIAS E VALORES POR COLABORADOR (COM CICLO DIA 05 + SALDO ANTERIOR)
   // --------------------------------------------------------------------------
   const memberPayouts = useMemo(() => {
-    // 1. Filtra missões do mês
-    const monthMissions = missions.filter((m) => {
-      const mDate = m.date || '';
-      return mDate.startsWith(selectedMonth);
-    });
+    const mergedClosuresByMonth = {
+      ...closuresByMonth,
+      [selectedMonth]: closures,
+    };
+    const prevMonthKey = shiftFinancialMonthKey(selectedMonth, -1);
 
     return members.map((member) => {
       const memIdStr = String(member.id);
       const memNameNorm = member.name.trim().toLowerCase();
+
+      // Missões do ciclo (inclui 01..05 do mês seguinte enquanto pendente / pré-quitação;
+      // exclui 01..05 já quitados no mês anterior; marca pós-fechamento dia 05 como Saldo Mês Anterior)
+      const monthMissions = resolveMemberMissionsForCycle(member, missions, selectedMonth, {
+        currClosure: mergedClosuresByMonth?.[selectedMonth]?.[member.id] || null,
+        prevClosure: mergedClosuresByMonth?.[prevMonthKey]?.[member.id] || null,
+        closuresByMonth: mergedClosuresByMonth,
+      });
+
+      const carryoverInfo = computePreviousCarryoverForMember(member, missions, selectedMonth, {
+        closuresByMonth: mergedClosuresByMonth,
+        advancesByMonth,
+      });
 
       // Configuração financeira individual
       const hourlyRate = Number(member.hourlyRate ?? member.hourly_rate ?? 50);
@@ -409,10 +484,14 @@ export default function TeamPayoutsDashboard({
                   : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)')
               : `Cachê / Valor fixo acordado: R$ ${itemAmount.toFixed(2)}`;
 
+            const isPostClosureDay5 = m._cycleOrigin === 'post_closure_day5';
+
             if (isCompleted) {
-              totalCustomCount += 1;
-              totalCustomAmount += itemAmount;
-              totalAmount += itemAmount;
+              if (!isPostClosureDay5) {
+                totalCustomCount += 1;
+                totalCustomAmount += itemAmount;
+                totalAmount += itemAmount;
+              }
             } else {
               plannedCustomCount += 1;
               plannedCustomAmount += itemAmount;
@@ -446,10 +525,14 @@ export default function TeamPayoutsDashboard({
               itemAmount = daysCount * effectiveDailyRate;
               extraFormulaText = `${daysCount} diária(s) × R$ ${effectiveDailyRate.toFixed(2)}`;
 
+              const isPostClosureDay5 = m._cycleOrigin === 'post_closure_day5';
+
               if (isCompleted) {
-                totalTravelDays += daysCount;
-                totalDailyAmount += itemAmount;
-                totalAmount += itemAmount;
+                if (!isPostClosureDay5) {
+                  totalTravelDays += daysCount;
+                  totalDailyAmount += itemAmount;
+                  totalAmount += itemAmount;
+                }
               } else {
                 plannedTravelDays += daysCount;
                 plannedDailyAmount += itemAmount;
@@ -496,10 +579,14 @@ export default function TeamPayoutsDashboard({
                 itemAmount = 0;
               }
 
+              const isPostClosureDay5 = m._cycleOrigin === 'post_closure_day5';
+
               if (isCompleted) {
-                totalHours += totalMissionOffHours;
-                totalOffHoursAmount += itemAmount;
-                totalAmount += itemAmount;
+                if (!isPostClosureDay5) {
+                  totalHours += totalMissionOffHours;
+                  totalOffHoursAmount += itemAmount;
+                  totalAmount += itemAmount;
+                }
               } else {
                 plannedHours += totalMissionOffHours;
                 plannedOffHoursAmount += itemAmount;
@@ -554,6 +641,8 @@ export default function TeamPayoutsDashboard({
             formulaText: extraFormulaText,
             isCustomRate: customRate !== null,
             itemAmount,
+            _cycleOrigin: m._cycleOrigin || 'current_month',
+            _cycleBadge: m._cycleBadge || null,
             roleInMission: (() => {
               if (isOnlyEditor || isAssignedEditorPost || isMateusSesi202611144Post) {
                 return 'Editor / Pós-Produção';
@@ -584,9 +673,15 @@ export default function TeamPayoutsDashboard({
         memberAdvances.reduce((acc, a) => acc + (Number(a.amount) || 0), 0).toFixed(2)
       );
       const advancesCount = memberAdvances.length;
-      // Saldo líquido = Bruto homologado - Vales concedidos
-      const netAmount = Number(Math.max(0, totalAmount - totalAdvancesAmount).toFixed(2));
-      const plannedNetAmount = Number(Math.max(0, (totalAmount + plannedTotalAmount) - totalAdvancesAmount).toFixed(2));
+
+      // Bruto do mês atual + Saldo do Mês Anterior (não quitado pós-dia 05 ou missão do dia 05 pós-fechamento)
+      const currentMonthGross = Number(totalAmount.toFixed(2));
+      const previousBalanceAmount = Number((carryoverInfo.totalCarryoverAmount || 0).toFixed(2));
+      const grossWithCarryover = Number((currentMonthGross + previousBalanceAmount).toFixed(2));
+
+      // Saldo líquido = (Bruto mês + Saldo Anterior) - Vales concedidos
+      const netAmount = Number(Math.max(0, grossWithCarryover - totalAdvancesAmount).toFixed(2));
+      const plannedNetAmount = Number(Math.max(0, (grossWithCarryover + plannedTotalAmount) - totalAdvancesAmount).toFixed(2));
 
       return {
         ...member,
@@ -603,7 +698,16 @@ export default function TeamPayoutsDashboard({
         totalCustomCount,
         totalCustomAmount: Number(totalCustomAmount.toFixed(2)),
         missionCount: completedMissionCount,
-        totalAmount: Number(totalAmount.toFixed(2)),
+        currentMonthGross,
+        previousBalanceAmount,
+        unpaidPrevMonthAmount: Number((carryoverInfo.unpaidPrevMonthAmount || 0).toFixed(2)),
+        postClosureDay5Amount: Number((carryoverInfo.postClosureDay5Amount || 0).toFixed(2)),
+        previousBalanceLabel: carryoverInfo.sourceMonthLabel,
+        previousBalanceMonthKey: carryoverInfo.sourceMonthKey,
+        previousBalanceDetail: carryoverInfo.detailLabel || '',
+        hasCarryover: Boolean(carryoverInfo.hasCarryover),
+        pendingWindowPrevMonth: carryoverInfo.pendingWindowPrevMonth || null,
+        totalAmount: grossWithCarryover,
         // Vales e Adiantamentos
         advances: memberAdvances,
         advancesCount,
@@ -624,10 +728,11 @@ export default function TeamPayoutsDashboard({
         paidAt,
         hoursCleared,
         clearedAt,
+        settledInNextMonth: isClosureCarriedOverTo(closure, shiftFinancialMonthKey(selectedMonth, 1)),
         statementMissions: statementMissions.sort((a, b) => String(a.date).localeCompare(String(b.date))),
       };
     });
-  }, [members, missions, selectedMonth, closures, advancesMap]);
+  }, [members, missions, selectedMonth, closures, closuresByMonth, advancesMap, advancesByMonth]);
 
   // --------------------------------------------------------------------------
   // FILTRAGEM, BUSCA E ORDENAÇÃO NA LISTA
@@ -703,6 +808,8 @@ export default function TeamPayoutsDashboard({
   // Totais Executivos da Folha
   const summaryTotals = useMemo(() => {
     const totalFolha = memberPayouts.reduce((acc, m) => acc + m.totalAmount, 0);
+    const totalSaldoAnterior = memberPayouts.reduce((acc, m) => acc + (m.previousBalanceAmount || 0), 0);
+    const carryoverMembersCount = memberPayouts.filter((m) => (m.previousBalanceAmount || 0) > 0).length;
     const totalVales = memberPayouts.reduce((acc, m) => acc + (m.totalAdvancesAmount || 0), 0);
     const totalFolhaLiquida = memberPayouts.reduce((acc, m) => acc + (m.netAmount !== undefined ? m.netAmount : m.totalAmount), 0);
     const totalHoras = memberPayouts.reduce((acc, m) => acc + m.totalHours, 0);
@@ -716,6 +823,8 @@ export default function TeamPayoutsDashboard({
 
     return {
       totalFolha,
+      totalSaldoAnterior: Number(totalSaldoAnterior.toFixed(2)),
+      carryoverMembersCount,
       totalVales: Number(totalVales.toFixed(2)),
       totalFolhaLiquida: Number(totalFolhaLiquida.toFixed(2)),
       totalHoras: Number(totalHoras.toFixed(1)),
@@ -768,11 +877,12 @@ export default function TeamPayoutsDashboard({
   // Quitar e Zerar Horas do Colaborador (ou reabrir saldo)
   const handleClearMemberHours = async (member) => {
     const isAlreadyPaid = member.status === 'Pago';
+    const prevKey = shiftFinancialMonthKey(selectedMonth, -1);
 
     if (isAlreadyPaid) {
       const reopen = await confirmDialog({
         title: 'Reabrir Banco de Horas',
-        message: `O saldo de ${member.name} já consta como quitado (${formatBRL(member.totalAmount)}). Deseja reabrir este saldo para Pendente?`,
+        message: `O saldo de ${member.name} já consta como quitado (${formatBRL(member.netAmount ?? member.totalAmount)}). Deseja reabrir este saldo para Pendente?`,
         confirmText: 'Reabrir Saldo',
         cancelText: 'Manter Quitado',
         variant: 'warning',
@@ -787,12 +897,37 @@ export default function TeamPayoutsDashboard({
           paidAmount: 0,
           hoursCleared: 0,
           clearedAt: null,
+          notes: '',
         });
         if (res.success && res.closure) {
           setClosures((prev) => ({
             ...prev,
             [member.id]: res.closure,
           }));
+          setClosuresByMonth((prev) => ({
+            ...prev,
+            [selectedMonth]: { ...(prev[selectedMonth] || {}), [member.id]: res.closure },
+          }));
+        }
+
+        // Se o mês anterior havia sido quitado em conjunto via Saldo Anterior nesta folha, reabre também
+        const prevClosure = closuresByMonth?.[prevKey]?.[member.id];
+        if (prevKey >= PAYROLL_CARRYOVER_START_MONTH && isClosureCarriedOverTo(prevClosure, selectedMonth)) {
+          const prevRes = await apiSavePayout({
+            monthKey: prevKey,
+            memberId: member.id,
+            status: 'Pendente',
+            paidAmount: 0,
+            hoursCleared: 0,
+            clearedAt: null,
+            notes: '',
+          });
+          if (prevRes.success && prevRes.closure) {
+            setClosuresByMonth((prev) => ({
+              ...prev,
+              [prevKey]: { ...(prev[prevKey] || {}), [member.id]: prevRes.closure },
+            }));
+          }
         }
       } catch (err) {
         await alertDialog({
@@ -805,12 +940,24 @@ export default function TeamPayoutsDashboard({
     }
 
     const hasAdvances = (member.totalAdvancesAmount || 0) > 0;
+    const hasCarryover = (member.previousBalanceAmount || 0) > 0;
+    const confirmLines = [];
+    if (hasCarryover) {
+      confirmLines.push(`Folha do Mês: ${formatBRL(member.currentMonthGross)}`);
+      confirmLines.push(`(+) Saldo Mês Anterior (${member.previousBalanceLabel}): +${formatBRL(member.previousBalanceAmount)}`);
+    }
+    confirmLines.push(`Total Bruto Apurado: ${formatBRL(member.totalAmount)} (${member.totalHours}h extras + ${member.totalTravelDays} diárias)`);
+    if (hasAdvances) {
+      confirmLines.push(`(-) Vales/Adiantamentos: -${formatBRL(member.totalAdvancesAmount)} (${member.advancesCount} vale(s))`);
+    }
+    confirmLines.push(`(=) Total Líquido Quitado: ${formatBRL(member.netAmount)}`);
+    confirmLines.push('');
+    confirmLines.push('Ao confirmar, o saldo será marcado como Pago e quitado.');
+
     const confirmClear = await confirmDialog({
       title: 'Zerar Horas & Confirmar Pagamento',
       message: `Confirmar quitação e zerar saldo de horas de ${member.name}?`,
-      description: hasAdvances
-        ? `Total Bruto Apurado: ${formatBRL(member.totalAmount)} (${member.totalHours}h extras + ${member.totalTravelDays} diárias)\n(-) Vales/Adiantamentos: -${formatBRL(member.totalAdvancesAmount)} (${member.advancesCount} vale(s))\n(=) Total Líquido Quitado: ${formatBRL(member.netAmount)}\n\nAo confirmar, o saldo deste mês será marcado como Pago e quitado.`
-        : `Valor apurado: ${formatBRL(member.totalAmount)} referente a ${member.totalHours}h no banco de horas (fora do expediente) e ${member.totalTravelDays} diárias de viagem. Ao confirmar, o saldo deste mês será marcado como Pago e zerado.`,
+      description: confirmLines.join('\n'),
       confirmText: 'Zerar Horas (Quitar)',
       cancelText: 'Cancelar',
       variant: 'success',
@@ -818,19 +965,44 @@ export default function TeamPayoutsDashboard({
     if (!confirmClear) return;
 
     try {
+      const nowIso = new Date().toISOString();
       const res = await apiSavePayout({
         monthKey: selectedMonth,
         memberId: member.id,
         status: 'Pago',
         paidAmount: member.netAmount !== undefined ? member.netAmount : member.totalAmount,
         hoursCleared: member.totalHours,
-        clearedAt: new Date().toISOString(),
+        clearedAt: nowIso,
+        notes: hasCarryover ? `Inclui Saldo Anterior de ${prevKey}` : '',
       });
       if (res.success && res.closure) {
         setClosures((prev) => ({
           ...prev,
           [member.id]: res.closure,
         }));
+        setClosuresByMonth((prev) => ({
+          ...prev,
+          [selectedMonth]: { ...(prev[selectedMonth] || {}), [member.id]: res.closure },
+        }));
+      }
+
+      // Quita também o saldo não pago do mês anterior para manter consistência entre competências
+      if ((member.unpaidPrevMonthAmount || 0) > 0 && prevKey >= PAYROLL_CARRYOVER_START_MONTH) {
+        const prevRes = await apiSavePayout({
+          monthKey: prevKey,
+          memberId: member.id,
+          status: 'Pago',
+          paidAmount: 0,
+          hoursCleared: 0,
+          clearedAt: nowIso,
+          notes: `CARRYOVER_SETTLED_IN:${selectedMonth}`,
+        });
+        if (prevRes.success && prevRes.closure) {
+          setClosuresByMonth((prev) => ({
+            ...prev,
+            [prevKey]: { ...(prev[prevKey] || {}), [member.id]: prevRes.closure },
+          }));
+        }
       }
     } catch (err) {
       await alertDialog({
@@ -860,6 +1032,7 @@ export default function TeamPayoutsDashboard({
       `📅 *Diárias Homologadas:* ${member.totalTravelDays} diárias (${formatBRL(member.totalDailyAmount)})`,
       member.totalCustomCount > 0 ? `🎯 *Remunerações Personalizadas / Cachês:* ${member.totalCustomCount} missões (${formatBRL(member.totalCustomAmount)})` : null,
       member.plannedHours > 0 ? `⏳ *Previsão em Pautas Agendadas (A Cumprir):* ${member.plannedHours}h (${formatBRL(member.plannedOffHoursAmount)}) - Não Homologadas` : null,
+      (member.previousBalanceAmount || 0) > 0 ? `↩️ *Saldo do Mês Anterior (${member.previousBalanceLabel}):* +${formatBRL(member.previousBalanceAmount)}` : null,
       `💼 *Total Bruto de Créditos:* ${formatBRL(member.totalAmount)}`,
       hasAdvances ? `🎟️ *(-) Vales / Adiantamentos:* -${formatBRL(member.totalAdvancesAmount)} (${member.advancesCount} vale${member.advancesCount === 1 ? '' : 's'})` : null,
       `💰 *Total Líquido a Pagar:* ${formatBRL(member.netAmount !== undefined ? member.netAmount : member.totalAmount)}`,
@@ -918,104 +1091,36 @@ export default function TeamPayoutsDashboard({
   const officialStatementData = useMemo(() => {
     if (!officialStatementMember) return null;
     const m = officialStatementMember;
-    const allMissions = m.statementMissions || [];
-    const entries = [];
-
-    allMissions.forEach((mis) => {
-      if (mis.remunerationType === 'custom') {
-        entries.push({
-          id: `mis-${mis.id}`,
-          date: mis.date,
-          type: 'credit',
-          category: 'custom',
-          categoryLabel: 'Cachê / Fixo',
-          missionCode: mis.code || mis.id,
-          title: mis.title || mis.description || 'Missão com Remuneração Fixa',
-          detail: 'Cachê acordado individualmente para esta missão',
-          amount: Number(mis.subtotal || 0),
-        });
-      } else if (mis.remunerationType === 'daily') {
-        entries.push({
-          id: `mis-${mis.id}`,
-          date: mis.date,
-          type: 'credit',
-          category: 'daily',
-          categoryLabel: 'Diária de Campo',
-          missionCode: mis.code || mis.id,
-          title: mis.title || mis.description || 'Missão em Campo / Viagem',
-          detail: `${mis.daysCount || 1} diária(s) @ R$ ${mis.dailyRate || 200}/dia`,
-          amount: Number(mis.subtotal || 0),
-        });
-      } else if (mis.remunerationType === 'off_hours' && (mis.offHoursWorked > 0 || (mis.extraHoursApproved || 0) > 0)) {
-        const totalH = (mis.offHoursWorked || 0) + (mis.extraHoursApproved || 0);
-        entries.push({
-          id: `mis-${mis.id}`,
-          date: mis.date,
-          type: 'credit',
-          category: 'hours',
-          categoryLabel: 'Horas Extras',
-          missionCode: mis.code || mis.id,
-          title: mis.title || mis.description || 'Atuação Fora do Expediente',
-          detail: `${totalH.toFixed(1)}h extras @ R$ ${mis.hourlyRate || 50}/hora`,
-          amount: Number(mis.subtotal || 0),
-        });
-      }
-    });
-
     const advList = advancesMap[String(m.id)] || advancesMap[m.id] || m.advances || [];
-    advList.forEach((adv) => {
-      entries.push({
-        id: `adv-${adv.id}`,
-        date: adv.date,
-        type: 'debit',
-        category: 'advance',
-        categoryLabel: 'Vale / Adiantamento',
-        missionCode: `VALE #${String(adv.id).slice(-4)}`,
-        title: adv.reason || adv.description || 'Adiantamento salarial concedido',
-        detail: `Forma: ${adv.paymentMethod || adv.payment_method || 'PIX'} • Concedido pela Diretoria`,
-        amount: Number(adv.amount || 0),
-        receiptUrl: adv.receiptUrl || adv.receipt_url || null,
-      });
-    });
-
-    entries.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    const grossTotal = Number(m.totalAmount || 0);
-    const totalAdvancesVal = Number(m.advancesTotal || 0);
-    const netTotal = Number(m.finalPayout !== undefined ? m.finalPayout : Math.max(0, grossTotal - totalAdvancesVal));
+    const { summary, entries } = computeCollaboratorFinancialData(
+      m,
+      missions,
+      selectedMonth,
+      closures,
+      advList,
+      { closuresByMonth, advancesByMonth }
+    );
 
     return {
       collaborator: m,
       monthKey: selectedMonth,
       monthLabel,
-      financialSummary: {
-        grossTotal,
-        totalHours: m.extraHoursCount || 0,
-        totalHoursVal: m.extraHoursTotal || 0,
-        totalDays: m.diariasCount || 0,
-        totalDaysVal: m.diariasTotal || 0,
-        totalCustomCount: m.cachesCount || 0,
-        totalCustomVal: m.cachesTotal || 0,
-        totalAdvancesVal,
-        advancesCount: advList.length,
-        netTotal,
-        isPaid: m.status === 'Pago',
-      },
+      financialSummary: summary,
       financialEntries: entries,
     };
-  }, [officialStatementMember, selectedMonth, monthLabel, advancesMap]);
+  }, [officialStatementMember, missions, selectedMonth, monthLabel, closures, closuresByMonth, advancesMap, advancesByMonth]);
 
   return (
     <div className="team-payouts-dashboard">
-      {/* AVISO INTELIGENTE QUANDO O USUÁRIO ESTÁ NO MÊS NOVO MAS O MÊS ANTERIOR AINDA NÃO FOI QUITADO */}
-      {selectedMonth === calendarMonthInfo.curKey && prevMonthPendingSummary.hasPending && (
+      {/* AVISO INTELIGENTE: FECHAMENTO DIA 05 EM CURSO OU SALDO ANTERIOR ATIVO */}
+      {selectedMonth === calendarMonthInfo.curKey && prevMonthPendingSummary.hasPending && calendarMonthInfo.dayOfMonth <= 5 && (
         <div className="payouts-prev-month-alert">
           <div className="payouts-prev-alert-left">
             <AlertTriangle size={18} className="text-amber" />
             <div>
-              <strong>Folha de {calendarMonthInfo.prevLabel} ainda possui lançamentos pendentes de quitação!</strong>
+              <strong>Folha de {calendarMonthInfo.prevLabel} em fechamento até o Dia 05!</strong>
               <span>
-                O calendário virou para o novo mês, mas {prevMonthPendingSummary.missionsCount} missão(ões) elegível(is) de {calendarMonthInfo.prevLabel} ainda aguardam fechamento/pagamento (Dia 05). Nenhum dado foi perdido.
+                As missões de 01 a 05 deste mês estão agrupadas em {calendarMonthInfo.prevLabel} para pagamento conjunto. O que não for quitado até o Dia 05 (ou missão do Dia 05 após pagamento) entra aqui automaticamente como Saldo do Mês Anterior.
               </span>
             </div>
           </div>
@@ -1025,6 +1130,27 @@ export default function TeamPayoutsDashboard({
             onClick={() => setSelectedMonth(calendarMonthInfo.prevKey)}
           >
             <ChevronLeft size={15} /> Abrir {calendarMonthInfo.prevLabel}
+          </button>
+        </div>
+      )}
+
+      {summaryTotals.totalSaldoAnterior > 0 && (
+        <div className="payouts-prev-month-alert is-carryover-active">
+          <div className="payouts-prev-alert-left">
+            <RotateCcw size={18} className="text-amber" />
+            <div>
+              <strong>Saldo do Mês Anterior incorporado nesta folha ({summaryTotals.carryoverMembersCount} colaborador{summaryTotals.carryoverMembersCount === 1 ? '' : 'es'})</strong>
+              <span>
+                Valores não quitados no fechamento do dia 05 ou missões pós-quitação do dia 05 totalizam <strong>+{formatBRL(summaryTotals.totalSaldoAnterior)}</strong> já somados ao Líquido a Pagar.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="payouts-prev-alert-btn"
+            onClick={handlePrevMonth}
+          >
+            <ChevronLeft size={15} /> Ver Mês Anterior
           </button>
         </div>
       )}
@@ -1058,6 +1184,7 @@ export default function TeamPayoutsDashboard({
           </button>
 
           <span className="payouts-deadline-badge">{closingDeadlineLabel}</span>
+          <span className="payouts-cycle-pill">{closingPeriodLabel}</span>
         </div>
 
         <div className="payouts-toolbar-actions">
@@ -1098,8 +1225,11 @@ export default function TeamPayoutsDashboard({
             <span className="psc-label">Líquido a Pagar (Folha do Mês)</span>
             <strong className="psc-value">{formatBRL(summaryTotals.totalFolhaLiquida)}</strong>
             <span className="psc-sub">
-              {summaryTotals.totalVales > 0
-                ? `Bruto: ${formatBRL(summaryTotals.totalFolha)} • Vales: -${formatBRL(summaryTotals.totalVales)}`
+              {summaryTotals.totalVales > 0 || summaryTotals.totalSaldoAnterior > 0
+                ? [
+                    summaryTotals.totalSaldoAnterior > 0 ? `Inclui Saldo Ant.: +${formatBRL(summaryTotals.totalSaldoAnterior)}` : null,
+                    summaryTotals.totalVales > 0 ? `Vales: -${formatBRL(summaryTotals.totalVales)}` : null,
+                  ].filter(Boolean).join(' • ')
                 : 'Soma de todas as diárias e horas'}
             </span>
           </div>
@@ -1347,6 +1477,20 @@ export default function TeamPayoutsDashboard({
                       </div>
                     )}
 
+                    {member.previousBalanceAmount > 0 && (
+                      <div
+                        className="pmc-prod-metric pmc-prod-interactive has-carryover-highlight"
+                        onClick={() => handleOpenStatement(member, 'all')}
+                        title={member.previousBalanceDetail || `Saldo não quitado do mês anterior (${member.previousBalanceLabel})`}
+                      >
+                        <span className="pmc-prod-val text-orange">+{formatBRL(member.previousBalanceAmount)}</span>
+                        <span className="pmc-prod-lbl">Saldo Ant. ({member.previousBalanceLabel || 'Mês Ant.'})</span>
+                        <span className="pmc-xray-chip chip-orange" title="Saldo acumulado do fechamento dia 05">
+                          <RotateCcw size={10} />&nbsp;Anterior
+                        </span>
+                      </div>
+                    )}
+
                     {member.totalAdvancesAmount > 0 && (
                       <div
                         className="pmc-prod-metric pmc-prod-interactive has-advances-highlight"
@@ -1424,6 +1568,12 @@ export default function TeamPayoutsDashboard({
                     <strong className={`pmc-total-val ${isPaid ? 'text-green' : 'text-gold'}`}>
                       {formatBRL(member.netAmount !== undefined ? member.netAmount : member.totalAmount)}
                     </strong>
+                    {member.previousBalanceAmount > 0 && (
+                      <div className="pmc-carryover-hint" title={member.previousBalanceDetail || 'Saldo do Mês Anterior incorporado'}>
+                        <span>Mês atual: {formatBRL(member.currentMonthGross)}</span>
+                        <span className="text-orange">+Saldo ant.: {formatBRL(member.previousBalanceAmount)}</span>
+                      </div>
+                    )}
                     {member.totalAdvancesAmount > 0 && (
                       <div
                         className="pmc-advances-breakdown is-clickable"
@@ -1752,6 +1902,16 @@ export default function TeamPayoutsDashboard({
                   </div>
                 </div>
 
+                {viewingStatementMember.previousBalanceAmount > 0 && (
+                  <div className="statement-carryover-banner">
+                    <RotateCcw size={16} className="text-orange" />
+                    <span>
+                      <strong>Saldo do Mês Anterior (+{formatBRL(viewingStatementMember.previousBalanceAmount)}):</strong>{' '}
+                      {viewingStatementMember.previousBalanceDetail || `Saldo pendente de ${viewingStatementMember.previousBalanceLabel} somado automaticamente neste fechamento.`}
+                    </span>
+                  </div>
+                )}
+
                 {viewingStatementMember.status === 'Pago' && (
                   <div className="statement-cleared-banner">
                     <CheckCircle2 size={16} className="text-green" />
@@ -1952,6 +2112,17 @@ export default function TeamPayoutsDashboard({
                               ) : (
                                 <span className="sir-badge-unhomologated">
                                   ⏳ Agendada (Aguardando Realização)
+                                </span>
+                              )}
+
+                              {item._cycleOrigin === 'closing_window_day5' && (
+                                <span className="sir-badge-cycle-window" title="Missão executada entre dias 01 e 05 e agrupada no fechamento do mês anterior">
+                                  📆 Janela Dia 05
+                                </span>
+                              )}
+                              {item._cycleOrigin === 'post_closure_day5' && (
+                                <span className="sir-badge-post-closure" title="Missão do dia 05 realizada após a quitação da folha anterior — incluída como Saldo do Mês Anterior">
+                                  ↩️ Saldo Mês Ant. (Dia 05)
                                 </span>
                               )}
 

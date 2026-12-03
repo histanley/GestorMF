@@ -44,7 +44,13 @@ import RejectPostProductionModal from './RejectPostProductionModal';
 import { confirmDialog, alertDialog } from '../utils/dialog';
 import { getMissionCode } from '../utils/geo';
 import { clearPostProductionNotification } from '../utils/notifications';
-import { apiRequest } from '../utils/api';
+import { apiRequest, apiGetPayouts, apiGetSalaryAdvances } from '../utils/api';
+import {
+  PAYROLL_CARRYOVER_START_MONTH,
+  getDefaultFinancialMonthKey,
+  shiftFinancialMonthKey,
+  computeCollaboratorFinancialData,
+} from '../utils/collaboratorFinance';
 import {
   resolveMissionEditors,
   getMissionEditionDeliverySummary,
@@ -489,19 +495,69 @@ export default function AdminCenter({
     });
   }, [reserveAlertVehicles, vehicles]);
 
+  const [closuresByMonth, setClosuresByMonth] = useState({});
+  const [advancesByMonth, setAdvancesByMonth] = useState({});
+  const defaultPayrollMonthKey = useMemo(() => getDefaultFinancialMonthKey(), []);
+
+  useEffect(() => {
+    let active = true;
+    const monthsToLoad = [];
+    let cursor = PAYROLL_CARRYOVER_START_MONTH;
+    let safety = 0;
+    while (cursor <= defaultPayrollMonthKey && safety < 24) {
+      monthsToLoad.push(cursor);
+      cursor = shiftFinancialMonthKey(cursor, 1);
+      safety++;
+    }
+    if (!monthsToLoad.includes(defaultPayrollMonthKey)) monthsToLoad.push(defaultPayrollMonthKey);
+
+    Promise.all([
+      ...monthsToLoad.map((mk) =>
+        apiGetPayouts(mk)
+          .then((res) => ({ kind: 'c', mk, data: res?.success && res.closures ? res.closures : {} }))
+          .catch(() => ({ kind: 'c', mk, data: {} }))
+      ),
+      ...monthsToLoad.map((mk) =>
+        apiGetSalaryAdvances(mk)
+          .then((res) => ({ kind: 'a', mk, data: res?.success && Array.isArray(res.advances) ? res.advances : [] }))
+          .catch(() => ({ kind: 'a', mk, data: [] }))
+      ),
+    ]).then((results) => {
+      if (!active) return;
+      const cMap = {};
+      const aMap = {};
+      results.forEach((r) => {
+        if (r.kind === 'c') cMap[r.mk] = r.data;
+        else aMap[r.mk] = r.data;
+      });
+      setClosuresByMonth(cMap);
+      setAdvancesByMonth(aMap);
+    });
+
+    return () => { active = false; };
+  }, [defaultPayrollMonthKey, adminTab]);
+
   const payoutsStats = useMemo(() => {
+    const activeClosures = Object.keys(closuresByMonth[defaultPayrollMonthKey] || {}).length > 0
+      ? closuresByMonth[defaultPayrollMonthKey]
+      : closures;
+    const activeAdvances = advancesByMonth[defaultPayrollMonthKey] || [];
     let pendingCount = 0;
     let paidCount = 0;
     (members || []).forEach((mem) => {
-      const status = closures[mem.id]?.status || 'Pendente';
-      if (status === 'Pago') {
+      const memAdvances = activeAdvances.filter((a) => String(a.memberId) === String(mem.id));
+      const fin = computeCollaboratorFinancialData(mem, missions, defaultPayrollMonthKey, activeClosures, memAdvances, {
+        closuresByMonth,
+        advancesByMonth,
+      });
+      if (fin.summary.isPaid) {
         paidCount++;
-      } else {
+      } else if ((fin.summary.netTotal || 0) > 0 || (fin.summary.grossTotal || 0) > 0) {
         pendingCount++;
       }
     });
     return { pendingCount, paidCount };
-  }, [members, closures]);
+  }, [members, missions, closures, closuresByMonth, advancesByMonth, defaultPayrollMonthKey]);
 
   const activeFieldMissions = useMemo(() => {
     return (missions || []).filter((m) => {

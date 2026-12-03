@@ -70059,3 +70059,103 @@ body.light-theme .btn-modal-cancel:hover:not(:disabled) {
   border-color: #94a3b8;
   color: #0f172a;
 }
+
+/* === PAYROLL DAY-05 CLOSING CYCLE & PREVIOUS BALANCE CARRYOVER === */
+.text-orange {
+  color: #fb923c !important;
+}
+
+.payouts-cycle-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  white-space: nowrap;
+}
+
+.payouts-prev-month-alert.is-carryover-active {
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.14) 0%, rgba(245, 158, 11, 0.08) 100%);
+  border-color: rgba(251, 146, 60, 0.38);
+}
+
+.pmc-prod-metric.has-carryover-highlight {
+  background: rgba(251, 146, 60, 0.1);
+  border-color: rgba(251, 146, 60, 0.35);
+}
+
+.pmc-xray-chip.chip-orange {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fdba74;
+  border-color: rgba(251, 146, 60, 0.35);
+}
+
+.pmc-carryover-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.statement-carryover-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(251, 146, 60, 0.12);
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  color: #fed7aa;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.sir-badge-cycle-window {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.sir-badge-post-closure {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(251, 146, 60, 0.16);
+  color: #fdba74;
+  border: 1px solid rgba(251, 146, 60, 0.38);
+}
+
+body.light-theme .payouts-cycle-pill {
+  color: #0369a1;
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+}
+
+body.light-theme .statement-carryover-banner {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+body.light-theme .sir-badge-post-closure,
+body.light-theme .pmc-xray-chip.chip-orange {
+  background: #ffedd5;
+  color: #c2410c;
+  border-color: #fb923c;
+}
