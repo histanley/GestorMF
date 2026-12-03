@@ -2982,15 +2982,15 @@ export default function App() {
     const list = missions.filter((m) => {
       if (mapMissionFilter === 'agendadas') return isMissionAgendada(m);
       if (mapMissionFilter === 'andamento') return isMissionEmAndamento(m);
-      if (mapMissionFilter === 'pendentes') return isMissionPendente(m);
-      if (mapMissionFilter === 'finalizadas') return isMissionFinalizada(m);
+      if (isAdminUser && mapMissionFilter === 'pendentes') return isMissionPendente(m);
+      if (isAdminUser && mapMissionFilter === 'finalizadas') return isMissionFinalizada(m);
       // Padrão ('ativas'): mostra apenas missões ativas em campo (Agendadas, Em Preparo e Em Execução)
       return isMissionAtiva(m);
     });
 
     // Ordenação estrita por prioridade de status
     return sortMissionsByStatusPriority(list);
-  }, [missions, mapMissionFilter]);
+  }, [missions, mapMissionFilter, isAdminUser]);
 
   // Totais rápidos para métricas (baseados na listagem visível)
   const totalKmScheduled = filteredMapMissions.reduce(
@@ -4112,31 +4112,35 @@ export default function App() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className={`map-filter-btn is-full-row ${mapMissionFilter === 'pendentes' ? 'active filter-pendente' : ''}`}
-                  onClick={() => setMapMissionFilter('pendentes')}
-                  title="Exibe missões já concluídas em campo aguardando pós-produção ou edição"
-                >
-                  <span className="mf-label-group">
-                    <Clock size={13} className="mf-icon" />
-                    <span className="mf-label-text">Pendentes (Pós-Prod.)</span>
-                  </span>
-                  <span className="filter-count">{countPendentes}</span>
-                </button>
+                {isAdminUser && (
+                  <>
+                    <button
+                      type="button"
+                      className={`map-filter-btn is-full-row ${mapMissionFilter === 'pendentes' ? 'active filter-pendente' : ''}`}
+                      onClick={() => setMapMissionFilter('pendentes')}
+                      title="Exibe missões já concluídas em campo aguardando pós-produção ou edição"
+                    >
+                      <span className="mf-label-group">
+                        <Clock size={13} className="mf-icon" />
+                        <span className="mf-label-text">Pendentes (Pós-Prod.)</span>
+                      </span>
+                      <span className="filter-count">{countPendentes}</span>
+                    </button>
 
-                <button
-                  type="button"
-                  className={`map-filter-btn is-full-row ${mapMissionFilter === 'finalizadas' ? 'active filter-finalizadas' : ''}`}
-                  onClick={() => setMapMissionFilter('finalizadas')}
-                  title="Clique para visualizar missões já finalizadas"
-                >
-                  <span className="mf-label-group">
-                    <CheckCircle2 size={13} className="mf-icon" />
-                    <span className="mf-label-text">Finalizadas</span>
-                  </span>
-                  <span className="filter-count">{countFinalizadas}</span>
-                </button>
+                    <button
+                      type="button"
+                      className={`map-filter-btn is-full-row ${mapMissionFilter === 'finalizadas' ? 'active filter-finalizadas' : ''}`}
+                      onClick={() => setMapMissionFilter('finalizadas')}
+                      title="Clique para visualizar missões já finalizadas"
+                    >
+                      <span className="mf-label-group">
+                        <CheckCircle2 size={13} className="mf-icon" />
+                        <span className="mf-label-text">Finalizadas</span>
+                      </span>
+                      <span className="filter-count">{countFinalizadas}</span>
+                    </button>
+                  </>
+                )}
               </div>
 
               {/* Resumo Rápido de Combustível e Deslocamento (Visível apenas para Administradores e Gestores) */}
