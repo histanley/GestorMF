@@ -415,4 +415,70 @@ export function checkAndNotifyPendingRentals(rentals = [], currentUser = null) {
   return generatedNotifications;
 }
 
+/**
+ * Monitora solicitações PENDING de horas extras em campo e notifica exclusivamente
+ * Administradores e Gestores (Push + som + sininho), repetindo a cada 30 min até decisão.
+ */
+export function checkAndNotifyPendingExtraHours(missions = [], currentUser = null) {
+  if (!currentUser || typeof window === 'undefined') return [];
+
+  const role = normalizeRole(currentUser?.role || currentUser);
+  if (role !== ROLES.ADMIN && role !== ROLES.MANAGER) {
+    return [];
+  }
+  if (!Array.isArray(missions) || missions.length === 0) return [];
+
+  const now = Date.now();
+  const generatedNotifications = [];
+
+  missions.forEach((m) => {
+    const reqs = Array.isArray(m?.extraHoursRequests) ? m.extraHoursRequests : [];
+    reqs.forEach((r) => {
+      if (!r || r.status !== 'PENDING') return;
+
+      const reqId = r.id || `${m.id}-${r.memberId || r.createdAt || ''}`;
+      const mCode = m.code || `#${m.id}`;
+      const requester = r.memberName || 'Colaborador em Campo';
+      const hoursLabel = Number(r.hoursRequested || 1.0);
+      const reasonText = r.reason ? ` Motivo: ${r.reason}` : '';
+      const notifTitle = `⏱️ Solicitação de Hora Extra: +${hoursLabel}h (${mCode})`;
+      const notifBody = `${requester} solicitou +${hoursLabel}h na missão "${m.description || 'Pauta de Campo'}".${reasonText}`;
+
+      generatedNotifications.push({
+        id: `ehr-${reqId}`,
+        type: 'extra_hours',
+        missionId: m.id,
+        requestId: reqId,
+        targetAdminTab: 'approvals_hours',
+        title: notifTitle,
+        message: notifBody,
+        priority: 'high',
+        read: false,
+        timestamp: r.createdAt ? new Date(r.createdAt).getTime() || now : now,
+      });
+
+      const storageKey = `gestormf_last_ehr_notify_${reqId}`;
+      let lastNotified = 0;
+      try {
+        const val = localStorage.getItem(storageKey);
+        if (val) lastNotified = Number(val);
+      } catch (e) { }
+
+      if (!lastNotified || (now - lastNotified >= POST_PROD_NOTIFY_INTERVAL_MS)) {
+        sendPushNotification(notifTitle, {
+          body: notifBody,
+          tag: `ehr-pending-${reqId}`,
+          data: { missionId: m.id, requestId: reqId, type: 'extra_hours_approval' },
+        });
+        playNotificationSound();
+        try {
+          localStorage.setItem(storageKey, String(now));
+        } catch (e) { }
+      }
+    });
+  });
+
+  return generatedNotifications;
+}
+
 

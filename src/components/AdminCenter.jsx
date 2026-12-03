@@ -81,6 +81,8 @@ export default function AdminCenter({
   onEditMission = null,
   reloadServerMissions = null,
   onNavigateTab = null,
+  initialSubTab = null,
+  onConsumeInitialSubTab = null,
 }) {
   // Sincronização e consulta de aluguéis para métricas de devolução e atrasos
   const [rentalsList, setRentalsList] = useState(initialRentals);
@@ -192,10 +194,23 @@ export default function AdminCenter({
 
   // Sub-aba inicial: Se houver pós-produção pendente abre nela; se houver hora extra pendente abre nela; senão, fechamento
   const [adminTab, setAdminTab] = useState(() => {
+    if (initialSubTab) return initialSubTab;
     if (pendingEditions.length > 0) return 'approvals_pp';
     if (pendingRequests.length > 0) return 'approvals_hours';
     return 'payouts';
   });
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setAdminTab(initialSubTab);
+      if (initialSubTab === 'approvals_hours') {
+        setApprovalsSubView('pending');
+      }
+      if (onConsumeInitialSubTab) {
+        onConsumeInitialSubTab();
+      }
+    }
+  }, [initialSubTab, onConsumeInitialSubTab]);
 
   // Filtros internos
   const [approvalsSubView, setApprovalsSubView] = useState('pending');

@@ -133,7 +133,7 @@ export function getNotificationCategory(n) {
     return 'rental';
   }
 
-  if (n.type === 'mission' || n.missionId) {
+  if (n.type === 'mission' || n.type === 'extra_hours' || n.missionId) {
     return 'mission';
   }
 
@@ -167,7 +167,10 @@ export function getNotificationCategory(n) {
       combined.includes('edição') ||
       combined.includes('mapa') ||
       combined.includes('#mis-') ||
-      combined.includes('reaberta')
+      combined.includes('reaberta') ||
+      combined.includes('hora extra') ||
+      combined.includes('horas extras') ||
+      combined.includes('prorrogação')
     ) {
       return 'mission';
     }
@@ -202,6 +205,7 @@ export function isNotificationPending(n, isNotificationLocked) {
 
   if (n.type === 'fuel' || n.vehicleId) return true;
   if (n.type === 'rental' || n.rentalId) return true;
+  if (n.type === 'extra_hours') return true;
   if (n.type === 'system_message' && n.priority === 'URGENT' && !n.read) return true;
 
   return false;

@@ -123,6 +123,7 @@ import {
   playNotificationSound,
   checkAndNotifyPendingPostProductions,
   checkAndNotifyPendingRentals,
+  checkAndNotifyPendingExtraHours,
   clearPostProductionNotification,
 } from './utils/notifications';
 import {
@@ -663,6 +664,7 @@ export default function App() {
   const [isMissionModalOpen, setIsMissionModalOpen] = useState(false);
   const [editingMission, setEditingMission] = useState(null);
   const [detailMissionId, setDetailMissionId] = useState(null);
+  const [adminInitialSubTab, setAdminInitialSubTab] = useState(null);
   const [initialCoordsForNewMission, setInitialCoordsForNewMission] = useState(null);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [selectedMissionId, setSelectedMissionId] = useState(INITIAL_MISSIONS[0]?.id || null);
@@ -824,16 +826,29 @@ export default function App() {
 
   // Monitora continuamente materiais de pós-produção pendentes de aprovação da diretoria
   // Alerta o Administrador/Gestor imediatamente e repete a notificação a cada 30min até decisão
+  // Monitora continuamente materiais de pós-produção e solicitações de horas extras pendentes
+  // Alerta o Administrador/Gestor imediatamente e repete a cada 30min até decisão
   useEffect(() => {
     if (!currentUser || isMegaPrintOnlyUser || !Array.isArray(missions) || missions.length === 0) return;
 
-    // Dispara checagem imediata
-    checkAndNotifyPendingPostProductions(missions, currentUser);
-
-    // Checa a cada 30 segundos se alguma missão pendente atingiu 30 minutos desde o último alerta
-    const ppCheckInterval = setInterval(() => {
+    const syncPendingAdminAlerts = () => {
       checkAndNotifyPendingPostProductions(missions, currentUser);
-    }, 30000);
+      const ehrAlerts = checkAndNotifyPendingExtraHours(missions, currentUser);
+      if (['ADMIN', 'MANAGER'].includes(currentUser?.role)) {
+        setNotifications((prev) => {
+          const prevMap = new Map(prev.filter((n) => n.type === 'extra_hours').map((n) => [n.id, n]));
+          const nextEhr = ehrAlerts.map((a) => {
+            const existing = prevMap.get(a.id);
+            return existing ? { ...a, read: existing.read } : a;
+          });
+          const others = prev.filter((n) => n.type !== 'extra_hours');
+          return [...nextEhr, ...others];
+        });
+      }
+    };
+
+    syncPendingAdminAlerts();
+    const ppCheckInterval = setInterval(syncPendingAdminAlerts, 30000);
 
     return () => clearInterval(ppCheckInterval);
   }, [missions, currentUser, isMegaPrintOnlyUser]);
@@ -1055,6 +1070,22 @@ export default function App() {
     (notif) => {
       if (!notif) return { locked: false, reason: '' };
 
+      // 0. Notificação de Solicitação de Hora Extra (trava apenas enquanto estiver PENDING)
+      if (notif.type === 'extra_hours') {
+        const m = missions.find((mis) => mis.id === notif.missionId);
+        const reqs = Array.isArray(m?.extraHoursRequests) ? m.extraHoursRequests : [];
+        const stillPending = reqs.some(
+          (r) => r.status === 'PENDING' && (!notif.requestId || String(r.id) === String(notif.requestId))
+        );
+        if (stillPending) {
+          return {
+            locked: true,
+            reason: 'Esta solicitação de hora extra ainda aguarda decisão (aprovar/recusar) na Central do Administrador.',
+          };
+        }
+        return { locked: false, reason: '' };
+      }
+
       // 1. Notificação de Combustível / Frota
       if ((notif.type === 'fuel' || notif.vehicleId) && notif.vehicleId) {
         const v = vehicles.find((veh) => veh.id === notif.vehicleId);
@@ -1203,6 +1234,16 @@ export default function App() {
         setActiveTab('megaprint');
         setMegaPrintSubTab('queue');
       }
+      return;
+    }
+    const isExtraHoursAdminAlert =
+      notif.type === 'extra_hours' ||
+      notif.targetAdminTab === 'approvals_hours' ||
+      (notif.type === 'system_message' && /solicita[çc][ãa]o de hora extra/i.test(String(notif.title || '')));
+    if (isExtraHoursAdminAlert && isAdminUser) {
+      setIsNotificationsOpen(false);
+      setAdminInitialSubTab('approvals_hours');
+      setActiveTab('admin');
       return;
     }
     if (notif.missionId) {
@@ -1548,6 +1589,91 @@ export default function App() {
                 });
                 playNotificationSound();
               }
+
+              // 4. Nova solicitação de Hora Extra em campo (notifica ADM/Gestor imediatamente) ou resposta (notifica colaborador):
+              const prevReqs = Array.isArray(prev.extraHoursRequests) ? prev.extraHoursRequests : [];
+              const nextReqs = Array.isArray(m.extraHoursRequests) ? m.extraHoursRequests : [];
+              const prevReqMap = new Map(prevReqs.map((r) => [String(r.id), r]));
+
+              nextReqs.forEach((r) => {
+                if (!r || !r.id) return;
+                const prevReq = prevReqMap.get(String(r.id));
+
+                // 4a. Solicitação recém-criada -> alerta Gestor/ADM
+                if (
+                  r.status === 'PENDING' &&
+                  (!prevReq || prevReq.status !== 'PENDING') &&
+                  ['ADMIN', 'MANAGER'].includes(currentUser?.role)
+                ) {
+                  const mCode = m.code || `#${m.id}`;
+                  const hoursLabel = Number(r.hoursRequested || 1.0);
+                  const requester = r.memberName || 'Colaborador em Campo';
+                  const title = `⏱️ Solicitação de Hora Extra: +${hoursLabel}h (${mCode})`;
+                  const body = `${requester} solicitou +${hoursLabel}h na missão "${m.description}".${r.reason ? ' Motivo: ' + r.reason : ''}`;
+                  const notifId = `ehr-${r.id}`;
+                  setNotifications((p) => [
+                    {
+                      id: notifId,
+                      type: 'extra_hours',
+                      missionId: m.id,
+                      requestId: r.id,
+                      targetAdminTab: 'approvals_hours',
+                      title,
+                      message: body,
+                      priority: 'high',
+                      read: false,
+                      timestamp: Date.now(),
+                    },
+                    ...p.filter((n) => n.id !== notifId),
+                  ]);
+                  sendPushNotification(title, {
+                    body,
+                    tag: `ehr-pending-${r.id}`,
+                    data: { missionId: m.id, requestId: r.id, type: 'extra_hours_approval' },
+                  });
+                  playNotificationSound();
+                  try {
+                    localStorage.setItem(`gestormf_last_ehr_notify_${r.id}`, String(Date.now()));
+                  } catch (e) { }
+                }
+
+                // 4b. Solicitação avaliada -> alerta o colaborador solicitante
+                if (
+                  prevReq &&
+                  prevReq.status === 'PENDING' &&
+                  r.status !== 'PENDING' &&
+                  (isNowInMission ||
+                    (currentUser?.memberId && String(currentUser.memberId) === String(r.memberId)) ||
+                    (currentUser?.id && String(currentUser.id) === String(r.memberId)))
+                ) {
+                  const approved = r.status === 'APPROVED';
+                  const mCode = m.code || `#${m.id}`;
+                  const title = approved
+                    ? `✅ Hora Extra Aprovada: +${r.hoursRequested}h (${mCode})`
+                    : `❌ Hora Extra Recusada: +${r.hoursRequested}h (${mCode})`;
+                  const body = `${r.respondedBy || 'Gestão'} ${approved ? 'aprovou' : 'recusou'} sua solicitação na missão "${m.description}".`;
+                  const notifId = `ehr-resp-${r.id}`;
+                  setNotifications((p) => [
+                    {
+                      id: notifId,
+                      type: 'mission',
+                      missionId: m.id,
+                      title,
+                      message: body,
+                      priority: approved ? 'high' : 'normal',
+                      read: false,
+                      timestamp: Date.now(),
+                    },
+                    ...p.filter((n) => n.id !== notifId),
+                  ]);
+                  sendPushNotification(title, {
+                    body,
+                    tag: notifId,
+                    data: { missionId: m.id, type: 'extra_hours_response' },
+                  });
+                  playNotificationSound();
+                }
+              });
             });
           }
 
@@ -4051,7 +4177,10 @@ export default function App() {
             <button
               type="button"
               className="btn-ehr-open-admin"
-              onClick={() => setActiveTab('admin')}
+              onClick={() => {
+                setAdminInitialSubTab('approvals_hours');
+                setActiveTab('admin');
+              }}
             >
               <span>Avaliar na Central do Admin</span>
               <ChevronRight size={14} />
@@ -4356,6 +4485,8 @@ export default function App() {
             onEditMission={handleEditMission}
             reloadServerMissions={reloadServerMissions}
             onNavigateTab={(tab) => setActiveTab(tab)}
+            initialSubTab={adminInitialSubTab}
+            onConsumeInitialSubTab={() => setAdminInitialSubTab(null)}
           />
         )}
 

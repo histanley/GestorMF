@@ -875,6 +875,93 @@ function checkRosterConflicts($db, $targetMissionId, $data)
 // ------------------------------------------------------------------------------
 $action = $_GET['action'] ?? '';
 
+function insertMissionSystemMessage($db, $sender, $recipientType, $recipientId, $recipientUserId, $recipientName, $title, $message, $priority = 'NORMAL', $senderRoleLabel = null) {
+    static $colsSM = null;
+    if ($colsSM === null) {
+        $colsSM = [];
+        try {
+            $stCols = $db->query("SHOW COLUMNS FROM system_messages");
+            while ($cRow = $stCols->fetch()) {
+                $colsSM[strtolower($cRow['Field'])] = true;
+            }
+        } catch (Exception $eCols) {
+        }
+    }
+
+    $validPriority = in_array($priority, ['NORMAL', 'HIGH', 'URGENT'], true) ? $priority : 'NORMAL';
+    $senderRole = $senderRoleLabel ?: ($sender['role'] ?? 'USER');
+    $msgId = 'msg-mis-' . bin2hex(random_bytes(8));
+
+    $colNames = ['id', 'sender_id', 'sender_name', 'sender_role', 'recipient_type', 'recipient_id'];
+    $placeholders = ['?', '?', '?', '?', '?', '?'];
+    $params = [
+        $msgId,
+        $sender['id'] ?? 'system',
+        $sender['name'] ?? 'Sistema',
+        $senderRole,
+        $recipientType,
+        $recipientId,
+    ];
+
+    if (isset($colsSM['recipient_user_id'])) {
+        $colNames[] = 'recipient_user_id';
+        $placeholders[] = '?';
+        $params[] = $recipientUserId;
+    }
+
+    $colNames = array_merge($colNames, ['recipient_name', 'title', 'message', 'priority', 'read_by']);
+    $placeholders = array_merge($placeholders, ['?', '?', '?', '?', '?']);
+    $params = array_merge($params, [$recipientName, $title, $message, $validPriority, '[]']);
+
+    if (isset($colsSM['dismissed_by'])) {
+        $colNames[] = 'dismissed_by';
+        $placeholders[] = '?';
+        $params[] = '[]';
+    }
+
+    $colNames[] = 'created_at';
+    $placeholders[] = 'NOW()';
+
+    $sql = 'INSERT INTO system_messages (' . implode(', ', $colNames) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    $db->prepare($sql)->execute($params);
+}
+
+function notifyAdminManagersSystemMessage($db, $sender, $title, $message, $priority = 'HIGH', $senderRoleLabel = 'Colaborador') {
+    try {
+        $stmtAdmins = $db->query("
+            SELECT id, name, role
+            FROM users
+            WHERE UPPER(TRIM(role)) IN ('ADMIN', 'ADMINISTRADOR', 'MANAGER', 'GESTOR', 'GERENTE')
+        ");
+        $targets = $stmtAdmins ? $stmtAdmins->fetchAll() : [];
+        if (empty($targets)) {
+            return;
+        }
+        $seen = [];
+        foreach ($targets as $adm) {
+            $admId = trim((string) ($adm['id'] ?? ''));
+            if ($admId === '' || isset($seen[$admId])) {
+                continue;
+            }
+            $seen[$admId] = true;
+            insertMissionSystemMessage(
+                $db,
+                $sender,
+                'INDIVIDUAL',
+                $admId,
+                $admId,
+                $adm['name'] ?? 'Administrador',
+                $title,
+                $message,
+                $priority,
+                $senderRoleLabel
+            );
+        }
+    } catch (Exception $e) {
+        error_log('[GestorMF Notify Admins Error] ' . $e->getMessage());
+    }
+}
+
 // SOLICITAR HORAS EXTRAS ADICIONAIS (+1h, +2h) PELO COLABORADOR EM CAMPO
 if ($method === 'POST' && $action === 'request_extra_hours') {
     $user = requireAuth();
@@ -919,20 +1006,17 @@ if ($method === 'POST' && $action === 'request_extra_hours') {
     $stmtUp = $db->prepare("UPDATE missions SET extra_hours_requests = ?, version = version + 1 WHERE id = ?");
     $stmtUp->execute([json_encode($existingRequests, JSON_UNESCAPED_UNICODE), $missionId]);
 
-    // Cria notificação no sistema para Administradores
-    try {
-        $msgId = 'msg-ehr-' . bin2hex(random_bytes(6));
-        $db->prepare("
-            INSERT INTO system_messages (id, title, message, type, priority, requires_confirmation, created_by)
-            VALUES (?, ?, ?, 'ALERT', 'HIGH', 0, ?)
-        ")->execute([
-                    $msgId,
-                    "⏱️ Solicitação de Hora Extra: +{$hours}h",
-                    "{$user['name']} solicitou +{$hours}h adicional na missão '{$m['description']}'. Motivo: {$reason}",
-                    $user['id']
-                ]);
-    } catch (Exception $e) {
-    }
+    // Notifica todos os Administradores e Gestores via tabela real system_messages
+    $reqMemberName = trim((string) ($newReq['memberName'] ?? ($user['name'] ?? 'Colaborador')));
+    $mCodeLabel = !empty($m['code']) ? "#{$m['code']}" : "#{$missionId}";
+    notifyAdminManagersSystemMessage(
+        $db,
+        $user,
+        "⏱️ Solicitação de Hora Extra: +{$hours}h ({$mCodeLabel})",
+        "{$reqMemberName} solicitou +{$hours}h extra na missão '{$m['description']}'. Motivo: {$reason}",
+        'URGENT',
+        'Colaborador em Campo'
+    );
 
     logAudit('REQUEST_EXTRA_HOURS', 'MISSIONS', $missionId, "{$user['name']} solicitou +{$hours}h de hora extra.", $user['id'], $user['name']);
     bumpSyncVersion("mission_{$missionId}");
@@ -970,20 +1054,16 @@ if ($method === 'POST' && $action === 'extend_return_time') {
     ");
     $stmtUp->execute([$newReturnTime, $newReturnTime, $missionId]);
 
-    // Cria notificação informativa para a gestão
-    try {
-        $msgId = 'msg-ext-' . bin2hex(random_bytes(6));
-        $db->prepare("
-            INSERT INTO system_messages (id, title, message, type, priority, requires_confirmation, created_by)
-            VALUES (?, ?, ?, 'INFO', 'NORMAL', 0, ?)
-        ")->execute([
-                    $msgId,
-                    "⏱️ Prorrogação de Retorno: {$m['description']}",
-                    "{$user['name']} prorrogou a previsão de retorno em campo de {$oldReturn} para às {$newReturnTime} (+{$hoursAdded}h dentro do expediente). Motivo: {$reason}",
-                    $user['id']
-                ]);
-    } catch (Exception $e) {
-    }
+    // Notifica Administradores e Gestores informando a prorrogação dentro do expediente
+    $extMemberName = trim((string) ($data['memberName'] ?? ($user['name'] ?? 'Colaborador')));
+    notifyAdminManagersSystemMessage(
+        $db,
+        $user,
+        "⏱️ Prorrogação de Retorno: {$m['description']}",
+        "{$extMemberName} prorrogou a previsão de retorno em campo de {$oldReturn} para às {$newReturnTime} (+{$hoursAdded}h dentro do expediente). Motivo: {$reason}",
+        'NORMAL',
+        'Colaborador em Campo'
+    );
 
     logAudit('EXTEND_RETURN_TIME', 'MISSIONS', $missionId, "{$user['name']} prorrogou retorno para {$newReturnTime} (+{$hoursAdded}h). Motivo: {$reason}", $user['id'], $user['name']);
     bumpSyncVersion("mission_{$missionId}");
@@ -1023,6 +1103,9 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
     $alreadyProcessed = false;
     $approvedHoursDelta = 0.0;
     $inHoursReturnTime = null;
+    $targetReqHours = 0.0;
+    $targetMemberId = null;
+    $targetMemberName = null;
     foreach ($existingRequests as &$req) {
         if ($req['id'] === $requestId) {
             $found = true;
@@ -1033,8 +1116,11 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
             $req['status'] = ($decision === 'APPROVE') ? 'APPROVED' : 'REJECTED';
             $req['respondedAt'] = date('Y-m-d H:i:s');
             $req['respondedBy'] = $user['name'];
+            $targetReqHours = (float) ($req['hoursRequested'] ?? 1.0);
+            $targetMemberId = $req['memberId'] ?? null;
+            $targetMemberName = $req['memberName'] ?? null;
             if ($decision === 'APPROVE') {
-                $approvedHoursDelta = (float) ($req['hoursRequested'] ?? 1.0);
+                $approvedHoursDelta = $targetReqHours;
                 if (!empty($req['inHoursReturnTime'])) {
                     $inHoursReturnTime = trim((string) $req['inHoursReturnTime']);
                 }
@@ -1078,6 +1164,48 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
 
     logAudit('RESPOND_EXTRA_HOURS', 'MISSIONS', $missionId, "Gestão {$decision} solicitação {$requestId} de {$approvedHoursDelta}h.", $user['id'], $user['name']);
     bumpSyncVersion("mission_{$missionId}");
+
+    // Notifica o colaborador solicitante sobre aprovação ou recusa da hora extra
+    try {
+        $recMemberId = $targetMemberId;
+        $recUserId = null;
+        $recName = $targetMemberName ?: 'Colaborador';
+        if ($targetMemberId || $targetMemberName) {
+            $stMem = $db->prepare("SELECT id, user_id, name FROM members WHERE id = ? OR LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1");
+            $stMem->execute([(string) ($targetMemberId ?? ''), (string) ($targetMemberName ?? '')]);
+            $mRow = $stMem->fetch();
+            if ($mRow) {
+                $recMemberId = $mRow['id'] ?: $recMemberId;
+                $recUserId = !empty($mRow['user_id']) ? $mRow['user_id'] : null;
+                $recName = $mRow['name'] ?: $recName;
+            }
+        }
+        $targetRecipientId = $recMemberId ?: $recUserId;
+        if ($targetRecipientId) {
+            $isApproved = ($decision === 'APPROVE');
+            $mCodeLabel = !empty($m['code']) ? "#{$m['code']}" : "#{$missionId}";
+            $respTitle = $isApproved
+                ? "✅ Hora Extra Aprovada: +{$targetReqHours}h ({$mCodeLabel})"
+                : "❌ Hora Extra Recusada: +{$targetReqHours}h ({$mCodeLabel})";
+            $respMsg = $isApproved
+                ? "{$user['name']} aprovou sua solicitação de +{$targetReqHours}h extra na missão '{$m['description']}'."
+                : "{$user['name']} recusou sua solicitação de +{$targetReqHours}h extra na missão '{$m['description']}'.";
+            insertMissionSystemMessage(
+                $db,
+                $user,
+                'INDIVIDUAL',
+                $targetRecipientId,
+                $recUserId,
+                $recName,
+                $respTitle,
+                $respMsg,
+                $isApproved ? 'HIGH' : 'NORMAL',
+                'Gestor/Admin'
+            );
+        }
+    } catch (Exception $eNotifyResp) {
+        error_log('[GestorMF Notify ExtraHours Response Error] ' . $eNotifyResp->getMessage());
+    }
 
     jsonResponse([
         'success' => true,
