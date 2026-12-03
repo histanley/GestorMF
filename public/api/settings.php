@@ -26,6 +26,7 @@ function ensureSettingsColumnsExist($db) {
         'default_autonomy'       => 'DECIMAL(6,2) DEFAULT 10.00',
         'roles'                  => 'LONGTEXT NULL',
         'accent_color'           => 'VARCHAR(30) NULL',
+        'accent_color_secondary' => 'VARCHAR(30) NULL',
         'logo_url'               => 'LONGTEXT NULL',
         'companies'              => 'LONGTEXT NULL',
         'mission_statuses'       => 'LONGTEXT NULL',
@@ -118,6 +119,7 @@ if ($method === 'GET') {
             'defaultAutonomy'       => isset($s['default_autonomy']) ? (float)$s['default_autonomy'] : 10.0,
             'baseLocation'          => $baseLocation,
             'accentColor'           => !empty($s['accent_color']) ? $s['accent_color'] : '#f59e0b',
+            'accentColorSecondary'  => !empty($s['accent_color_secondary']) ? $s['accent_color_secondary'] : '#06b6d4',
             'logoUrl'               => $s['logo_url'] ?? '',
             'companies'             => !empty($s['companies']) ? json_decode($s['companies'], true) : null,
             'missionStatuses'       => !empty($s['mission_statuses']) ? json_decode($s['mission_statuses'], true) : null,
@@ -152,7 +154,8 @@ if ($method === 'POST' || $method === 'PUT') {
     $electricPrice = (float)($settingsData['electricPricePerKwh'] ?? ($currentSettings['electric_price_per_kwh'] ?? 0.95));
     $defaultAutonomy = (float)($settingsData['defaultAutonomy'] ?? ($currentSettings['default_autonomy'] ?? 10.0));
     $accentColor = trim($settingsData['accentColor'] ?? ($currentSettings['accent_color'] ?? '#f59e0b'));
-    $logoUrl = $settingsData['logoUrl'] ?? ($currentSettings['logo_url'] ?? null);
+    $accentColorSecondary = trim($settingsData['accentColorSecondary'] ?? ($currentSettings['accent_color_secondary'] ?? '#06b6d4'));
+    $logoUrl = array_key_exists('logoUrl', $settingsData) ? $settingsData['logoUrl'] : ($currentSettings['logo_url'] ?? null);
 
     $baseLocationJson = !empty($settingsData['baseLocation']) 
         ? json_encode($settingsData['baseLocation'], JSON_UNESCAPED_UNICODE) 
@@ -189,13 +192,13 @@ if ($method === 'POST' || $method === 'PUT') {
             id, company_name, company_name2, tagline, phone, email, website, cnpj,
             fuel_price_per_liter, gasoline_price_per_liter, diesel_price_per_liter,
             electric_price_per_kwh, default_autonomy, base_location, roles,
-            accent_color, logo_url, companies, mission_statuses, edition_statuses, vehicle_types
+            accent_color, accent_color_secondary, logo_url, companies, mission_statuses, edition_statuses, vehicle_types
         )
         VALUES (
             1, :comp, :comp2, :tagline, :phone, :email, :website, :cnpj,
             :fuel, :gas, :die,
             :elec, :auto, :base, :roles,
-            :accent, :logo, :companies, :mis_stat, :edit_stat, :veh_types
+            :accent, :accent_sec, :logo, :companies, :mis_stat, :edit_stat, :veh_types
         )
         ON DUPLICATE KEY UPDATE
             company_name = VALUES(company_name),
@@ -213,6 +216,7 @@ if ($method === 'POST' || $method === 'PUT') {
             base_location = COALESCE(VALUES(base_location), base_location),
             roles = VALUES(roles),
             accent_color = VALUES(accent_color),
+            accent_color_secondary = VALUES(accent_color_secondary),
             logo_url = VALUES(logo_url),
             companies = VALUES(companies),
             mission_statuses = VALUES(mission_statuses),
@@ -235,6 +239,7 @@ if ($method === 'POST' || $method === 'PUT') {
         ':base'       => $baseLocationJson,
         ':roles'      => $effectiveRoles,
         ':accent'     => $accentColor,
+        ':accent_sec' => $accentColorSecondary,
         ':logo'       => $logoUrl,
         ':companies'  => $companiesJson,
         ':mis_stat'   => $missionStatusesJson,

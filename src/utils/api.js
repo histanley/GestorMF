@@ -50,8 +50,9 @@ export async function apiRequest(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}${sep}_t=${Date.now()}`;
   const csrf = getCsrfToken();
 
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     'X-Requested-With': 'XMLHttpRequest',
     ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
     'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -498,10 +499,22 @@ export async function apiGetActiveGpsLocations() {
 // ------------------------------------------------------------------------------
 // 8. BACKUP E RESTAURAÇÃO TESTADA
 // ------------------------------------------------------------------------------
-export async function apiRestoreBackup(backupJsonData) {
+export async function apiGetBackupStats() {
+  return await apiRequest('/backup.php?action=stats');
+}
+
+export async function apiRestoreBackup(backupFileOrJson) {
+  if (typeof FormData !== 'undefined' && (backupFileOrJson instanceof File || backupFileOrJson instanceof Blob)) {
+    const formData = new FormData();
+    formData.append('backup_file', backupFileOrJson, backupFileOrJson.name || 'backup.json');
+    return await apiRequest('/backup.php?action=restore', {
+      method: 'POST',
+      body: formData
+    });
+  }
   return await apiRequest('/backup.php?action=restore', {
     method: 'POST',
-    body: JSON.stringify(backupJsonData)
+    body: JSON.stringify(backupFileOrJson)
   });
 }
 
@@ -518,18 +531,25 @@ export async function apiDownloadFullJsonBackup() {
   });
 
   if (!res.ok) {
-    throw new Error('Falha ao baixar backup completo em JSON do servidor.');
+    let errMsg = 'Falha ao baixar backup completo em JSON do servidor.';
+    try {
+      const errJson = await res.json();
+      if (errJson?.error) errMsg = errJson.error;
+    } catch (_) {}
+    throw new Error(errMsg);
   }
 
   const blob = await res.blob();
+  const filename = `gestormf_backup_total_${new Date().toISOString().slice(0, 10)}.json`;
   const blobUrl = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = blobUrl;
-  a.download = `gestormf_backup_${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   window.URL.revokeObjectURL(blobUrl);
+  return { filename, sizeBytes: blob.size };
 }
 
 export async function apiDownloadBackup() {
@@ -545,18 +565,25 @@ export async function apiDownloadBackup() {
   });
 
   if (!res.ok) {
-    throw new Error('Falha ao baixar snapshot do banco de dados. Verifique suas credenciais.');
+    let errMsg = 'Falha ao baixar snapshot do banco de dados. Verifique suas credenciais.';
+    try {
+      const errJson = await res.json();
+      if (errJson?.error) errMsg = errJson.error;
+    } catch (_) {}
+    throw new Error(errMsg);
   }
 
   const blob = await res.blob();
+  const filename = `gestormf_snapshot_${new Date().toISOString().slice(0, 10)}.enc.json`;
   const blobUrl = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = blobUrl;
-  a.download = `gestormf_snapshot_${new Date().toISOString().slice(0, 10)}.enc.json`;
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   window.URL.revokeObjectURL(blobUrl);
+  return { filename, sizeBytes: blob.size };
 }
 
 export function getBackupDownloadUrl() {

@@ -1876,9 +1876,12 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  // Persistência automática e aplicação de cores personalizadas
+  // Persistência automática, título do sistema e aplicação de cores personalizadas
   useEffect(() => {
     localStorage.setItem('gestormf_settings', JSON.stringify(settings));
+    if (settings?.companyName && typeof document !== 'undefined') {
+      document.title = `${settings.companyName} • Sistema Operacional`;
+    }
     if (settings?.accentColor) {
       document.documentElement.style.setProperty('--accent-gold', settings.accentColor);
     }

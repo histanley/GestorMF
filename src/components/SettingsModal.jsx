@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Settings,
   MapPin,
   Fuel,
   RotateCcw,
@@ -10,11 +9,9 @@ import {
   Search,
   User,
   Building2,
-  Users,
   Palette,
   Tag,
   Car,
-  ListChecks,
   ImagePlus,
   X,
   Plus,
@@ -23,25 +20,27 @@ import {
   Save,
   Check,
   AlertTriangle,
-  Globe,
-  Phone,
-  Mail,
-  FileText,
   ChevronRight,
   Sliders,
   ShieldCheck,
   RefreshCw,
   Loader2,
+  Database,
+  Image as ImageIcon,
+  Lock,
 } from 'lucide-react';
-import { apiGetAuditLogs, apiDownloadBackup, apiDownloadFullJsonBackup, apiRestoreBackup } from '../utils/api';
+import {
+  apiGetAuditLogs,
+  apiGetBackupStats,
+  apiDownloadBackup,
+  apiDownloadFullJsonBackup,
+  apiRestoreBackup,
+} from '../utils/api';
 import { searchAddressNominatim } from '../utils/geo';
 import { confirmDialog, alertDialog } from '../utils/dialog';
-import { SYSTEM_NAME, SYSTEM_VERSION, SYSTEM_RELEASE_NAME } from '../utils/version';
+import { SYSTEM_VERSION, SYSTEM_RELEASE_NAME } from '../utils/version';
 import { getNativePosition } from '../utils/nativeBridge';
 
-// ======================================================
-// Sub-componente: Seção de título de formulário
-// ======================================================
 function SectionTitle({ icon: Icon, label }) {
   return (
     <div className="settings-section-title">
@@ -51,9 +50,6 @@ function SectionTitle({ icon: Icon, label }) {
   );
 }
 
-// ======================================================
-// Sub-componente: Lista editável genérica (add/rename/delete)
-// ======================================================
 function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'Nova entrada...' }) {
   const [newItem, setNewItem] = useState('');
   const [editingIdx, setEditingIdx] = useState(null);
@@ -81,7 +77,12 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
           placeholder={placeholder}
           value={newItem}
           onChange={(e) => setNewItem(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleAdd(); } }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAdd();
+            }
+          }}
         />
         <button className="btn-primary btn-sm" onClick={handleAdd} disabled={!newItem.trim()}>
           <Plus size={13} /> Adicionar
@@ -117,7 +118,14 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
               <>
                 <span className="editable-list-item-text">{item}</span>
                 <div className="editable-list-item-actions">
-                  <button className="btn-icon-action" onClick={() => { setEditingIdx(idx); setEditingVal(item); }} title="Renomear">
+                  <button
+                    className="btn-icon-action"
+                    onClick={() => {
+                      setEditingIdx(idx);
+                      setEditingVal(item);
+                    }}
+                    title="Renomear"
+                  >
                     <Edit2 size={13} />
                   </button>
                   <button className="btn-icon-action text-danger" onClick={() => onDelete(item)} title="Excluir">
@@ -133,7 +141,6 @@ function EditableList({ items = [], onAdd, onRename, onDelete, placeholder = 'No
   );
 }
 
-// Função auxiliar para parsing de valores numéricos em formato BRL (aceita vírgula ou ponto)
 function parseBrlNumber(val, fallback = 0) {
   if (val === undefined || val === null || val === '') return fallback;
   if (typeof val === 'number') return isNaN(val) ? fallback : val;
@@ -142,72 +149,40 @@ function parseBrlNumber(val, fallback = 0) {
   return isNaN(num) ? fallback : num;
 }
 
-// Máscara e formatação automática de telefone brasileiro (fixo ou celular)
-export function formatPhoneMask(val) {
-  if (!val) return '';
-  const digits = String(val).replace(/\D/g, '').slice(0, 11);
-  if (digits.length === 0) return '';
-  if (digits.length <= 2) return `(${digits}`;
-  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+function formatBytesSize(bytes) {
+  const num = Number(bytes) || 0;
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-// Máscara e formatação automática de CNPJ brasileiro (14 dígitos)
-export function formatCnpjMask(val) {
-  if (!val) return '';
-  const digits = String(val).replace(/\D/g, '').slice(0, 14);
-  if (digits.length === 0) return '';
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
-  if (digits.length <= 8) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
-  if (digits.length <= 12) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
-  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12, 14)}`;
-}
-
-// ======================================================
-// Componente Principal: Painel de Configurações
-// ======================================================
 export default function SettingsModal({
   isOpen,
   onClose,
   settings,
   onSaveSettings,
   onResetDemoData,
-  onClearMissions,
   members = [],
   allDataToExport,
   onImportData,
-  // Funções de colaboradores
   roles = [],
   onAddRole,
   onUpdateRole,
   onDeleteRole,
 }) {
-  // ---- Aba ativa ----
-  const [activeTab, setActiveTab] = useState('empresa');
+  const [activeTab, setActiveTab] = useState('identidade');
 
-  // ---- Dados da empresa ----
   const [formData, setFormData] = useState({
     companyName: settings?.companyName || 'MegaFilmes & Mega Print',
-    companyName2: settings?.companyName2 || 'Mega Print',
-    tagline: settings?.tagline || 'Sistema de Agendas, Equipes e Viaturas',
-    phone: formatPhoneMask(settings?.phone || '(95) 99999-9999'),
-    email: settings?.email || 'contato@megafilmes.com.br',
-    website: settings?.website || 'https://megafilmes.com.br',
-    cnpj: formatCnpjMask(settings?.cnpj || '00.000.000/0001-00'),
-    // Combustível
     fuelPricePerLiter: settings?.fuelPricePerLiter || 6.45,
     gasolinePricePerLiter: String(settings?.gasolinePricePerLiter ?? (settings?.fuelPricePerLiter || 6.45)).replace('.', ','),
     dieselPricePerLiter: String(settings?.dieselPricePerLiter ?? 6.89).replace('.', ','),
     electricPricePerKwh: String(settings?.electricPricePerKwh ?? 0.95).replace('.', ','),
     defaultAutonomy: settings?.defaultAutonomy || 10,
-    // Sede MegaFilmes & Mega Print
     baseName: settings?.baseLocation?.name || 'Sede MegaFilmes & Mega Print',
     baseAddress: settings?.baseLocation?.address || 'R. Sardinha, 1061 - Tancredo Neves, Boa Vista - RR, 69314-117',
     baseLat: settings?.baseLocation?.lat ?? 2.8293822995808733,
     baseLon: settings?.baseLocation?.lon ?? -60.730887232802566,
-    // Visual
     accentColor: settings?.accentColor || '#f59e0b',
     accentColorSecondary: settings?.accentColorSecondary || '#06b6d4',
     logoUrl: settings?.logoUrl || '',
@@ -215,19 +190,10 @@ export default function SettingsModal({
 
   const wasOpenRef = useRef(false);
 
-  // Inicializa os campos quando a modal é aberta (transição de fechado para aberto)
-  // IMPORTANTE: Não recria o estado quando `settings` é atualizado em background pelo polling do App.jsx,
-  // permitindo que o usuário digite com calma sem ter seus dados sobrescritos enquanto edita!
   useEffect(() => {
     if (isOpen && !wasOpenRef.current && settings) {
       setFormData({
         companyName: settings.companyName || 'MegaFilmes & Mega Print',
-        companyName2: settings.companyName2 || 'Mega Print',
-        tagline: settings.tagline || 'Sistema de Agendas, Equipes e Viaturas',
-        phone: formatPhoneMask(settings.phone || '(95) 99999-9999'),
-        email: settings.email || 'contato@megafilmes.com.br',
-        website: settings.website || 'https://megafilmes.com.br',
-        cnpj: formatCnpjMask(settings.cnpj || '00.000.000/0001-00'),
         fuelPricePerLiter: settings.fuelPricePerLiter || 6.45,
         gasolinePricePerLiter: String(settings.gasolinePricePerLiter ?? (settings.fuelPricePerLiter || 6.45)).replace('.', ','),
         dieselPricePerLiter: String(settings.dieselPricePerLiter ?? 6.89).replace('.', ','),
@@ -241,50 +207,41 @@ export default function SettingsModal({
         accentColorSecondary: settings.accentColorSecondary || '#06b6d4',
         logoUrl: settings.logoUrl || '',
       });
-      if (settings.missionStatuses) setMissionStatuses(settings.missionStatuses);
-      if (settings.editionStatuses) setEditionStatuses(settings.editionStatuses);
-      if (settings.vehicleTypes) setVehicleTypes(settings.vehicleTypes);
-      if (settings.companies) setCompanies(settings.companies);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, settings]);
 
-  // ---- Status de missão personalizáveis ----
-  const [missionStatuses, setMissionStatuses] = useState(
-    settings?.missionStatuses || ['Agendada', 'Saiu', 'Em Execução', 'Concluída', 'Cancelada']
-  );
-
-  // ---- Status de edição personalizáveis ----
-  const [editionStatuses, setEditionStatuses] = useState(
-    settings?.editionStatuses || ['Pendente', 'Em Edição', 'Revisando', 'Entregue', 'Não se aplica']
-  );
-
-  // ---- Tipos de veículo personalizáveis ----
-  const [vehicleTypes, setVehicleTypes] = useState(
-    settings?.vehicleTypes || [
-      'Hatch / Produção Leve',
-      'Picape / Carga',
-      'Furgão / Entregas e Fachadas',
-      'Minivan / Equipe Completa',
-      'SUV / Terreno',
-      'Van / Transporte',
-    ]
-  );
-
-  // ---- Empresas personalizáveis ----
-  const [companies, setCompanies] = useState(
-    settings?.companies || ['MegaFilmes', 'Mega Print']
-  );
-
-  // ---- Feedback de busca ----
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
+  const [isDownloadingJson, setIsDownloadingJson] = useState(false);
+  const [isDownloadingSnapshot, setIsDownloadingSnapshot] = useState(false);
+  const [backupStats, setBackupStats] = useState(null);
+  const [backupStatsLoading, setBackupStatsLoading] = useState(false);
   const logoInputRef = useRef(null);
 
-  // ---- GPS Nativo / Web ----
+  const loadBackupStats = async () => {
+    setBackupStatsLoading(true);
+    try {
+      const res = await apiGetBackupStats();
+      if (res?.success && res?.stats) {
+        setBackupStats(res.stats);
+      }
+    } catch (_) {
+      // Fallback para contadores locais
+    } finally {
+      setBackupStatsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && activeTab === 'backup') {
+      loadBackupStats();
+    }
+  }, [isOpen, activeTab]);
+
   const handleDetectGPS = async () => {
     setGpsLoading(true);
     try {
@@ -298,14 +255,13 @@ export default function SettingsModal({
       alertDialog({
         title: 'Erro de GPS',
         message: 'Não foi possível obter coordenadas: ' + (err.message || 'Verifique as permissões de localização do dispositivo.'),
-        variant: 'warning'
+        variant: 'warning',
       });
     } finally {
       setGpsLoading(false);
     }
   };
 
-  // ---- Busca de endereço ----
   const handleSearchAddress = async () => {
     if (!formData.baseAddress) return;
     setIsSearching(true);
@@ -319,10 +275,10 @@ export default function SettingsModal({
     setSearchResults([]);
   };
 
-  // ---- Upload de logotipo ----
   const handleLogoUpload = async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
     if (file.size > 2 * 1024 * 1024) {
       await alertDialog({
         title: 'Tamanho da Imagem',
@@ -336,33 +292,23 @@ export default function SettingsModal({
     reader.readAsDataURL(file);
   };
 
-  // ---- Salvar todas as configurações ----
   const handleSave = () => {
     const gasPrice = parseBrlNumber(formData.gasolinePricePerLiter, 6.45);
     const diePrice = parseBrlNumber(formData.dieselPricePerLiter, 6.89);
     const elecPrice = parseBrlNumber(formData.electricPricePerKwh, 0.95);
-    const autonomy = parseBrlNumber(formData.defaultAutonomy, 12);
+    const autonomy = parseBrlNumber(formData.defaultAutonomy, 10);
 
     onSaveSettings({
-      companyName: formData.companyName,
-      companyName2: formData.companyName2,
-      tagline: formData.tagline,
-      phone: formData.phone,
-      email: formData.email,
-      website: formData.website,
-      cnpj: formData.cnpj,
+      ...settings,
+      companyName: (formData.companyName || '').trim() || 'MegaFilmes & Mega Print',
       fuelPricePerLiter: gasPrice,
       gasolinePricePerLiter: gasPrice,
       dieselPricePerLiter: diePrice,
       electricPricePerKwh: elecPrice,
       defaultAutonomy: autonomy,
-      accentColor: formData.accentColor,
-      accentColorSecondary: formData.accentColorSecondary,
-      logoUrl: formData.logoUrl,
-      missionStatuses,
-      editionStatuses,
-      vehicleTypes,
-      companies,
+      accentColor: formData.accentColor || '#f59e0b',
+      accentColorSecondary: formData.accentColorSecondary || '#06b6d4',
+      logoUrl: formData.logoUrl || '',
       baseLocation: {
         name: formData.baseName,
         address: formData.baseAddress,
@@ -371,124 +317,166 @@ export default function SettingsModal({
       },
     });
     setSaveSuccess(true);
-    setTimeout(() => { setSaveSuccess(false); onClose(); }, 900);
+    setTimeout(() => {
+      setSaveSuccess(false);
+      onClose();
+    }, 800);
   };
 
-  // ---- Exportar JSON ----
-  const handleExportJSON = async () => {
+  const handleExportFullJson = async () => {
+    setIsDownloadingJson(true);
     try {
-      await apiDownloadFullJsonBackup();
+      const info = await apiDownloadFullJsonBackup();
+      await alertDialog({
+        title: 'Backup Total Concluído',
+        message: `Arquivo ${info?.filename || 'JSON'} baixado com sucesso (${formatBytesSize(info?.sizeBytes || 0)}) contendo todas as tabelas do MySQL, módulos Mega Print e todas as imagens do servidor.`,
+        variant: 'success',
+      });
     } catch (err) {
-      console.warn('Fallback para download local de backup JSON:', err);
-      const blob = new Blob([JSON.stringify(allDataToExport, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `gestormf_backup_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await alertDialog({
+        title: 'Erro no Download do Backup',
+        message: err.message || 'Falha ao gerar backup completo no servidor.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsDownloadingJson(false);
     }
   };
 
-  // ---- Importar JSON / Snapshot ----
-  const handleImportFile = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    // Permite re-selecionar o mesmo arquivo se necessário
-    e.target.value = '';
-
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      try {
-        const parsed = JSON.parse(ev.target.result);
-        const isEncrypted = parsed.format === 'aes-256-gcm-encrypted' && parsed.payload;
-        const isPlainBackup = !!(parsed.missions || parsed.vehicles || parsed.tables || parsed.data || parsed.settings);
-
-        if (!isEncrypted && !isPlainBackup) {
-          await alertDialog({
-            title: 'Arquivo Inválido',
-            message: 'O arquivo JSON selecionado não é um backup compatível com o GestorMF.',
-            variant: 'danger',
-          });
-          return;
-        }
-
-        const confirmMsg = isEncrypted
-          ? 'Deseja restaurar este Snapshot Criptografado Oficial (HostGator MySQL)?\n\nTodos os registros atuais do banco de dados e as fotos/anexos físicos serão sincronizados com fidelidade total.'
-          : 'Deseja restaurar este Backup Completo no banco de dados da HostGator?\n\nTodas as configurações, missões, viaturas, equipes, equipamentos e anexos serão reconstruídos com 100% de confiabilidade.';
-
-        const confirmed = await confirmDialog({
-          title: 'Confirmar Restauração de Backup',
-          message: confirmMsg,
-          confirmLabel: 'Restaurar Tudo',
-          variant: 'danger',
-        });
-
-        if (!confirmed) return;
-
-        setIsRestoring(true);
-
-        try {
-          const res = await apiRestoreBackup(parsed);
-          if (res && res.success === false) {
-            throw new Error(res.error || 'Falha ao restaurar dados no servidor.');
-          }
-        } catch (apiErr) {
-          console.warn('Aviso ao sincronizar backup com a API MySQL:', apiErr);
-          if (!window.location.origin.includes('localhost') && apiErr.message) {
-            setIsRestoring(false);
-            await alertDialog({
-              title: 'Erro na Restauração',
-              message: apiErr.message || 'Falha ao restaurar o backup no banco de dados.',
-              variant: 'danger',
-            });
-            return;
-          }
-        }
-
-        if (typeof onImportData === 'function') {
-          const plainData = parsed.tables || parsed.data || parsed;
-          if (plainData.missions || plainData.vehicles) {
-            onImportData(plainData);
-          }
-        }
-
-        setIsRestoring(false);
-
-        await alertDialog({
-          title: 'Backup Restaurado com Sucesso',
-          message: 'Backup restaurado com 100% de sucesso! O banco de dados MySQL, as missões, viaturas, colaboradores, equipamentos e arquivos foram sincronizados.',
-          variant: 'success',
-        });
-
-        onClose();
-        window.location.reload();
-
-      } catch (err) {
-        setIsRestoring(false);
-        await alertDialog({
-          title: 'Erro no Arquivo',
-          message: 'Erro ao processar arquivo de backup: ' + err.message,
-          variant: 'danger',
-        });
-      }
-    };
-    reader.readAsText(file);
+  const handleExportEncryptedSnapshot = async () => {
+    setIsDownloadingSnapshot(true);
+    try {
+      const info = await apiDownloadBackup();
+      await alertDialog({
+        title: 'Snapshot Oficial Baixado',
+        message: `Snapshot criptografado (AES-256-GCM) gerado com sucesso (${formatBytesSize(info?.sizeBytes || 0)}), incluindo dados integrais e imagens físicas.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro no Snapshot',
+        message: err.message || 'Falha ao gerar snapshot criptografado.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsDownloadingSnapshot(false);
+    }
   };
 
-  // ---- Definição das abas ----
+  const handleImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    let parsed = null;
+    try {
+      const text = await file.text();
+      parsed = JSON.parse(text);
+    } catch (_) {
+      await alertDialog({
+        title: 'Arquivo Inválido',
+        message: 'Não foi possível ler o arquivo selecionado. Certifique-se de enviar um .json ou .enc.json gerado pelo GestorMF.',
+        variant: 'danger',
+      });
+      return;
+    }
+
+    const isEncrypted = parsed?.format === 'aes-256-gcm-encrypted' && parsed?.payload;
+    const isPlainBackup = !!(
+      parsed?.missions ||
+      parsed?.vehicles ||
+      parsed?.tables ||
+      parsed?.data ||
+      parsed?.settings ||
+      parsed?.megaprint_sales
+    );
+
+    if (!isEncrypted && !isPlainBackup) {
+      await alertDialog({
+        title: 'Formato Incompatível',
+        message: 'O arquivo JSON selecionado não pertence ao formato oficial de backup do GestorMF.',
+        variant: 'danger',
+      });
+      return;
+    }
+
+    const fileImagesCount = Array.isArray(parsed?.uploaded_files)
+      ? parsed.uploaded_files.length
+      : Array.isArray(parsed?.tables?.uploaded_files)
+      ? parsed.tables.uploaded_files.length
+      : 0;
+
+    const confirmMsg = isEncrypted
+      ? 'Deseja restaurar este Snapshot Criptografado Oficial?\n\nTodas as tabelas do banco MySQL e todas as imagens/anexos físicos serão sincronizados integralmente.'
+      : `Deseja restaurar este Backup Total (${formatBytesSize(file.size)}${fileImagesCount > 0 ? ` • ${fileImagesCount} imagens físicas` : ''}) no servidor?\n\nTodos os dados de missões, viaturas, colaboradores, Mega Print, configurações e imagens serão restaurados.`;
+
+    const confirmed = await confirmDialog({
+      title: 'Confirmar Restauração Total',
+      message: confirmMsg,
+      confirmText: 'Restaurar Tudo',
+      variant: 'danger',
+    });
+
+    if (!confirmed) return;
+
+    setIsRestoring(true);
+    try {
+      // Envia via multipart FormData para suportar backups grandes com todas as fotos/anexos
+      const res = await apiRestoreBackup(file);
+      if (!res || res.success === false) {
+        throw new Error(res?.error || 'Falha ao restaurar o backup no banco de dados.');
+      }
+
+      if (typeof onImportData === 'function' && !isEncrypted) {
+        const plainData = parsed.tables || parsed.data || parsed;
+        if (plainData.missions || plainData.vehicles || plainData.settings) {
+          onImportData(plainData);
+        }
+      }
+
+      const rc = res.restoredCounts || {};
+      const summaryLines = [
+        rc.missions !== undefined ? `• ${rc.missions} missões` : null,
+        rc.vehicles !== undefined ? `• ${rc.vehicles} viaturas` : null,
+        rc.members !== undefined ? `• ${rc.members} colaboradores` : null,
+        rc.megaprintSales !== undefined || rc.megaprintQuotes !== undefined
+          ? `• ${(rc.megaprintQuotes || 0) + (rc.megaprintSales || 0)} orçamentos/vendas Mega Print`
+          : null,
+        rc.uploadedFiles !== undefined ? `• ${rc.uploadedFiles} imagens e anexos físicos` : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      setIsRestoring(false);
+      await alertDialog({
+        title: 'Backup Restaurado com Sucesso',
+        message: 'Banco de dados, configurações e imagens restaurados com 100% de integridade!',
+        description: summaryLines || undefined,
+        variant: 'success',
+      });
+
+      onClose();
+      window.location.reload();
+    } catch (err) {
+      setIsRestoring(false);
+      await alertDialog({
+        title: 'Erro na Restauração',
+        message: err.message || 'Erro ao restaurar backup no servidor.',
+        variant: 'danger',
+      });
+    }
+  };
+
   const TABS = [
-    { id: 'empresa', icon: Building2, label: 'Empresa' },
+    { id: 'identidade', icon: Building2, label: 'Identidade & Visual' },
     { id: 'sede', icon: MapPin, label: 'Sede / Base' },
-    { id: 'combustivel', icon: Fuel, label: 'Combustível' },
-    { id: 'visual', icon: Palette, label: 'Visual & Logo' },
-    { id: 'funcoes', icon: Tag, label: 'Funções' },
-    { id: 'status', icon: ListChecks, label: 'Status & Tipos' },
-    { id: 'backup', icon: Download, label: 'Backup & Dados' },
+    { id: 'combustivel', icon: Fuel, label: 'Combustível & Frota' },
+    { id: 'funcoes', icon: Tag, label: 'Funções da Equipe' },
+    { id: 'backup', icon: Database, label: 'Backup Total' },
     { id: 'auditoria', icon: ShieldCheck, label: 'Auditoria' },
   ];
 
-  // ---- Trilha de Auditoria (Audit Logs) ----
+  // ---- Trilha de Auditoria ----
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditModuleFilter, setAuditModuleFilter] = useState('');
@@ -510,10 +498,10 @@ export default function SettingsModal({
   };
 
   useEffect(() => {
-    if (activeTab === 'auditoria') {
+    if (isOpen && activeTab === 'auditoria') {
       loadAuditLogs();
     }
-  }, [activeTab]);
+  }, [isOpen, activeTab]);
 
   const effectiveMembers = useMemo(() => {
     return Array.isArray(members) && members.length > 0
@@ -521,7 +509,6 @@ export default function SettingsModal({
       : (Array.isArray(allDataToExport?.members) ? allDataToExport.members : []);
   }, [members, allDataToExport]);
 
-  // Lista única e ordenada de colaboradores para o filtro de auditoria
   const availableCollaborators = useMemo(() => {
     const namesSet = new Set();
     effectiveMembers.forEach((m) => {
@@ -535,7 +522,6 @@ export default function SettingsModal({
     return Array.from(namesSet).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [effectiveMembers, auditLogs]);
 
-  // Filtro dinâmico instantâneo na listagem de logs
   const filteredAuditLogs = useMemo(() => {
     return auditLogs.filter((log) => {
       if (auditUserFilter) {
@@ -556,9 +542,27 @@ export default function SettingsModal({
 
   if (!isOpen) return null;
 
+  const autoVal = Math.max(parseBrlNumber(formData.defaultAutonomy, 10), 1);
+  const gasVal = parseBrlNumber(formData.gasolinePricePerLiter, 6.45);
+  const dieVal = parseBrlNumber(formData.dieselPricePerLiter, 6.89);
+  const elecVal = parseBrlNumber(formData.electricPricePerKwh, 0.95);
+
+  const AUDIT_MODULES = [
+    { id: '', label: 'Todos' },
+    { id: 'MISSIONS', label: 'Missões' },
+    { id: 'FLEET', label: 'Frotas' },
+    { id: 'TEAMS', label: 'Equipes' },
+    { id: 'MEGAPRINT', label: 'Mega Print' },
+    { id: 'RENTALS', label: 'Aluguéis' },
+    { id: 'FINANCE', label: 'Financeiro' },
+    { id: 'AUTH', label: 'Login & AUTH' },
+    { id: 'BACKUP', label: 'Backup' },
+    { id: 'CONFIG', label: 'Config.' },
+  ];
+
   return (
-    <div className="modal-overlay settings-overlay">
-      <div className="modal-box settings-modal-box">
+    <div className="modal-overlay settings-overlay" onClick={onClose}>
+      <div className="modal-box settings-modal-box" onClick={(e) => e.stopPropagation()}>
         {/* ---- Cabeçalho ---- */}
         <div className="settings-modal-header">
           <div className="settings-header-left">
@@ -568,14 +572,16 @@ export default function SettingsModal({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <h2 className="settings-title">Configurações do Sistema</h2>
-                <span className="settings-version-tag" style={{ background: 'rgba(56, 189, 248, 0.12)', border: '1px solid rgba(56, 189, 248, 0.28)', color: '#38bdf8', fontSize: '11px', fontWeight: '700', padding: '2px 8px', borderRadius: '12px' }}>
-                  v{SYSTEM_VERSION}
-                </span>
+                <span className="settings-version-badge">v{SYSTEM_VERSION}</span>
               </div>
-              <p className="settings-subtitle">Personalize tudo: empresa, visual, funções, status e dados • {SYSTEM_RELEASE_NAME}</p>
+              <p className="settings-subtitle">
+                Parâmetros operacionais, identidade visual, backup completo e auditoria • {SYSTEM_RELEASE_NAME}
+              </p>
             </div>
           </div>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Fechar">
+            ✕
+          </button>
         </div>
 
         <div className="settings-layout">
@@ -584,6 +590,7 @@ export default function SettingsModal({
             {TABS.map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 className={`settings-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
                 onClick={() => setActiveTab(tab.id)}
               >
@@ -596,134 +603,135 @@ export default function SettingsModal({
 
           {/* ---- Conteúdo da Aba ---- */}
           <div className="settings-content">
-
-            {/* ========== ABA: EMPRESA ========== */}
-            {activeTab === 'empresa' && (
+            {/* ========== ABA 1: IDENTIDADE & VISUAL ========== */}
+            {activeTab === 'identidade' && (
               <div className="settings-panel">
-                <SectionTitle icon={Building2} label="Dados da Empresa" />
-
-                <div className="form-row">
-                  <div className="form-group flex-2">
-                    <label>Nome da Empresa Principal</label>
-                    <input
-                      type="text"
-                      value={formData.companyName}
-                      onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                      placeholder="Ex: MegaFilmes"
-                    />
-                  </div>
-                  <div className="form-group flex-1">
-                    <label>Empresa Secundária</label>
-                    <input
-                      type="text"
-                      value={formData.companyName2}
-                      onChange={(e) => setFormData({ ...formData, companyName2: e.target.value })}
-                      placeholder="Ex: Mega Print"
-                    />
-                  </div>
-                </div>
-
+                <SectionTitle icon={Building2} label="Identificação do Sistema" />
                 <div className="form-group">
-                  <label>Slogan / Tagline do Sistema</label>
+                  <label>Nome de Exibição / Organização</label>
                   <input
                     type="text"
-                    value={formData.tagline}
-                    onChange={(e) => setFormData({ ...formData, tagline: e.target.value })}
-                    placeholder="Ex: Sistema de Agendas, Equipes e Viaturas"
+                    value={formData.companyName}
+                    onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                    placeholder="Ex: MegaFilmes & Mega Print"
                   />
-                  <small className="helper-text">Aparece abaixo do nome no cabeçalho do sistema</small>
+                  <small className="helper-text">
+                    Define o título oficial da aba do navegador, backups e identificação geral do sistema.
+                  </small>
                 </div>
 
-                <SectionTitle icon={Phone} label="Contato" />
+                <SectionTitle icon={ImagePlus} label="Logotipo do Cabeçalho" />
+                <div className="logo-upload-zone" onClick={() => logoInputRef.current?.click()}>
+                  {formData.logoUrl ? (
+                    <div className="logo-preview-wrapper">
+                      <img src={formData.logoUrl} alt="Logotipo" className="logo-preview-img" />
+                      <button
+                        type="button"
+                        className="logo-remove-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFormData((p) => ({ ...p, logoUrl: '' }));
+                        }}
+                        title="Remover logotipo personalizado e voltar ao padrão"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="logo-upload-placeholder">
+                      <ImagePlus size={30} />
+                      <span>Clique para enviar logotipo personalizado</span>
+                      <small>PNG, JPG ou SVG (máx. 2 MB) — substitui o logo no menu superior</small>
+                    </div>
+                  )}
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handleLogoUpload}
+                  />
+                </div>
 
+                <SectionTitle icon={Palette} label="Cores de Destaque do Sistema" />
                 <div className="form-row">
                   <div className="form-group flex-1">
-                    <label>Telefone / WhatsApp</label>
-                    <input
-                      type="tel"
-                      value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: formatPhoneMask(e.target.value) })}
-                      placeholder="(95) 99999-9999"
-                      maxLength={15}
-                    />
+                    <label>Cor Principal</label>
+                    <div className="color-input-row">
+                      <input
+                        type="color"
+                        className="color-picker"
+                        value={formData.accentColor}
+                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
+                      />
+                      <input
+                        type="text"
+                        className="color-hex-input"
+                        value={formData.accentColor}
+                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
+                        maxLength={7}
+                        placeholder="#f59e0b"
+                      />
+                    </div>
+                    <small className="helper-text">Aplicada em títulos, botões e badges ativos.</small>
                   </div>
+
                   <div className="form-group flex-1">
-                    <label>E-mail</label>
-                    <input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value.toLowerCase().trim() })}
-                      placeholder="contato@megafilmes.com.br"
-                    />
+                    <label>Cor Secundária</label>
+                    <div className="color-input-row">
+                      <input
+                        type="color"
+                        className="color-picker"
+                        value={formData.accentColorSecondary}
+                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
+                      />
+                      <input
+                        type="text"
+                        className="color-hex-input"
+                        value={formData.accentColorSecondary}
+                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
+                        maxLength={7}
+                        placeholder="#06b6d4"
+                      />
+                    </div>
+                    <small className="helper-text">Aplicada em rotas no mapa, alertas e realces.</small>
                   </div>
                 </div>
 
-                <div className="form-row">
-                  <div className="form-group flex-1">
-                    <label>Site / Redes Sociais</label>
-                    <input
-                      type="text"
-                      value={formData.website}
-                      onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                      onBlur={(e) => {
-                        const val = e.target.value.trim();
-                        if (val && !val.startsWith('http://') && !val.startsWith('https://')) {
-                          setFormData((prev) => ({ ...prev, website: `https://${val}` }));
-                        }
-                      }}
-                      placeholder="https://megafilmes.com.br"
-                    />
+                <div className="settings-color-preview-row">
+                  <div
+                    className="color-preview-bar"
+                    style={{
+                      background: `linear-gradient(135deg, ${formData.accentColor} 0%, ${formData.accentColorSecondary} 100%)`,
+                      flex: 1,
+                    }}
+                  >
+                    <span>Prévia das cores aplicadas ao vivo</span>
                   </div>
-                  <div className="form-group flex-1">
-                    <label>CNPJ</label>
-                    <input
-                      type="text"
-                      value={formData.cnpj}
-                      onChange={(e) => setFormData({ ...formData, cnpj: formatCnpjMask(e.target.value) })}
-                      placeholder="00.000.000/0001-00"
-                      maxLength={18}
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    className="btn-outline-action settings-reset-colors-btn"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        accentColor: '#f59e0b',
+                        accentColorSecondary: '#06b6d4',
+                      }))
+                    }
+                    title="Voltar para as cores padrão do sistema"
+                  >
+                    <RotateCcw size={13} /> Padrão
+                  </button>
                 </div>
-
-                <SectionTitle icon={Building2} label="Empresas Cadastradas no Sistema" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  As empresas abaixo aparecem nos menus de seleção de viaturas e colaboradores.
-                </p>
-                <EditableList
-                  items={companies}
-                  placeholder="Nova empresa... (Ex: Mega Eventos)"
-                  onAdd={(v) => setCompanies((p) => [...p, v])}
-                  onRename={(old, nw) => setCompanies((p) => p.map((c) => (c === old ? nw : c)))}
-                  onDelete={async (v) => {
-                    if (companies.length <= 1) {
-                      await alertDialog({
-                        title: 'Limite Mínimo',
-                        message: 'Deve haver pelo menos uma empresa cadastrada no sistema.',
-                        variant: 'warning',
-                      });
-                      return;
-                    }
-                    const confirmed = await confirmDialog({
-                      title: 'Excluir Empresa',
-                      message: `Deseja remover a empresa "${v}"?`,
-                      confirmText: 'Excluir Empresa',
-                      variant: 'danger',
-                    });
-                    if (confirmed) {
-                      setCompanies((p) => p.filter((c) => c !== v));
-                    }
-                  }}
-                />
               </div>
             )}
 
-            {/* ========== ABA: SEDE ========== */}
+            {/* ========== ABA 2: SEDE / BASE ========== */}
             {activeTab === 'sede' && (
               <div className="settings-panel">
-                <SectionTitle icon={MapPin} label="Sede / Base de Saída" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  Este endereço é o ponto de partida padrão para cálculo de rotas e distâncias de todas as missões.
+                <SectionTitle icon={MapPin} label="Sede / Base de Saída Operacional" />
+                <p style={{ fontSize: '0.8rem', opacity: 0.7, marginBottom: '0.85rem' }}>
+                  Ponto de partida oficial para o cálculo automático de rotas OSRM, tempo de deslocamento e consumo de combustível das missões.
                 </p>
 
                 <div className="form-group">
@@ -732,6 +740,7 @@ export default function SettingsModal({
                     type="text"
                     value={formData.baseName}
                     onChange={(e) => setFormData({ ...formData, baseName: e.target.value })}
+                    placeholder="Ex: Sede MegaFilmes & Mega Print"
                   />
                 </div>
 
@@ -744,7 +753,12 @@ export default function SettingsModal({
                       value={formData.baseAddress}
                       onChange={(e) => setFormData({ ...formData, baseAddress: e.target.value })}
                     />
-                    <button type="button" className="btn-search-coords" onClick={handleSearchAddress} disabled={isSearching}>
+                    <button
+                      type="button"
+                      className="btn-search-coords"
+                      onClick={handleSearchAddress}
+                      disabled={isSearching}
+                    >
                       <Search size={14} /> {isSearching ? 'Buscando...' : 'Buscar'}
                     </button>
                   </div>
@@ -765,7 +779,8 @@ export default function SettingsModal({
                   <div className="form-group flex-1">
                     <label>Latitude</label>
                     <input
-                      type="number" step="0.000001"
+                      type="number"
+                      step="0.000001"
                       value={formData.baseLat}
                       onChange={(e) => setFormData({ ...formData, baseLat: e.target.value })}
                     />
@@ -773,7 +788,8 @@ export default function SettingsModal({
                   <div className="form-group flex-1">
                     <label>Longitude</label>
                     <input
-                      type="number" step="0.000001"
+                      type="number"
+                      step="0.000001"
                       value={formData.baseLon}
                       onChange={(e) => setFormData({ ...formData, baseLon: e.target.value })}
                     />
@@ -788,22 +804,22 @@ export default function SettingsModal({
                 <div className="settings-info-box">
                   <AlertTriangle size={14} />
                   <span>
-                    Alterar as coordenadas da sede afeta todos os cálculos de rota e custo de combustível de missões novas e existentes.
+                    Alterar as coordenadas da sede recalcula imediatamente os trajetos e custos previstos das rotas.
                   </span>
                 </div>
               </div>
             )}
 
-            {/* ========== ABA: COMBUSTÍVEL ========== */}
+            {/* ========== ABA 3: COMBUSTÍVEL & FROTA ========== */}
             {activeTab === 'combustivel' && (
               <div className="settings-panel">
-                <SectionTitle icon={Fuel} label="Configurações de Combustível" />
+                <SectionTitle icon={Fuel} label="Tarifas de Combustível & Energia" />
 
                 <div className="fuel-inputs-row">
                   <div className="fuel-input-col">
                     <label className="fuel-input-label">
                       <span className="fuel-label-icon">⛽</span>
-                      <span className="fuel-label-text">Preço da Gasolina</span>
+                      <span className="fuel-label-text">Gasolina</span>
                       <span className="fuel-unit-badge">R$/L</span>
                     </label>
                     <div className="brl-currency-input-wrap">
@@ -818,15 +834,12 @@ export default function SettingsModal({
                       />
                       <span className="brl-currency-suffix">/L</span>
                     </div>
-                    <small className="helper-text fuel-helper">
-                      Ref. Boa Vista - RR: R$ 6,45/L
-                    </small>
                   </div>
 
                   <div className="fuel-input-col">
                     <label className="fuel-input-label">
                       <span className="fuel-label-icon">🛢️</span>
-                      <span className="fuel-label-text">Preço do Diesel</span>
+                      <span className="fuel-label-text">Diesel</span>
                       <span className="fuel-unit-badge">R$/L</span>
                     </label>
                     <div className="brl-currency-input-wrap">
@@ -841,15 +854,12 @@ export default function SettingsModal({
                       />
                       <span className="brl-currency-suffix">/L</span>
                     </div>
-                    <small className="helper-text fuel-helper">
-                      Ref. Boa Vista - RR: R$ 6,89/L
-                    </small>
                   </div>
 
                   <div className="fuel-input-col">
                     <label className="fuel-input-label">
                       <span className="fuel-label-icon">⚡</span>
-                      <span className="fuel-label-text">Tarifa de Energia</span>
+                      <span className="fuel-label-text">Energia (EV)</span>
                       <span className="fuel-unit-badge">R$/kWh</span>
                     </label>
                     <div className="brl-currency-input-wrap is-patrimony">
@@ -864,192 +874,94 @@ export default function SettingsModal({
                       />
                       <span className="brl-currency-suffix">/kWh</span>
                     </div>
-                    <small className="helper-text fuel-helper">
-                      Ref. Roraima Energia: R$ 0,95/kWh
-                    </small>
-                  </div>
-                </div>
-
-                <div className="fuel-preview-section">
-                  <div className="fuel-preview-block">
-                    <div className="fuel-preview-title" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: 8 }}>
-                      ⛽ Simulação Gasolina (R$ {parseBrlNumber(formData.gasolinePricePerLiter, 6.45).toFixed(2).replace('.', ',')}/L)
-                    </div>
-                    <div className="fuel-price-preview">
-                      <div className="preview-item">
-                        <span>50 km a {parseBrlNumber(formData.defaultAutonomy, 12)} km/L</span>
-                        <strong>R$ {((50 / (parseBrlNumber(formData.defaultAutonomy, 12))) * parseBrlNumber(formData.gasolinePricePerLiter, 6.45)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                      <div className="preview-item">
-                        <span>100 km a {parseBrlNumber(formData.defaultAutonomy, 12)} km/L</span>
-                        <strong>R$ {((100 / (parseBrlNumber(formData.defaultAutonomy, 12))) * parseBrlNumber(formData.gasolinePricePerLiter, 6.45)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                      <div className="preview-item">
-                        <span>Tanque 50L</span>
-                        <strong>R$ {(50 * parseBrlNumber(formData.gasolinePricePerLiter, 6.45)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="fuel-preview-block" style={{ marginTop: 12 }}>
-                    <div className="fuel-preview-title" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: 8 }}>
-                      🛢️ Simulação Diesel (R$ {parseBrlNumber(formData.dieselPricePerLiter, 6.89).toFixed(2).replace('.', ',')}/L)
-                    </div>
-                    <div className="fuel-price-preview">
-                      <div className="preview-item">
-                        <span>50 km a {parseBrlNumber(formData.defaultAutonomy, 12)} km/L</span>
-                        <strong>R$ {((50 / (parseBrlNumber(formData.defaultAutonomy, 12))) * parseBrlNumber(formData.dieselPricePerLiter, 6.89)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                      <div className="preview-item">
-                        <span>100 km a {parseBrlNumber(formData.defaultAutonomy, 12)} km/L</span>
-                        <strong>R$ {((100 / (parseBrlNumber(formData.defaultAutonomy, 12))) * parseBrlNumber(formData.dieselPricePerLiter, 6.89)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                      <div className="preview-item">
-                        <span>Tanque 50L</span>
-                        <strong>R$ {(50 * parseBrlNumber(formData.dieselPricePerLiter, 6.89)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="fuel-preview-block" style={{ marginTop: 12 }}>
-                    <div className="fuel-preview-title" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-green, #10b981)', marginBottom: 8 }}>
-                      ⚡ Simulação Carro Elétrico (R$ {parseBrlNumber(formData.electricPricePerKwh, 0.95).toFixed(2).replace('.', ',')}/kWh)
-                    </div>
-                    <div className="fuel-price-preview">
-                      <div className="preview-item">
-                        <span>50 km a 6.5 km/kWh</span>
-                        <strong>R$ {((50 / 6.5) * parseBrlNumber(formData.electricPricePerKwh, 0.95)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                      <div className="preview-item">
-                        <span>100 km a 6.5 km/kWh</span>
-                        <strong>R$ {((100 / 6.5) * parseBrlNumber(formData.electricPricePerKwh, 0.95)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                      <div className="preview-item">
-                        <span>Bateria 60 kWh</span>
-                        <strong>R$ {(60 * parseBrlNumber(formData.electricPricePerKwh, 0.95)).toFixed(2).replace('.', ',')}</strong>
-                      </div>
-                    </div>
                   </div>
                 </div>
 
                 <SectionTitle icon={Car} label="Autonomia Padrão para Novas Viaturas" />
                 <div className="form-group">
-                  <label>Autonomia Padrão (km/L)</label>
+                  <label>Consumo Médio Padrão (km/L)</label>
                   <input
-                    type="number" step="0.1" min="1"
+                    type="number"
+                    step="0.1"
+                    min="1"
                     value={formData.defaultAutonomy}
                     onChange={(e) => setFormData({ ...formData, defaultAutonomy: e.target.value })}
                   />
                   <small className="helper-text">
-                    Valor pré-preenchido ao cadastrar uma nova viatura. Pode ser ajustado por veículo individualmente.
+                    Valor sugerido automaticamente ao cadastrar uma nova viatura e usado nas estimativas abaixo.
                   </small>
                 </div>
-              </div>
-            )}
 
-            {/* ========== ABA: VISUAL & LOGO ========== */}
-            {activeTab === 'visual' && (
-              <div className="settings-panel">
-                <SectionTitle icon={ImagePlus} label="Logotipo da Empresa" />
-
-                <div className="logo-upload-zone" onClick={() => logoInputRef.current?.click()}>
-                  {formData.logoUrl ? (
-                    <div className="logo-preview-wrapper">
-                      <img src={formData.logoUrl} alt="Logotipo" className="logo-preview-img" />
-                      <button
-                        className="logo-remove-btn"
-                        onClick={(e) => { e.stopPropagation(); setFormData((p) => ({ ...p, logoUrl: '' })); }}
-                        title="Remover logotipo"
-                      >
-                        <X size={14} />
-                      </button>
+                <div className="fuel-preview-section">
+                  <div className="fuel-preview-block">
+                    <div className="fuel-preview-title" style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: 8 }}>
+                      ⛽ Simulação Gasolina (R$ {gasVal.toFixed(2).replace('.', ',')}/L)
                     </div>
-                  ) : (
-                    <div className="logo-upload-placeholder">
-                      <ImagePlus size={32} />
-                      <span>Clique para enviar logotipo</span>
-                      <small>PNG, JPG, SVG — máx 2 MB</small>
+                    <div className="fuel-price-preview">
+                      <div className="preview-item">
+                        <span>50 km a {autoVal} km/L</span>
+                        <strong>R$ {((50 / autoVal) * gasVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                      <div className="preview-item">
+                        <span>100 km a {autoVal} km/L</span>
+                        <strong>R$ {((100 / autoVal) * gasVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                      <div className="preview-item">
+                        <span>Tanque 50L</span>
+                        <strong>R$ {(50 * gasVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
                     </div>
-                  )}
-                  <input
-                    ref={logoInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={handleLogoUpload}
-                  />
-                </div>
-
-                <SectionTitle icon={Palette} label="Cores de Destaque do Sistema" />
-
-                <div className="form-row">
-                  <div className="form-group flex-1">
-                    <label>Cor Principal (Dourado)</label>
-                    <div className="color-input-row">
-                      <input
-                        type="color"
-                        className="color-picker"
-                        value={formData.accentColor}
-                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
-                      />
-                      <input
-                        type="text"
-                        className="color-hex-input"
-                        value={formData.accentColor}
-                        onChange={(e) => setFormData({ ...formData, accentColor: e.target.value })}
-                        maxLength={7}
-                        placeholder="#f59e0b"
-                      />
-                    </div>
-                    <small className="helper-text">Usado em títulos, botões e destaques principais.</small>
                   </div>
 
-                  <div className="form-group flex-1">
-                    <label>Cor Secundária (Ciano)</label>
-                    <div className="color-input-row">
-                      <input
-                        type="color"
-                        className="color-picker"
-                        value={formData.accentColorSecondary}
-                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
-                      />
-                      <input
-                        type="text"
-                        className="color-hex-input"
-                        value={formData.accentColorSecondary}
-                        onChange={(e) => setFormData({ ...formData, accentColorSecondary: e.target.value })}
-                        maxLength={7}
-                        placeholder="#06b6d4"
-                      />
+                  <div className="fuel-preview-block" style={{ marginTop: 12 }}>
+                    <div className="fuel-preview-title" style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: 8 }}>
+                      🛢️ Simulação Diesel (R$ {dieVal.toFixed(2).replace('.', ',')}/L)
                     </div>
-                    <small className="helper-text">Usado em mapas, missões ativas e badges de status.</small>
+                    <div className="fuel-price-preview">
+                      <div className="preview-item">
+                        <span>50 km a {autoVal} km/L</span>
+                        <strong>R$ {((50 / autoVal) * dieVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                      <div className="preview-item">
+                        <span>100 km a {autoVal} km/L</span>
+                        <strong>R$ {((100 / autoVal) * dieVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                      <div className="preview-item">
+                        <span>Tanque 50L</span>
+                        <strong>R$ {(50 * dieVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                    </div>
                   </div>
-                </div>
 
-                {/* Preview das cores escolhidas */}
-                <div className="color-preview-bar" style={{
-                  background: `linear-gradient(135deg, ${formData.accentColor} 0%, ${formData.accentColorSecondary} 100%)`,
-                }}>
-                  <span>Prévia das cores selecionadas</span>
-                </div>
-
-                <div className="settings-info-box">
-                  <Palette size={14} />
-                  <span>
-                    As cores são salvas nas configurações. O design do sistema usa variáveis CSS — algumas
-                    mudanças visuais profundas podem exigir reload da página.
-                  </span>
+                  <div className="fuel-preview-block" style={{ marginTop: 12 }}>
+                    <div className="fuel-preview-title" style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--accent-green, #10b981)', marginBottom: 8 }}>
+                      ⚡ Simulação Elétrico (R$ {elecVal.toFixed(2).replace('.', ',')}/kWh)
+                    </div>
+                    <div className="fuel-price-preview">
+                      <div className="preview-item">
+                        <span>50 km a 6.5 km/kWh</span>
+                        <strong>R$ {((50 / 6.5) * elecVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                      <div className="preview-item">
+                        <span>100 km a 6.5 km/kWh</span>
+                        <strong>R$ {((100 / 6.5) * elecVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                      <div className="preview-item">
+                        <span>Bateria 60 kWh</span>
+                        <strong>R$ {(60 * elecVal).toFixed(2).replace('.', ',')}</strong>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* ========== ABA: FUNÇÕES ========== */}
+            {/* ========== ABA 4: FUNÇÕES ========== */}
             {activeTab === 'funcoes' && (
               <div className="settings-panel">
-                <SectionTitle icon={Tag} label="Funções / Cargos dos Colaboradores" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  As funções abaixo ficam disponíveis no cadastro de membros da equipe.
-                  Ao renomear uma função, todos os colaboradores com ela são atualizados automaticamente.
+                <SectionTitle icon={Tag} label="Funções & Cargos dos Colaboradores" />
+                <p style={{ fontSize: '0.8rem', opacity: 0.7, marginBottom: '0.85rem' }}>
+                  As funções abaixo ficam disponíveis no cadastro de membros e nas escalas de missão. Ao renomear uma função, todos os colaboradores vinculados são atualizados automaticamente.
                 </p>
                 <EditableList
                   items={roles}
@@ -1069,149 +981,142 @@ export default function SettingsModal({
               </div>
             )}
 
-            {/* ========== ABA: STATUS & TIPOS ========== */}
-            {activeTab === 'status' && (
-              <div className="settings-panel">
-                <SectionTitle icon={ListChecks} label="Status de Missão" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  Aparecem na tabela de serviço e nos cards do mapa para indicar o andamento de cada serviço.
-                </p>
-                <EditableList
-                  items={missionStatuses}
-                  placeholder="Novo status... (Ex: Em Trânsito, Aguardando Cliente)"
-                  onAdd={(v) => setMissionStatuses((p) => [...p, v])}
-                  onRename={(old, nw) => setMissionStatuses((p) => p.map((s) => (s === old ? nw : s)))}
-                  onDelete={async (v) => {
-                    if (missionStatuses.length <= 2) {
-                      await alertDialog({
-                        title: 'Limite Mínimo',
-                        message: 'Deve haver pelo menos 2 status de missão cadastrados.',
-                        variant: 'warning',
-                      });
-                      return;
-                    }
-                    setMissionStatuses((p) => p.filter((s) => s !== v));
-                  }}
-                />
-
-                <SectionTitle icon={FileText} label="Status de Edição / Pós-Produção" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  Usado na coluna "Edição" da tabela de serviço para acompanhar o status do material gravado.
-                </p>
-                <EditableList
-                  items={editionStatuses}
-                  placeholder="Novo status... (Ex: Exportando, Aprovado pelo Cliente)"
-                  onAdd={(v) => setEditionStatuses((p) => [...p, v])}
-                  onRename={(old, nw) => setEditionStatuses((p) => p.map((s) => (s === old ? nw : s)))}
-                  onDelete={async (v) => {
-                    if (editionStatuses.length <= 2) {
-                      await alertDialog({
-                        title: 'Limite Mínimo',
-                        message: 'Deve haver pelo menos 2 status de edição cadastrados.',
-                        variant: 'warning',
-                      });
-                      return;
-                    }
-                    setEditionStatuses((p) => p.filter((s) => s !== v));
-                  }}
-                />
-
-                <SectionTitle icon={Car} label="Tipos / Categorias de Veículos" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  Categorias disponíveis no cadastro de novas viaturas da frota.
-                </p>
-                <EditableList
-                  items={vehicleTypes}
-                  placeholder="Novo tipo... (Ex: Caminhonete, Moto Mensageiro)"
-                  onAdd={(v) => setVehicleTypes((p) => [...p, v])}
-                  onRename={(old, nw) => setVehicleTypes((p) => p.map((t) => (t === old ? nw : t)))}
-                  onDelete={async (v) => {
-                    if (vehicleTypes.length <= 1) {
-                      await alertDialog({
-                        title: 'Limite Mínimo',
-                        message: 'Deve haver pelo menos 1 categoria de viatura.',
-                        variant: 'warning',
-                      });
-                      return;
-                    }
-                    setVehicleTypes((p) => p.filter((t) => t !== v));
-                  }}
-                />
-              </div>
-            )}
-
-            {/* ========== ABA: BACKUP & DADOS ========== */}
+            {/* ========== ABA 5: BACKUP TOTAL & DADOS ========== */}
             {activeTab === 'backup' && (
               <div className="settings-panel">
-                <SectionTitle icon={Download} label="Exportar Dados" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  Salve um backup completo de todas as configurações, missões, viaturas e membros.
+                <div className="audit-header-top">
+                  <SectionTitle icon={Database} label="Inventário Completo no Servidor (Dados + Imagens)" />
+                  <button
+                    type="button"
+                    className="btn-outline-action audit-refresh-btn"
+                    onClick={loadBackupStats}
+                    disabled={backupStatsLoading}
+                    title="Atualizar inventário do banco e mídias"
+                  >
+                    <RefreshCw size={13} className={backupStatsLoading ? 'spin-anim' : ''} />
+                    <span>Atualizar</span>
+                  </button>
+                </div>
+
+                <p style={{ fontSize: '0.8rem', opacity: 0.72, marginBottom: '0.85rem' }}>
+                  O backup integral inclui <strong>todas as 19 tabelas do MySQL</strong> (MegaFilmes, Mega Print, locações, financeiro, usuários e configurações) e <strong>todas as imagens físicas e anexos</strong> em base64 (fotos, artes, vistorias, comprovantes, avatares e logotipo).
                 </p>
 
-                <div className="backup-info-grid">
+                <div className="backup-stats-grid-v2">
                   <div className="backup-count-item">
-                    <span className="backup-count">{allDataToExport?.missions?.length || 0}</span>
+                    <span className="backup-count">
+                      {backupStats ? backupStats.missions : (allDataToExport?.missions?.length || 0)}
+                    </span>
                     <span>Missões</span>
                   </div>
                   <div className="backup-count-item">
-                    <span className="backup-count">{allDataToExport?.vehicles?.length || 0}</span>
+                    <span className="backup-count">
+                      {backupStats ? backupStats.vehicles : (allDataToExport?.vehicles?.length || 0)}
+                    </span>
                     <span>Viaturas</span>
                   </div>
                   <div className="backup-count-item">
-                    <span className="backup-count">{allDataToExport?.members?.length || 0}</span>
+                    <span className="backup-count">
+                      {backupStats ? backupStats.members : (allDataToExport?.members?.length || 0)}
+                    </span>
                     <span>Colaboradores</span>
+                  </div>
+                  <div className="backup-count-item">
+                    <span className="backup-count">
+                      {backupStats
+                        ? (backupStats.megaprintQuotes || 0) + (backupStats.megaprintSales || 0)
+                        : '—'}
+                    </span>
+                    <span>Orç./Vendas MP</span>
+                  </div>
+                  <div className="backup-count-item">
+                    <span className="backup-count">
+                      {backupStats ? (backupStats.rentals || 0) : '—'}
+                    </span>
+                    <span>Locações</span>
+                  </div>
+                  <div className="backup-count-item is-media">
+                    <span className="backup-count">
+                      {backupStats ? backupStats.totalImagesCount : '—'}
+                    </span>
+                    <span>
+                      <ImageIcon size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />
+                      Imagens {backupStats?.uploadedFilesBytes ? `(${formatBytesSize(backupStats.uploadedFilesBytes)})` : ''}
+                    </span>
                   </div>
                 </div>
 
-                <button className="btn-backup-export" onClick={handleExportJSON}>
-                  <Download size={16} /> Baixar Backup Completo (JSON)
-                </button>
+                <SectionTitle icon={Download} label="Baixar Backup Total" />
+                <div className="backup-actions-stack">
+                  <button
+                    type="button"
+                    className="btn-backup-export"
+                    onClick={handleExportFullJson}
+                    disabled={isDownloadingJson || isDownloadingSnapshot}
+                  >
+                    {isDownloadingJson ? <Loader2 size={16} className="spin-anim" /> : <Download size={16} />}
+                    <span>
+                      {isDownloadingJson
+                        ? 'Empacotando Banco de Dados & Imagens...'
+                        : 'Baixar Backup Total Completo (JSON + Imagens)'}
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  className="btn-backup-export btn-backup-snapshot"
-                  onClick={async () => {
-                    try {
-                      await apiDownloadBackup();
-                    } catch (e) {
-                      alertDialog({
-                        title: 'Erro no Download',
-                        message: e.message || 'Falha ao baixar backup do banco de dados.',
-                        variant: 'danger',
-                      });
-                    }
-                  }}
-                >
-                  <Download size={16} /> Baixar Snapshot Oficial do Banco de Dados (HostGator MySQL)
-                </button>
+                  <button
+                    type="button"
+                    className="btn-backup-export btn-backup-snapshot"
+                    onClick={handleExportEncryptedSnapshot}
+                    disabled={isDownloadingJson || isDownloadingSnapshot}
+                  >
+                    {isDownloadingSnapshot ? <Loader2 size={16} className="spin-anim" /> : <Lock size={16} />}
+                    <span>
+                      {isDownloadingSnapshot
+                        ? 'Criptografando Snapshot Oficial...'
+                        : 'Baixar Snapshot Oficial Criptografado (AES-256-GCM)'}
+                    </span>
+                  </button>
+                </div>
 
-                <SectionTitle icon={Upload} label="Restaurar Backup" />
-                <p style={{ fontSize: '0.8rem', opacity: 0.65, marginBottom: '0.75rem' }}>
-                  Importe um arquivo JSON gerado pelo GestorMF para restaurar todos os dados.
+                <SectionTitle icon={Upload} label="Restaurar Backup Completo" />
+                <p style={{ fontSize: '0.8rem', opacity: 0.7, marginBottom: '0.75rem' }}>
+                  Importe um arquivo <code>.json</code> ou <code>.enc.json</code> gerado pelo GestorMF para reconstruir integralmente os dados e gravar novamente todas as imagens físicas no servidor.
                 </p>
-                <label className={`btn-backup-import ${isRestoring ? 'opacity-50 pointer-events-none' : ''}`} style={{ marginBottom: '24px' }}>
-                  {isRestoring ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                  {isRestoring ? ' Restaurando Banco de Dados...' : ' Importar Arquivo de Backup'}
-                  <input type="file" accept=".json,.enc.json" onChange={handleImportFile} disabled={isRestoring} style={{ display: 'none' }} />
+                <label
+                  className={`btn-backup-import ${isRestoring ? 'is-disabled' : ''}`}
+                  style={{ marginBottom: '22px' }}
+                >
+                  {isRestoring ? <Loader2 size={16} className="spin-anim" /> : <Upload size={16} />}
+                  <span>
+                    {isRestoring
+                      ? ' Restaurando Tabelas e Imagens no Servidor...'
+                      : ' Importar e Restaurar Backup (.json / .enc.json)'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".json,.enc.json"
+                    onChange={handleImportFile}
+                    disabled={isRestoring}
+                    style={{ display: 'none' }}
+                  />
                 </label>
 
-                <SectionTitle icon={RotateCcw} label="Redefinir Dados do Sistema" />
+                <SectionTitle icon={RotateCcw} label="Limpeza do Cache Local" />
                 <div className="settings-danger-zone">
                   <div className="danger-zone-text">
                     <AlertTriangle size={16} />
                     <div>
-                      <strong>Zona de Perigo</strong>
-                      <p>Esta ação redefine todas as configurações e limpa o armazenamento local do navegador.</p>
+                      <strong>Limpar Armazenamento Local</strong>
+                      <p>Remove apenas o cache local deste navegador (os dados do servidor MySQL permanecem intactos e recarregam ao atualizar).</p>
                     </div>
                   </div>
                   <button
+                    type="button"
                     className="btn-danger-reset"
                     onClick={async () => {
                       const confirmed = await confirmDialog({
-                        title: '⚠️ Redefinição Total do Sistema',
-                        message: 'Atenção! Todos os dados serão apagados e o sistema será reiniciado do zero.',
-                        description: 'Esta é uma ação destrutiva definitiva e irreversível. Deseja continuar?',
-                        confirmText: 'Sim, Reiniciar do Zero',
+                        title: 'Limpar Cache Local do Navegador',
+                        message: 'Deseja limpar os dados em cache deste dispositivo e recarregar as configurações padrão locais?',
+                        confirmText: 'Sim, Limpar Cache',
                         cancelText: 'Cancelar',
                         variant: 'danger',
                       });
@@ -1221,13 +1126,13 @@ export default function SettingsModal({
                       }
                     }}
                   >
-                    <RotateCcw size={14} /> Redefinir Dados
+                    <RotateCcw size={14} /> Limpar Cache
                   </button>
                 </div>
               </div>
             )}
 
-            {/* ========== ABA: AUDITORIA ========== */}
+            {/* ========== ABA 6: AUDITORIA ========== */}
             {activeTab === 'auditoria' && (
               <div className="settings-panel audit-panel">
                 <div className="audit-header-top">
@@ -1245,27 +1150,25 @@ export default function SettingsModal({
                 </div>
 
                 <p className="audit-lead-text">
-                  Registro imutável de todas as ações e alterações realizadas no sistema (autenticações, criações, edições e exclusões de missões, frotas e configurações).
+                  Registro imutável das ações realizadas no sistema (autenticações, missões, frotas, equipes, Mega Print, financeiro, backups e configurações).
                 </p>
 
-                {/* Linha 1: Filtro por Módulos */}
                 <div className="audit-module-chips">
-                  {['', 'MISSIONS', 'FLEET', 'TEAMS', 'AUTH', 'CONFIG'].map((mod) => (
+                  {AUDIT_MODULES.map((mod) => (
                     <button
-                      key={mod}
+                      key={mod.id || 'all'}
                       type="button"
-                      className={`audit-filter-chip ${auditModuleFilter === mod ? 'active' : ''}`}
+                      className={`audit-filter-chip ${auditModuleFilter === mod.id ? 'active' : ''}`}
                       onClick={() => {
-                        setAuditModuleFilter(mod);
-                        loadAuditLogs(mod, auditUserFilter, auditSearchQuery);
+                        setAuditModuleFilter(mod.id);
+                        loadAuditLogs(mod.id, auditUserFilter, auditSearchQuery);
                       }}
                     >
-                      {mod === '' ? 'Todos os Registros' : mod === 'FLEET' ? 'Frotas & Viaturas' : mod === 'MISSIONS' ? 'Missões' : mod === 'TEAMS' ? 'Equipes' : mod}
+                      {mod.label}
                     </button>
                   ))}
                 </div>
 
-                {/* Linha 2: Barra de Ferramentas com Filtro por Colaborador & Busca Textual */}
                 <div className="audit-toolbar-row">
                   <div className="audit-collab-filter">
                     <User size={14} className="audit-toolbar-icon" />
@@ -1387,22 +1290,32 @@ export default function SettingsModal({
                 )}
               </div>
             )}
-
           </div>
         </div>
 
-        {/* ---- Rodapé Global com Salvar ---- */}
+        {/* ---- Rodapé Global ---- */}
         <div className="settings-footer">
           <span className="settings-footer-hint">
-            As configurações são aplicadas imediatamente e salvas localmente no dispositivo.
+            As alterações são aplicadas em tempo real e sincronizadas com o servidor MySQL.
           </span>
           <div className="settings-footer-actions">
-            <button className="btn-secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn-secondary" onClick={onClose}>
+              Cancelar
+            </button>
             <button
+              type="button"
               className={`btn-primary ${saveSuccess ? 'btn-success-pulse' : ''}`}
               onClick={handleSave}
             >
-              {saveSuccess ? <><Check size={15} /> Salvo!</> : <><Save size={15} /> Salvar Configurações</>}
+              {saveSuccess ? (
+                <>
+                  <Check size={15} /> Salvo!
+                </>
+              ) : (
+                <>
+                  <Save size={15} /> Salvar Configurações
+                </>
+              )}
             </button>
           </div>
         </div>
