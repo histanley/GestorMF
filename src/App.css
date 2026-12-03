@@ -41771,14 +41771,16 @@ body.light-theme .kpi-card.kpi-red {
 }
 
 .rc-contract-meta-card {
+  width: 100%;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
 }
 
 .rc-meta-type-tag {
