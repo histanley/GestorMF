@@ -70159,3 +70159,42 @@ body.light-theme .pmc-xray-chip.chip-orange {
   color: #c2410c;
   border-color: #fb923c;
 }
+
+/* === ADMIN CENTER HEADER WATERMARK === */
+.admin-center-header {
+  position: relative;
+  overflow: hidden;
+}
+
+.admin-center-header .ach-left,
+.admin-center-header .ach-kpi-strip {
+  position: relative;
+  z-index: 1;
+}
+
+.ach-header-watermark {
+  position: absolute;
+  top: -12px;
+  right: 26px;
+  color: rgba(251, 191, 36, 0.08);
+  pointer-events: none;
+  transform: rotate(10deg);
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.light-theme .ach-header-watermark,
+[data-theme="light"] .ach-header-watermark {
+  color: rgba(217, 119, 6, 0.09);
+}
+
+@media (max-width: 768px) {
+  .ach-header-watermark {
+    top: -8px;
+    right: -14px;
+    opacity: 0.7;
+    transform: rotate(10deg) scale(0.76);
+  }
+}

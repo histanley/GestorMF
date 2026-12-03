@@ -35,6 +35,7 @@ import {
   LayoutGrid,
   List,
   Kanban,
+  Scale,
 } from 'lucide-react';
 import TeamPayoutsDashboard from './TeamPayoutsDashboard';
 import TeamPerformanceRanking from './TeamPerformanceRanking';
@@ -894,6 +895,9 @@ export default function AdminCenter({
       {/* 1. CABEÇALHO DA CENTRAL DO ADMINISTRADOR                       */}
       {/* ============================================================== */}
       <div className="admin-center-header">
+        <div className="ach-header-watermark" aria-hidden="true">
+          <Scale size={156} strokeWidth={1.35} />
+        </div>
         <div className="ach-left">
           <div className="ach-badge">
             <ShieldCheck size={14} /> CENTRAL ADMINISTRATIVA &amp; DIRETORIA
