@@ -18,6 +18,7 @@ import {
   TrendingDown,
   TrendingUp,
   CreditCard,
+  Zap,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
@@ -57,12 +58,13 @@ export default function FinancialOfficialStatementModal({
   monthLabel = 'Novembro de 2026',
   financialSummary = {},
   financialEntries = [],
+  statementMissions = [],
+  autoAction = null,
   currentUser = null,
   onClose,
 }) {
-  if (!collaborator) return null;
-
   const sheetRef = useRef(null);
+  const didAutoActionRef = useRef(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
@@ -135,6 +137,36 @@ export default function FinancialOfficialStatementModal({
     }
   }, []);
 
+  // Missões completas com ênfase em Hora Extra (ordenadas destacando horas extras / cronologia)
+  const overtimeStats = useMemo(() => {
+    const list = Array.isArray(statementMissions) ? statementMissions : [];
+    const overtimeList = list.filter(
+      (m) => m.remunerationType === 'off_hours' && ((m.offHoursWorked || 0) + (m.extraHoursApproved || 0) > 0) && m.isCompleted
+    );
+    const totalOvertimeHours = overtimeList.reduce(
+      (acc, m) => acc + (m.offHoursWorked || 0) + (m.extraHoursApproved || 0),
+      0
+    );
+    const totalOvertimeVal = overtimeList.reduce((acc, m) => acc + (Number(m.itemAmount) || 0), 0);
+    return {
+      hasAllMissions: list.length > 0,
+      allCount: list.length,
+      overtimeCount: overtimeList.length,
+      totalOvertimeHours: Number(totalOvertimeHours.toFixed(1)),
+      totalOvertimeVal: Number(totalOvertimeVal.toFixed(2)),
+    };
+  }, [statementMissions]);
+
+  const debitEntries = useMemo(
+    () => (financialEntries || []).filter((e) => e.type === 'debit'),
+    [financialEntries]
+  );
+
+  const carryoverEntries = useMemo(
+    () => (financialEntries || []).filter((e) => e.type === 'credit' && e.category === 'carryover'),
+    [financialEntries]
+  );
+
   // Impressão nativa A4
   const handlePrint = () => {
     if (!sheetRef.current) return;
@@ -147,7 +179,7 @@ export default function FinancialOfficialStatementModal({
     }, 1500);
   };
 
-  // Download do arquivo PDF em alta definição
+  // Download do arquivo PDF em alta definição com suporte multipágina A4
   const handleDownloadPdf = async () => {
     if (!sheetRef.current || isDownloadingPdf) return;
     setIsDownloadingPdf(true);
@@ -155,7 +187,7 @@ export default function FinancialOfficialStatementModal({
     try {
       const element = sheetRef.current;
 
-      // Garantir carregamento das imagens antes da captura
+      // Garantir carregamento das imagens (incluindo logo e QR Code sistêmico) antes da captura
       const images = Array.from(element.querySelectorAll('img'));
       await Promise.all(
         images.map((img) => {
@@ -175,20 +207,32 @@ export default function FinancialOfficialStatementModal({
         backgroundColor: '#ffffff',
       });
 
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const imgData = canvas.toDataURL('image/jpeg', 0.96);
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
 
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const imgHeight = (canvas.height * pageWidth) / canvas.width;
 
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      while (heightLeft > 2) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
 
       const cleanName = (collaborator.name || 'Colaborador').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const filename = `Extrato_Financeiro_${cleanName}_${monthKey}.pdf`;
+      const filename = `RaioX_Oficial_${cleanName}_${monthKey}.pdf`;
 
       pdf.save(filename);
 
@@ -199,12 +243,25 @@ export default function FinancialOfficialStatementModal({
       });
     } catch (err) {
       console.error('Erro na exportação para PDF:', err);
-      // Fallback para impressão se o canvas falhar
       window.print();
     } finally {
       setIsDownloadingPdf(false);
     }
   };
+
+  // Disparo automático quando aberto diretamente pelos botões "Baixar PDF" ou "Imprimir" do Raio-X
+  useEffect(() => {
+    if (!autoAction || !qrCodeDataUrl || didAutoActionRef.current) return;
+    didAutoActionRef.current = true;
+    const timer = setTimeout(() => {
+      if (autoAction === 'pdf') {
+        handleDownloadPdf();
+      } else if (autoAction === 'print') {
+        handlePrint();
+      }
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [autoAction, qrCodeDataUrl]);
 
   // Envio oficial do resumo formatado via WhatsApp
   const handleShareWhatsApp = async () => {
@@ -278,6 +335,8 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
   };
 
   const isPaid = Boolean(financialSummary.isPaid);
+
+  if (!collaborator) return null;
 
   return (
     <div
@@ -456,63 +515,267 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
             </div>
           </div>
 
-          {/* Tabela Oficial de Discriminação dos Lançamentos */}
+          {/* Tabela Oficial de Discriminação: Todas as Missões (ênfase em Hora Extra) ou Lançamentos */}
           <div className="rc-items-section">
-            <div className="rc-section-title" style={{ marginBottom: 6 }}>
-              <Receipt size={14} /> Discriminação de Diárias, Horas Extras, Cachês e Deduções
-            </div>
-            <table className="rc-items-table">
-              <thead>
-                <tr>
-                  <th style={{ width: '42%' }}>Descrição do Serviço / Pauta / Missão</th>
-                  <th style={{ width: '13%' }}>Data</th>
-                  <th style={{ width: '25%' }}>Categoria / Memória de Cálculo</th>
-                  <th style={{ width: '8%', textAlign: 'center' }}>Tipo</th>
-                  <th style={{ width: '12%', textAlign: 'right' }}>Valor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {financialEntries && financialEntries.length > 0 ? (
-                  financialEntries.map((item, idx) => (
-                    <tr key={item.id || idx}>
-                      <td>
-                        <strong>{item.title}</strong>
-                        {item.missionCode && (
-                          <span className="rc-table-cat"> • {item.missionCode}</span>
-                        )}
-                        {item.detail && (
-                          <div className="rc-table-asset-sub">{item.detail}</div>
-                        )}
-                      </td>
-                      <td>{formatDateBR(item.date)}</td>
-                      <td>
-                        <span style={{ fontWeight: 600 }}>{item.categoryLabel || item.category}</span>
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        {item.type === 'credit' ? (
-                          <span style={{ color: '#16a34a', fontWeight: 800 }}>Crédito (+)</span>
-                        ) : (
-                          <span style={{ color: '#e11d48', fontWeight: 800 }}>Débito (-)</span>
-                        )}
-                      </td>
-                      <td style={{ textAlign: 'right', fontWeight: 700 }}>
-                        {item.type === 'credit' ? (
-                          <span style={{ color: '#16a34a' }}>+ {formatCurrency(item.amount)}</span>
-                        ) : (
-                          <span style={{ color: '#e11d48' }}>- {formatCurrency(item.amount)}</span>
-                        )}
-                      </td>
+            {overtimeStats.hasAllMissions ? (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                    marginBottom: 8,
+                  }}
+                >
+                  <div className="rc-section-title" style={{ marginBottom: 0 }}>
+                    <Receipt size={14} /> Relatório Completo de Missões ({overtimeStats.allCount}) • Ênfase em Horas Extras
+                  </div>
+                  {overtimeStats.overtimeCount > 0 && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 10px',
+                        borderRadius: '9999px',
+                        background: '#fef3c7',
+                        border: '1px solid #f59e0b',
+                        color: '#92400e',
+                        fontSize: '0.73rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      <Zap size={12} />
+                      <span>
+                        {overtimeStats.overtimeCount} missão(ões) com Hora Extra • {overtimeStats.totalOvertimeHours}h ({formatCurrency(overtimeStats.totalOvertimeVal)})
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <table className="rc-items-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '36%' }}>Missão / Pauta &amp; Horário</th>
+                      <th style={{ width: '12%' }}>Data</th>
+                      <th style={{ width: '16%' }}>Função</th>
+                      <th style={{ width: '24%' }}>Apuração / Regra</th>
+                      <th style={{ width: '12%', textAlign: 'right' }}>Valor</th>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: '16px', color: '#64748b' }}>
-                      Nenhum lançamento operacional registrado para esta competência.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {statementMissions.map((mis, idx) => {
+                      const totalH = (mis.offHoursWorked || 0) + (mis.extraHoursApproved || 0);
+                      const isOvertime = mis.remunerationType === 'off_hours' && totalH > 0;
+                      const isDaily = mis.remunerationType === 'daily';
+                      const isCustom = mis.remunerationType === 'custom';
+                      const amountVal = Number(mis.itemAmount) || 0;
+
+                      return (
+                        <tr
+                          key={mis.id || idx}
+                          style={
+                            isOvertime
+                              ? {
+                                  backgroundColor: '#fffbeb',
+                                  boxShadow: 'inset 3px 0 0 #f59e0b',
+                                }
+                              : !mis.isCompleted
+                                ? { opacity: 0.72, backgroundColor: '#f8fafc' }
+                                : undefined
+                          }
+                        >
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong style={{ color: isOvertime ? '#92400e' : '#0f172a' }}>{mis.description}</strong>
+                              {mis.code && <span className="rc-table-cat">#{mis.code}</span>}
+                              {isOvertime && (
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                    background: '#f59e0b',
+                                    color: '#ffffff',
+                                    fontSize: '0.66rem',
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  ⚡ HORA EXTRA (+{totalH}h)
+                                </span>
+                              )}
+                              {!mis.isCompleted && (
+                                <span
+                                  style={{
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                    background: '#e2e8f0',
+                                    color: '#475569',
+                                    fontSize: '0.65rem',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  Agendada (Não Homologada)
+                                </span>
+                              )}
+                            </div>
+                            <div className="rc-table-asset-sub">
+                              Horário: {mis.departureTime || '--:--'} às {mis.returnTimeEstimated || '--:--'}
+                              {mis.locationName ? ` • ${mis.locationName}` : ''}
+                            </div>
+                          </td>
+                          <td>
+                            {formatDateBR(mis.date)}
+                            {mis.isMultiDay && mis.endDate ? ` a ${formatDateBR(mis.endDate)}` : ''}
+                          </td>
+                          <td style={{ fontSize: '0.76rem', color: '#334155', fontWeight: 600 }}>
+                            {mis.roleInMission || 'Equipe'}
+                          </td>
+                          <td>
+                            {isOvertime ? (
+                              <span style={{ color: '#b45309', fontWeight: 800, fontSize: '0.76rem' }}>
+                                ⚡ {totalH.toFixed(1)}h extras @ {formatCurrency(mis.effectiveHourlyRate || 50)}/h
+                              </span>
+                            ) : isDaily ? (
+                              <span style={{ color: '#0e7490', fontWeight: 700, fontSize: '0.76rem' }}>
+                                📅 {mis.daysCount || 1} Diária(s) @ {formatCurrency(mis.effectiveDailyRate || 200)}
+                              </span>
+                            ) : isCustom ? (
+                              <span style={{ color: '#7e22ce', fontWeight: 700, fontSize: '0.76rem' }}>
+                                🎯 Personalizada / Cachê
+                              </span>
+                            ) : mis.isOnlyEditor ? (
+                              <span style={{ color: '#64748b', fontSize: '0.74rem' }}>
+                                🎬 Pós-Produção na Base (0h extra)
+                              </span>
+                            ) : (
+                              <span style={{ color: '#64748b', fontSize: '0.74rem' }}>
+                                Expediente Comercial (0h extra)
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ textAlign: 'right', fontWeight: isOvertime || amountVal > 0 ? 800 : 500 }}>
+                            {!mis.isCompleted ? (
+                              <span style={{ color: '#94a3b8', fontSize: '0.74rem' }}>
+                                Prev. {formatCurrency(amountVal)}
+                              </span>
+                            ) : amountVal > 0 ? (
+                              <span style={{ color: isOvertime ? '#b45309' : '#16a34a' }}>
+                                + {formatCurrency(amountVal)}
+                              </span>
+                            ) : (
+                              <span style={{ color: '#94a3b8' }}>R$ 0,00</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {carryoverEntries.map((item, idx) => (
+                      <tr key={item.id || `carry-${idx}`} style={{ backgroundColor: '#fff7ed', boxShadow: 'inset 3px 0 0 #ea580c' }}>
+                        <td>
+                          <strong style={{ color: '#9a3412' }}>{item.title}</strong>
+                          {item.missionCode && <span className="rc-table-cat"> • {item.missionCode}</span>}
+                          {item.detail && <div className="rc-table-asset-sub">{item.detail}</div>}
+                        </td>
+                        <td>{formatDateBR(item.date)}</td>
+                        <td style={{ fontSize: '0.76rem', fontWeight: 700, color: '#9a3412' }}>Saldo Anterior</td>
+                        <td style={{ fontSize: '0.76rem', fontWeight: 700, color: '#c2410c' }}>Transporte Fechamento Dia 05</td>
+                        <td style={{ textAlign: 'right', fontWeight: 800, color: '#ea580c' }}>
+                          + {formatCurrency(item.amount)}
+                        </td>
+                      </tr>
+                    ))}
+
+                    {debitEntries.map((item, idx) => (
+                      <tr key={item.id || `adv-${idx}`} style={{ backgroundColor: '#fff1f2' }}>
+                        <td>
+                          <strong style={{ color: '#9f1239' }}>{item.title}</strong>
+                          {item.missionCode && <span className="rc-table-cat"> • {item.missionCode}</span>}
+                          {item.detail && <div className="rc-table-asset-sub">{item.detail}</div>}
+                        </td>
+                        <td>{formatDateBR(item.date)}</td>
+                        <td style={{ fontSize: '0.76rem', fontWeight: 700, color: '#be123c' }}>Dedução</td>
+                        <td style={{ fontSize: '0.76rem', color: '#be123c' }}>Vale / Adiantamento</td>
+                        <td style={{ textAlign: 'right', fontWeight: 800, color: '#e11d48' }}>
+                          - {formatCurrency(item.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            ) : (
+              <>
+                <div className="rc-section-title" style={{ marginBottom: 6 }}>
+                  <Receipt size={14} /> Discriminação de Diárias, Horas Extras, Cachês e Deduções
+                </div>
+                <table className="rc-items-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '42%' }}>Descrição do Serviço / Pauta / Missão</th>
+                      <th style={{ width: '13%' }}>Data</th>
+                      <th style={{ width: '25%' }}>Categoria / Memória de Cálculo</th>
+                      <th style={{ width: '8%', textAlign: 'center' }}>Tipo</th>
+                      <th style={{ width: '12%', textAlign: 'right' }}>Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {financialEntries && financialEntries.length > 0 ? (
+                      financialEntries.map((item, idx) => {
+                        const isOvertimeEntry = item.category === 'hours';
+                        return (
+                          <tr
+                            key={item.id || idx}
+                            style={isOvertimeEntry ? { backgroundColor: '#fffbeb', boxShadow: 'inset 3px 0 0 #f59e0b' } : undefined}
+                          >
+                            <td>
+                              <strong>{item.title}</strong>
+                              {item.missionCode && (
+                                <span className="rc-table-cat"> • {item.missionCode}</span>
+                              )}
+                              {item.detail && (
+                                <div className="rc-table-asset-sub">{item.detail}</div>
+                              )}
+                            </td>
+                            <td>{formatDateBR(item.date)}</td>
+                            <td>
+                              <span style={{ fontWeight: 700, color: isOvertimeEntry ? '#b45309' : undefined }}>
+                                {isOvertimeEntry ? '⚡ ' : ''}{item.categoryLabel || item.category}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              {item.type === 'credit' ? (
+                                <span style={{ color: '#16a34a', fontWeight: 800 }}>Crédito (+)</span>
+                              ) : (
+                                <span style={{ color: '#e11d48', fontWeight: 800 }}>Débito (-)</span>
+                              )}
+                            </td>
+                            <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                              {item.type === 'credit' ? (
+                                <span style={{ color: isOvertimeEntry ? '#b45309' : '#16a34a' }}>+ {formatCurrency(item.amount)}</span>
+                              ) : (
+                                <span style={{ color: '#e11d48' }}>- {formatCurrency(item.amount)}</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan="5" style={{ textAlign: 'center', padding: '16px', color: '#64748b' }}>
+                          Nenhum lançamento operacional registrado para esta competência.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </>
+            )}
           </div>
 
           {/* Resumo Financeiro & Totais */}
@@ -555,6 +818,12 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
                 <div className="rc-fin-row" style={{ fontSize: '0.74rem', color: '#64748b' }}>
                   <span>Cachês / Fixos ({financialSummary.totalCustomCount || 0}):</span>
                   <span>{formatCurrency(financialSummary.totalCustomVal)}</span>
+                </div>
+              )}
+              {Number(financialSummary.previousBalanceAmount) > 0 && (
+                <div className="rc-fin-row" style={{ fontSize: '0.74rem', color: '#c2410c', fontWeight: 700 }}>
+                  <span>Saldo Mês Anterior ({financialSummary.previousBalanceLabel || 'Anterior'}):</span>
+                  <span>+ {formatCurrency(financialSummary.previousBalanceAmount)}</span>
                 </div>
               )}
               {Number(financialSummary.totalAdvancesVal) > 0 && (

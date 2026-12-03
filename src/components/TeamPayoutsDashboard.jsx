@@ -33,6 +33,7 @@ import {
   Plus,
   Receipt,
   Wallet,
+  Download,
 } from 'lucide-react';
 import MissionDetailModal from './MissionDetailModal';
 import SalaryAdvancesModal from './SalaryAdvancesModal';
@@ -207,6 +208,7 @@ export default function TeamPayoutsDashboard({
   const [editingRatesMember, setEditingRatesMember] = useState(null);
   const [viewingStatementMember, setViewingStatementMember] = useState(null);
   const [officialStatementMember, setOfficialStatementMember] = useState(null);
+  const [officialAutoAction, setOfficialAutoAction] = useState(null);
   const [isPayrollOfficialModalOpen, setIsPayrollOfficialModalOpen] = useState(false);
   const [statementFilter, setStatementFilter] = useState('all'); // 'all' | 'extra_hours' | 'daily' | 'commercial' | 'scheduled'
   const [copiedPixMemberId, setCopiedPixMemberId] = useState(null);
@@ -1037,6 +1039,17 @@ export default function TeamPayoutsDashboard({
       hasAdvances ? `🎟️ *(-) Vales / Adiantamentos:* -${formatBRL(member.totalAdvancesAmount)} (${member.advancesCount} vale${member.advancesCount === 1 ? '' : 's'})` : null,
       `💰 *Total Líquido a Pagar:* ${formatBRL(member.netAmount !== undefined ? member.netAmount : member.totalAmount)}`,
       member.pixKey ? `💳 *Chave PIX:* ${member.pixKey}` : null,
+      (() => {
+        const otMissions = (member.statementMissions || []).filter(
+          (mis) => mis.remunerationType === 'off_hours' && ((mis.offHoursWorked || 0) + (mis.extraHoursApproved || 0) > 0) && mis.isCompleted
+        );
+        if (otMissions.length === 0) return null;
+        const otLines = otMissions.slice(0, 10).map((mis) => {
+          const th = ((mis.offHoursWorked || 0) + (mis.extraHoursApproved || 0)).toFixed(1);
+          return `  ⚡ [${formatDateBR(mis.date)}] ${mis.description} (+${th}h = ${formatBRL(mis.itemAmount)})`;
+        }).join('\n');
+        return `---------------------------------------\n⚡ *Missões com Hora Extra (${otMissions.length}):*\n${otLines}`;
+      })(),
       `---------------------------------------`,
       isPaid
         ? `Status: *✅ HORAS ZERADAS & PAGAS* (Quitado)`
@@ -1107,6 +1120,7 @@ export default function TeamPayoutsDashboard({
       monthLabel,
       financialSummary: summary,
       financialEntries: entries,
+      statementMissions: m.statementMissions || [],
     };
   }, [officialStatementMember, missions, selectedMonth, monthLabel, closures, closuresByMonth, advancesMap, advancesByMonth]);
 
@@ -1802,17 +1816,50 @@ export default function TeamPayoutsDashboard({
                     {viewingStatementMember.name} • {viewingStatementMember.role || 'Colaborador'} • {monthLabel}
                   </span>
                 </div>
-                <div className="statement-header-actions no-print" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div className="statement-header-actions no-print rc-topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="btn-statement-print-top"
-                    onClick={handlePrintStatement}
-                    title="Imprimir Raio-X / Extrato do Colaborador (A4 / PDF)"
+                    className="rc-action-btn rc-action-whatsapp"
+                    onClick={() => handleShareWhatsApp(viewingStatementMember)}
+                    title="Enviar demonstrativo com horas extras no WhatsApp do colaborador"
+                  >
+                    <Share2 size={15} />
+                    <span>WhatsApp</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rc-action-btn rc-action-download"
+                    onClick={() => {
+                      setOfficialAutoAction('pdf');
+                      setOfficialStatementMember(viewingStatementMember);
+                    }}
+                    title="Gerar e baixar PDF oficial timbrado com todas as missões e assinatura sistêmica"
+                  >
+                    <Download size={15} />
+                    <span>Baixar PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rc-action-btn rc-action-print"
+                    onClick={() => {
+                      setOfficialAutoAction('print');
+                      setOfficialStatementMember(viewingStatementMember);
+                    }}
+                    title="Visualizar e imprimir Documento Oficial A4 (modelo MegaFilmes com assinatura sistêmica)"
                   >
                     <Printer size={15} />
                     <span>Imprimir</span>
                   </button>
-                  <button className="modal-close" onClick={() => setViewingStatementMember(null)} title="Fechar Janela">✕</button>
+                  <button
+                    type="button"
+                    className="rc-action-btn rc-action-close"
+                    onClick={() => setViewingStatementMember(null)}
+                    title="Fechar Janela"
+                    aria-label="Fechar"
+                  >
+                    <X size={16} />
+                    <span>Fechar</span>
+                  </button>
                 </div>
               </div>
 
@@ -2471,8 +2518,13 @@ export default function TeamPayoutsDashboard({
           monthLabel={officialStatementData.monthLabel}
           financialSummary={officialStatementData.financialSummary}
           financialEntries={officialStatementData.financialEntries}
+          statementMissions={officialStatementData.statementMissions}
+          autoAction={officialAutoAction}
           currentUser={currentUser}
-          onClose={() => setOfficialStatementMember(null)}
+          onClose={() => {
+            setOfficialStatementMember(null);
+            setOfficialAutoAction(null);
+          }}
         />
       )}
 
