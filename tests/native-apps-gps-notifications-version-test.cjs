@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-console.log('--- TEST: Aplicativos Nativos - GPS Contínuo, Notificações e Versionamento v7.5.0 ---');
+console.log('--- TEST: Aplicativos Nativos - GPS Contínuo, Notificações e Versionamento v8.5.0 ---');
 
 const mapViewPath = path.resolve(__dirname, '../src/components/MapView.jsx');
 const notifPath = path.resolve(__dirname, '../src/utils/notifications.js');
@@ -65,25 +65,25 @@ assert(
 );
 console.log('✅ 3. Detecção de localização unificada via GPS nativo em modais de configuração e mapa.');
 
-// 4. Validar sincronização de versão Android (v7.5.0, code 750)
+// 4. Validar sincronização de versão Android (v8.5.0, code 850)
 assert(
-  androidGradleContent.includes('versionCode 750') &&
-  androidGradleContent.includes('versionName "7.5.0"'),
-  'android/app/build.gradle deve estar configurado com versionCode 750 e versionName 7.5.0'
+  androidGradleContent.includes('versionCode 850') &&
+  androidGradleContent.includes('versionName "8.5.0"'),
+  'android/app/build.gradle deve estar configurado com versionCode 850 e versionName 8.5.0'
 );
-console.log('✅ 4. Android build.gradle sincronizado com versão 7.5.0 (versionCode 750).');
+console.log('✅ 4. Android build.gradle sincronizado com versão 8.5.0 (versionCode 850).');
 
-// 5. Validar sincronização de versão iOS (MARKETING_VERSION 7.5.0, CURRENT_PROJECT_VERSION 750)
+// 5. Validar sincronização de versão iOS (MARKETING_VERSION 8.5.0, CURRENT_PROJECT_VERSION 850)
 assert(
-  iosPbxprojContent.includes('CURRENT_PROJECT_VERSION = 750;') &&
-  iosPbxprojContent.includes('MARKETING_VERSION = 7.5.0;'),
-  'project.pbxproj deve estar configurado com CURRENT_PROJECT_VERSION = 750 e MARKETING_VERSION = 7.5.0'
+  iosPbxprojContent.includes('CURRENT_PROJECT_VERSION = 850;') &&
+  iosPbxprojContent.includes('MARKETING_VERSION = 8.5.0;'),
+  'project.pbxproj deve estar configurado com CURRENT_PROJECT_VERSION = 850 e MARKETING_VERSION = 8.5.0'
 );
-console.log('✅ 5. iOS project.pbxproj sincronizado com versão 7.5.0 (build 750).');
+console.log('✅ 5. iOS project.pbxproj sincronizado com versão 8.5.0 (build 850).');
 
 // 6. Validar alinhamento com package.json e version.js
-assert.strictEqual(packageJson.version, '7.5.0', 'package.json deve ser 7.5.0');
-assert(versionJsContent.includes("'7.5.0'"), 'version.js deve apontar para 7.5.0');
-console.log('✅ 6. Versão web, pacote e apps nativos 100% alinhados em v7.5.0.');
+assert.strictEqual(packageJson.version, '8.5.0', 'package.json deve ser 8.5.0');
+assert(versionJsContent.includes("'8.5.0'"), 'version.js deve apontar para 8.5.0');
+console.log('✅ 6. Versão web, pacote e apps nativos 100% alinhados em v8.5.0.');
 
 console.log('\n🎉 TODOS OS TESTES DE GPS, NOTIFICAÇÕES E VERSIONAMENTO PASSARAM COM SUCESSO!\n');
