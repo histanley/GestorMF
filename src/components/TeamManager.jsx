@@ -525,8 +525,8 @@ export default function TeamManager({
       return;
     }
 
-    if (adminFormData.password.length < 6) {
-      setAdminError('A senha deve ter no mínimo 6 caracteres.');
+    if (adminFormData.password.length < 8) {
+      setAdminError('A senha deve ter no mínimo 8 caracteres.');
       return;
     }
 
@@ -759,6 +759,8 @@ export default function TeamManager({
       password: account.password,
       requirePassword,
       ignoreUserId: linkedUser?.id,
+      ignoreMemberId: editingMember?.id,
+      systemUsers,
     });
     if (err) {
       setAccountError(err);
@@ -779,8 +781,10 @@ export default function TeamManager({
       return;
     }
 
+    const resolvedUserId = linkedUser?.id || editingMember?.userId || null;
     const memberPayload = {
       ...formData,
+      ...(resolvedUserId ? { userId: resolvedUserId } : {}),
       hourlyRate: Number(formData.hourlyRate ?? 50),
       hourly_rate: Number(formData.hourlyRate ?? 50),
       dailyRate: Number(formData.dailyRate ?? 200),
@@ -800,22 +804,11 @@ export default function TeamManager({
       }
     };
 
-    if (editingMember) {
-      onUpdateMember({ ...editingMember, ...memberPayload });
-    } else {
-      onAddMember(memberPayload);
-    }
-
-    saveMemberAccount(memberPayload, {
-      email: account.email,
-      password: account.password,
-      role: account.accessRole,
-    });
-
-    // Sincroniza diretamente na tabela users do MySQL na HostGator
+    // Sincroniza diretamente na tabela users do MySQL na HostGator antes de fechar
+    let syncedUserId = resolvedUserId;
     try {
       if (linkedUser && linkedUser.id) {
-        await apiUpdateUser(linkedUser.id, {
+        const res = await apiUpdateUser(linkedUser.id, {
           name: formData.name.trim(),
           email: account.email.trim(),
           password: account.password || undefined,
@@ -824,8 +817,12 @@ export default function TeamManager({
           department: formData.company || 'MegaFilmes',
           phone: formData.phone || '',
         });
+        if (res && res.success === false && res.error) {
+          setAccountError(res.error);
+          return;
+        }
       } else {
-        await apiCreateUser({
+        const res = await apiCreateUser({
           name: formData.name.trim(),
           email: account.email.trim(),
           password: account.password,
@@ -834,10 +831,35 @@ export default function TeamManager({
           department: formData.company || 'MegaFilmes',
           phone: formData.phone || '',
         });
+        if (res && res.success === false && res.error) {
+          setAccountError(res.error);
+          return;
+        }
+        if (res?.user?.id) {
+          syncedUserId = res.user.id;
+        }
       }
     } catch (apiErr) {
+      if (apiErr?.status >= 400 && apiErr?.status < 500 && apiErr?.message) {
+        setAccountError(apiErr.message);
+        return;
+      }
       console.warn('Sincronização MySQL da conta do usuário executará em fallback:', apiErr);
     }
+
+    const finalPayload = syncedUserId ? { ...memberPayload, userId: syncedUserId } : memberPayload;
+    if (editingMember) {
+      onUpdateMember({ ...editingMember, ...finalPayload });
+    } else {
+      onAddMember(finalPayload);
+    }
+
+    saveMemberAccount(finalPayload, {
+      email: account.email,
+      password: account.password,
+      role: account.accessRole,
+      userId: syncedUserId,
+    });
 
     setAccountsVersion((v) => v + 1);
     setShowMemberModal(false);
@@ -2249,7 +2271,7 @@ export default function TeamManager({
                           type={showPassword ? 'text' : 'password'}
                           autoComplete="new-password"
                           required={!linkedAccountExists}
-                          placeholder={linkedAccountExists ? 'Deixe em branco para manter' : 'Mínimo 6 caracteres'}
+                          placeholder={linkedAccountExists ? 'Deixe em branco para manter' : 'Mínimo 8 caracteres'}
                           value={account.password}
                           onChange={(e) => {
                             setAccount({ ...account, password: e.target.value });

@@ -489,6 +489,17 @@ if ($method === 'POST' && $action === 'update_user') {
     }
 
     $name = trim($input['name'] ?? $target['name']);
+    $newEmail = isset($input['email']) ? strtolower(trim((string) $input['email'])) : strtolower(trim((string) $target['email']));
+    if (empty($newEmail) || !filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+        jsonResponse(['success' => false, 'error' => 'Informe um e-mail válido.'], 400);
+    }
+    if ($newEmail !== strtolower(trim((string) $target['email']))) {
+        $stmtDup = $db->prepare("SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?");
+        $stmtDup->execute([$newEmail, $targetId]);
+        if ($stmtDup->fetch()) {
+            jsonResponse(['success' => false, 'error' => 'Já existe um usuário cadastrado com este e-mail.'], 400);
+        }
+    }
     $title = trim($input['title'] ?? '');
     $department = trim($input['department'] ?? '');
     $phone = trim($input['phone'] ?? '');
@@ -521,13 +532,13 @@ if ($method === 'POST' && $action === 'update_user') {
             jsonResponse(['success' => false, 'error' => $passErr], 400);
         }
         $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 11]);
-        $stmtUp = $db->prepare("UPDATE users SET name = ?, password_hash = ?, role = ?, title = ?, department = ?, phone = ? WHERE id = ?");
-        $stmtUp->execute([$name, $hash, $roleToSet, $title, $department, $phone, $targetId]);
+        $stmtUp = $db->prepare("UPDATE users SET name = ?, email = ?, password_hash = ?, role = ?, title = ?, department = ?, phone = ? WHERE id = ?");
+        $stmtUp->execute([$name, $newEmail, $hash, $roleToSet, $title, $department, $phone, $targetId]);
         // Revoga sessões antigas deste usuário ao ter a senha resetada
         revokeAllUserSessions($db, $targetId);
     } else {
-        $stmtUp = $db->prepare("UPDATE users SET name = ?, role = ?, title = ?, department = ?, phone = ? WHERE id = ?");
-        $stmtUp->execute([$name, $roleToSet, $title, $department, $phone, $targetId]);
+        $stmtUp = $db->prepare("UPDATE users SET name = ?, email = ?, role = ?, title = ?, department = ?, phone = ? WHERE id = ?");
+        $stmtUp->execute([$name, $newEmail, $roleToSet, $title, $department, $phone, $targetId]);
     }
 
     logAudit('UPDATE_USER', 'USERS', $targetId, "Atualizou dados do usuário {$name}.", $auth['id'], $auth['name']);

@@ -222,31 +222,67 @@ export function findUserByMemberId(memberId, memberName = '') {
 }
 
 // Valida dados de acesso. Retorna mensagem de erro ou null.
-export function validateAccountData({ email, password, requirePassword, ignoreUserId }) {
+export function validateAccountData({
+  email,
+  password,
+  requirePassword,
+  ignoreUserId = null,
+  ignoreMemberId = null,
+  systemUsers = null,
+}) {
   if (!isValidEmail(email)) return 'Informe um e-mail válido.';
   const normalized = normalizeEmail(email);
-  const duplicated = getStoredUsers().some(
-    (u) => normalizeEmail(u.email) === normalized && u.id !== ignoreUserId
+
+  const isSameAccount = (u) => {
+    if (!u) return false;
+    if (ignoreUserId && String(u.id || '') === String(ignoreUserId)) return true;
+    if (
+      ignoreMemberId &&
+      (String(u.memberId || '') === String(ignoreMemberId) ||
+        String(u.linked_member_id || '') === String(ignoreMemberId))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  // Quando a lista autoritativa do MySQL (systemUsers) está disponível, valida contra ela;
+  // caso contrário (offline/cache), valida contra o localStorage ignorando o próprio colaborador.
+  const userPool = Array.isArray(systemUsers) && systemUsers.length > 0
+    ? systemUsers
+    : getStoredUsers();
+
+  const duplicated = userPool.some(
+    (u) => normalizeEmail(u.email) === normalized && !isSameAccount(u)
   );
   if (duplicated) return 'Já existe um usuário cadastrado com este e-mail.';
-  if (requirePassword && (!password || password.length < 6)) {
-    return 'A senha deve ter no mínimo 6 caracteres.';
+
+  if (requirePassword && (!password || password.length < 8)) {
+    return 'A senha deve ter no mínimo 8 caracteres.';
   }
-  if (!requirePassword && password && password.length < 6) {
-    return 'A nova senha deve ter no mínimo 6 caracteres.';
+  if (!requirePassword && password && password.length < 8) {
+    return 'A nova senha deve ter no mínimo 8 caracteres.';
   }
   return null;
 }
 
 // Cria ou atualiza a conta vinculada a um colaborador (sem persistir senha no navegador)
-export function saveMemberAccount(member, { email, role }) {
+export function saveMemberAccount(member, { email, role, userId = null }) {
   const users = getStoredUsers();
-  const existing = users.find((u) => u.memberId === member.id);
+  const normEmail = normalizeEmail(email);
+  const existing = users.find(
+    (u) =>
+      (userId && String(u.id) === String(userId)) ||
+      (member?.id && String(u.memberId) === String(member.id)) ||
+      (normEmail && normalizeEmail(u.email) === normEmail)
+  );
   let saved;
 
   if (existing) {
     saved = {
       ...existing,
+      id: userId || existing.id,
+      memberId: member.id,
       name: member.name,
       email: email.trim(),
       role,
@@ -255,10 +291,16 @@ export function saveMemberAccount(member, { email, role }) {
       title: member.role || existing.title,
     };
     delete saved.password;
-    saveStoredUsers(users.map((u) => (u.id === existing.id ? saved : u)));
+    const deduplicated = users.filter(
+      (u) =>
+        u.id !== existing.id &&
+        String(u.memberId || '') !== String(member.id) &&
+        normalizeEmail(u.email) !== normEmail
+    );
+    saveStoredUsers([...deduplicated, saved]);
   } else {
     saved = {
-      id: 'usr-' + Date.now(),
+      id: userId || ('usr-' + Date.now()),
       memberId: member.id,
       name: member.name,
       email: email.trim(),
@@ -276,7 +318,9 @@ export function saveMemberAccount(member, { email, role }) {
 
   // Mantém a sessão atual sincronizada se o próprio usuário foi alterado
   const current = getCurrentUser();
-  if (current && current.id === saved.id) setCurrentUser(saved);
+  if (current && (current.id === saved.id || (member?.id && current.memberId === member.id))) {
+    setCurrentUser(saved);
+  }
   return saved;
 }
 
