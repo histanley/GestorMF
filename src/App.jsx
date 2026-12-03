@@ -3438,7 +3438,6 @@ export default function App() {
               ) : (
                 /* Se for COLABORADOR: Exibe Meu Espaço */
                 <button
-                  className={`tab-btn ${activeTab === 'me' ? 'active' : ''}`}
                   className={`tab-btn tab-btn-meu-espaco ${activeTab === 'me' ? 'active' : ''}`}
                   onClick={() => setActiveTab('me')}
                   title="Meu Espaço Individual: Horas Extras, Diárias e Funções"
