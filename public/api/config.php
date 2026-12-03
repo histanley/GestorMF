@@ -444,6 +444,14 @@ function requireAuth($allowedRoles = []) {
         jsonResponse(['success' => false, 'error' => 'Sessão expirada por inatividade. Faça login novamente.'], 401);
     }
 
+    // Bloqueio automático de ex-colaboradores (USER/MANAGER sem cadastro ativo na tabela members)
+    $sessionRoleUpper = strtoupper($session['role'] ?? 'USER');
+    if ($sessionRoleUpper !== 'ADMIN' && !hasLinkedCollaboratorRecord($db, $session['id'], $session['name'] ?? '')) {
+        destroyUserSession($db, $token);
+        revokeAllUserSessions($db, $session['id']);
+        jsonResponse(['success' => false, 'error' => 'Acesso revogado: este colaborador foi removido do sistema.'], 401);
+    }
+
     // Validação rigorosa de CSRF em requisições de escrita (POST, PUT, DELETE)
     $reqMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     if (in_array($reqMethod, ['POST', 'PUT', 'DELETE'])) {
@@ -583,6 +591,39 @@ function bumpSyncVersion($reason = '') {
 // ==============================================================================
 // IDENTIDADE ESTRITA, MASCARAMENTO LGPD & MIGRAÇÕES VERSIONADAS (SEG-01, SEG-02, SEG-08, DB-01)
 // ==============================================================================
+
+/**
+ * Verifica se uma conta de usuário possui registro correspondente na tabela members
+ * (por vínculo estrito user_id ou, em legado sem user_id, por nome completo exato).
+ */
+function hasLinkedCollaboratorRecord($db, $userId, $userName = '') {
+    if (empty($userId)) {
+        return false;
+    }
+    try {
+        $stmt = $db->prepare("SELECT id FROM members WHERE user_id = ? LIMIT 1");
+        $stmt->execute([$userId]);
+        if ($stmt->fetch()) {
+            return true;
+        }
+        $cleanName = trim((string)$userName);
+        if ($cleanName !== '') {
+            $stmtName = $db->prepare("
+                SELECT id FROM members
+                WHERE (user_id IS NULL OR user_id = '')
+                  AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+                LIMIT 1
+            ");
+            $stmtName->execute([$cleanName]);
+            if ($stmtName->fetch()) {
+                return true;
+            }
+        }
+    } catch (Exception $e) {
+        error_log('[GestorMF HasLinkedMember Error] ' . $e->getMessage());
+    }
+    return false;
+}
 
 /**
  * Resolve o registro de colaborador (members) associado à conta autenticada (users)

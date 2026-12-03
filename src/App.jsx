@@ -74,6 +74,7 @@ import {
   setCurrentUser as setStoredCurrentUser,
   getStoredUsers,
   logoutUser,
+  removeMemberAccount,
   ROLES,
   ROLE_CONFIG,
   normalizeRole,
@@ -2854,17 +2855,20 @@ export default function App() {
     }
   };
 
-  const handleDeleteMember = async (memId) => {
-    const confirmed = await confirmDialog({
-      title: 'Excluir Colaborador',
-      message: 'Tem certeza que deseja remover este colaborador permanentemente?',
-      description: 'O colaborador deixará de estar disponível para escalas e equipes.',
-      confirmText: 'Sim, Remover',
-      cancelText: 'Cancelar',
-      variant: 'danger',
-    });
-    if (!confirmed) return false;
+  const handleDeleteMember = async (memId, skipConfirm = false) => {
+    if (!skipConfirm) {
+      const confirmed = await confirmDialog({
+        title: 'Excluir Colaborador',
+        message: 'Tem certeza que deseja remover este colaborador permanentemente?',
+        description: 'O colaborador e seu acesso ao sistema serão removidos.',
+        confirmText: 'Sim, Remover',
+        cancelText: 'Cancelar',
+        variant: 'danger',
+      });
+      if (!confirmed) return false;
+    }
 
+    const targetMember = members.find((m) => m.id === memId);
     const previous = members;
     setMembers((prev) => prev.filter((m) => m.id !== memId));
     try {
@@ -2878,6 +2882,7 @@ export default function App() {
         });
         return false;
       }
+      removeMemberAccount(memId, targetMember?.name || '', targetMember?.userId || '');
       return true;
     } catch (e) {
       setMembers(previous);

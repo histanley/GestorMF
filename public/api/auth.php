@@ -42,6 +42,17 @@ if ($method === 'POST' && $action === 'login') {
         jsonResponse(['success' => false, 'error' => 'E-mail ou senha incorretos.'], 401);
     }
 
+    // Impede login de ex-colaboradores (contas USER/MANAGER sem vínculo na tabela members)
+    $loginRoleUpper = strtoupper($user['role'] ?? 'USER');
+    if ($loginRoleUpper !== 'ADMIN' && !hasLinkedCollaboratorRecord($db, $user['id'], $user['name'] ?? '')) {
+        revokeAllUserSessions($db, $user['id']);
+        logAudit('LOGIN_BLOCKED_EX_MEMBER', 'AUTH', $user['id'], "Tentativa de login bloqueada para ex-colaborador excluído ({$user['email']}).", $user['id'], $user['name']);
+        jsonResponse([
+            'success' => false,
+            'error'   => 'Acesso bloqueado: este colaborador foi excluído e não faz mais parte da empresa.'
+        ], 403);
+    }
+
     // Sucesso: limpa tentativas de rate limiting
     clearRateLimit($db, 'login_' . md5($email), $ip);
 
@@ -372,12 +383,23 @@ if ($method === 'POST' && $action === 'logout') {
 if ($method === 'GET' && $action === 'list_users') {
     $auth = requireAuth(['ADMIN', 'MANAGER']);
     // Apenas ADMIN pode visualizar a listagem com outros ADMINS
-    if ($auth['role'] === 'ADMIN') {
-        $stmt = $db->query("SELECT id, name, email, role, title, department, phone, avatar, created_at FROM users ORDER BY role ASC, name ASC");
-    } else {
-        $stmt = $db->query("SELECT id, name, email, role, title, department, phone, avatar, created_at FROM users WHERE role != 'ADMIN' ORDER BY role ASC, name ASC");
-    }
-    $users = $stmt->fetchAll();
+    $roleCondition = ($auth['role'] === 'ADMIN') ? '1=1' : "u.role != 'ADMIN'";
+    $stmt = $db->query("
+        SELECT u.id, u.name, u.email, u.role, u.title, u.department, u.phone, u.avatar, u.created_at,
+               (
+                   SELECT m.id FROM members m
+                   WHERE m.user_id = u.id
+                      OR ((m.user_id IS NULL OR m.user_id = '') AND LOWER(TRIM(m.name)) = LOWER(TRIM(u.name)))
+                   LIMIT 1
+               ) AS linked_member_id
+        FROM users u
+        WHERE {$roleCondition}
+        ORDER BY u.role ASC, u.name ASC
+    ");
+    $users = array_map(function($u) {
+        $u['hasMember'] = !empty($u['linked_member_id']);
+        return $u;
+    }, $stmt->fetchAll());
     jsonResponse(['success' => true, 'users' => $users]);
 }
 
@@ -552,6 +574,10 @@ if ($method === 'POST' && $action === 'delete_user') {
 
     revokeAllUserSessions($db, $targetId);
 
+    try {
+        $db->prepare("UPDATE members SET user_id = NULL WHERE user_id = ?")->execute([$targetId]);
+    } catch (Exception $e) {}
+
     $stmtDel = $db->prepare("DELETE FROM users WHERE id = ?");
     $stmtDel->execute([$targetId]);
 
@@ -561,6 +587,47 @@ if ($method === 'POST' && $action === 'delete_user') {
     jsonResponse([
         'success' => true,
         'message' => "Usuário {$targetUser['name']} excluído com sucesso."
+    ]);
+}
+
+// ------------------------------------------------------------------------------
+// REMOVER TODAS AS CONTAS ÓRFÃS DE EX-COLABORADORES (Apenas Admin)
+// ------------------------------------------------------------------------------
+if ($method === 'POST' && $action === 'purge_orphaned_users') {
+    $auth = requireAuth(['ADMIN']);
+    $stmtOrphans = $db->query("
+        SELECT u.id, u.name, u.email
+        FROM users u
+        WHERE UPPER(u.role) != 'ADMIN'
+          AND NOT EXISTS (
+              SELECT 1 FROM members m
+              WHERE m.user_id = u.id
+                 OR ((m.user_id IS NULL OR m.user_id = '') AND LOWER(TRIM(m.name)) = LOWER(TRIM(u.name)))
+          )
+    ");
+    $orphans = $stmtOrphans->fetchAll();
+    $removed = [];
+
+    foreach ($orphans as $orph) {
+        if ($orph['id'] === $auth['id']) continue;
+        revokeAllUserSessions($db, $orph['id']);
+        $db->prepare("DELETE FROM users WHERE id = ? AND UPPER(role) != 'ADMIN' AND id != ?")
+           ->execute([$orph['id'], $auth['id']]);
+        logAudit('DELETE_USER', 'USERS', $orph['id'], "Conta órfã de ex-colaborador removida: {$orph['name']} ({$orph['email']}).", $auth['id'], $auth['name']);
+        $removed[] = $orph['name'];
+    }
+
+    if (count($removed) > 0) {
+        bumpSyncVersion();
+    }
+
+    jsonResponse([
+        'success' => true,
+        'removedCount' => count($removed),
+        'removedNames' => $removed,
+        'message' => count($removed) > 0
+            ? count($removed) . ' conta(s) órfã(s) removida(s) permanentemente.'
+            : 'Nenhuma conta órfã pendente encontrada.'
     ]);
 }
 

@@ -184,6 +184,13 @@ export async function apiDeleteUser(userId) {
   });
 }
 
+export async function apiPurgeOrphanedUsers() {
+  return await apiRequest('/auth.php?action=purge_orphaned_users', {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+}
+
 export async function apiUpdateUserAvatar(userId, avatar) {
   return await apiRequest('/auth.php?action=update_avatar', {
     method: 'POST',

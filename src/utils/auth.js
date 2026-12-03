@@ -281,11 +281,19 @@ export function saveMemberAccount(member, { email, role }) {
 }
 
 // Remove a conta de acesso vinculada a um colaborador
-export function removeMemberAccount(memberId) {
+export function removeMemberAccount(memberId, memberName = '', linkedUserId = '') {
   const users = getStoredUsers();
-  const target = users.find((u) => u.memberId === memberId);
-  if (!target) return;
-  saveStoredUsers(users.filter((u) => u.id !== target.id));
+  const normName = String(memberName || '').trim().toLowerCase();
+  const filtered = users.filter((u) => {
+    if (!u) return false;
+    if (memberId && u.memberId === memberId) return false;
+    if (linkedUserId && u.id === linkedUserId) return false;
+    if (normName && (u.name || '').trim().toLowerCase() === normName) return false;
+    return true;
+  });
+  if (filtered.length !== users.length) {
+    saveStoredUsers(filtered);
+  }
 }
 
 // Logout do sistema

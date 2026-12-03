@@ -52,6 +52,7 @@ import {
   apiListUsers,
   apiCreateUser,
   apiDeleteUser,
+  apiPurgeOrphanedUsers,
   apiUpdateUserAvatar,
   apiUpdateUser,
   apiGetActiveGpsLocations,
@@ -591,15 +592,49 @@ export default function TeamManager({
   const [account, setAccount] = useState(EMPTY_ACCOUNT);
   const [showPassword, setShowPassword] = useState(false);
   const [accountError, setAccountError] = useState('');
+  const [isPurgingOrphans, setIsPurgingOrphans] = useState(false);
+
+  // Resolve a conta vinculada priorizando os registros reais do MySQL (systemUsers) + userId + fallback localStorage
+  const resolveLinkedUserForMember = (m) => {
+    if (!m) return null;
+    const normName = String(m.name || '').trim().toLowerCase();
+    const normEmail = String(m.email || '').trim().toLowerCase();
+    const sysMatch =
+      (systemUsers || []).find(
+        (u) =>
+          (m.userId && String(u.id) === String(m.userId)) ||
+          (normEmail && String(u.email || '').trim().toLowerCase() === normEmail) ||
+          (normName && String(u.name || '').trim().toLowerCase() === normName)
+      ) || null;
+    if (sysMatch) return sysMatch;
+    return findUserByMemberId(m.id, m.name);
+  };
+
+  // Identifica contas de ex-colaboradores (USER/MANAGER) que permaneceram órfãs na tabela users sem membro correspondente
+  const orphanedCollaboratorUsers = useMemo(() => {
+    if (!isAdmin) return [];
+    return (systemUsers || []).filter((u) => {
+      if (!u || normalizeRole(u.role) === ROLES.ADMIN) return false;
+      if (u.hasMember === true || u.linked_member_id) return false;
+      const uName = String(u.name || '').trim().toLowerCase();
+      const hasLocalMemberMatch = (members || []).some(
+        (m) =>
+          (m.userId && String(m.userId) === String(u.id)) ||
+          (uName && String(m.name || '').trim().toLowerCase() === uName)
+      );
+      return !hasLocalMemberMatch;
+    });
+  }, [isAdmin, systemUsers, members]);
+
   const accountsByMember = React.useMemo(() => {
     const map = {};
     members.forEach((m) => {
-      const linked = findUserByMemberId(m.id, m.name);
+      const linked = resolveLinkedUserForMember(m);
       if (linked) map[m.id] = linked;
     });
     return map;
-  }, [accountsVersion, members]);
-  const linkedAccountExists = !!(editingMember && findUserByMemberId(editingMember.id, editingMember.name));
+  }, [accountsVersion, members, systemUsers]);
+  const linkedAccountExists = !!(editingMember && resolveLinkedUserForMember(editingMember));
 
   // ---- Estado do Gerenciador de Funções ----
   const [newRoleName, setNewRoleName] = useState('');
@@ -698,7 +733,7 @@ export default function TeamManager({
       blockRate: Number(m.blockRate ?? m.block_rate ?? 200),
       pixKey: m.pixKey || m.pix_key || '',
     });
-    const linked = findUserByMemberId(m.id, m.name);
+    const linked = resolveLinkedUserForMember(m);
     setAccount({
       email: linked ? linked.email : (m.email || ''),
       password: '',
@@ -715,7 +750,7 @@ export default function TeamManager({
     if (!formData.name) return;
 
     const memberId = editingMember ? editingMember.id : 'm-' + Date.now();
-    const linkedUser = editingMember ? findUserByMemberId(editingMember.id, editingMember.name) : null;
+    const linkedUser = editingMember ? resolveLinkedUserForMember(editingMember) : null;
 
     // ---- Validação obrigatória da conta de acesso ----
     const requirePassword = !linkedUser;
@@ -809,7 +844,8 @@ export default function TeamManager({
   };
 
   const handleDeleteMemberWithAccount = async (m) => {
-    const linked = findUserByMemberId(m.id, m.name);
+    const linked = resolveLinkedUserForMember(m);
+    const targetUserId = linked?.id || m.userId || null;
     if (linked) {
       if (getCurrentUser()?.id === linked.id) {
         await alertDialog({
@@ -837,23 +873,91 @@ export default function TeamManager({
       message: `Tem certeza que deseja excluir o colaborador ${m.name}?`,
       description: linked
         ? `O membro e seu login de acesso (${linked.email}) serão removidos permanentemente.`
-        : 'O perfil e histórico do colaborador serão removidos do sistema.',
+        : 'O perfil, acesso ao sistema e histórico do colaborador serão removidos permanentemente.',
       confirmText: 'Excluir Colaborador',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
 
     if (confirmed) {
-      onDeleteMember(m.id);
-      if (linked) {
-        removeMemberAccount(m.id);
+      const deleted = await onDeleteMember(m.id, true);
+      if (deleted === false) return;
+
+      removeMemberAccount(m.id, m.name, targetUserId || '');
+      if (targetUserId) {
         try {
-          await apiDeleteUser(linked.id);
+          await apiDeleteUser(targetUserId);
         } catch (delErr) {
-          console.warn('Erro ao excluir usuário na API HostGator:', delErr);
+          // Caso members.php DELETE já tenha removido a conta em cascata, ignora erro benigno
+          console.warn('Sincronização pós-exclusão de usuário:', delErr);
         }
       }
+      await loadSystemUsers();
       setAccountsVersion((v) => v + 1);
+    }
+  };
+
+  const handleDeleteOrphanedUser = async (orphanUser) => {
+    const confirmed = await confirmDialog({
+      title: 'Excluir Conta Órfã',
+      message: `Remover permanentemente o usuário ${orphanUser.name} (${orphanUser.email})?`,
+      description: 'Este usuário não possui colaborador ativo vinculado e será excluído em definitivo do banco de dados.',
+      confirmText: 'Sim, Excluir Usuário',
+      cancelText: 'Cancelar',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    try {
+      const res = await apiDeleteUser(orphanUser.id);
+      if (!res?.success) {
+        throw new Error(res?.error || 'Falha ao excluir conta.');
+      }
+      removeMemberAccount(null, orphanUser.name, orphanUser.id);
+      await loadSystemUsers();
+      setAccountsVersion((v) => v + 1);
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro ao Excluir Conta',
+        message: err.message || 'Não foi possível excluir esta conta.',
+        variant: 'danger',
+      });
+    }
+  };
+
+  const handlePurgeAllOrphanedUsers = async () => {
+    const confirmed = await confirmDialog({
+      title: 'Limpar Contas de Ex-Colaboradores',
+      message: `Deseja excluir definitivamente ${orphanedCollaboratorUsers.length} conta(s) sem vínculo ativo (${orphanedCollaboratorUsers.map((u) => u.name).join(', ')})?`,
+      description: 'Todas as sessões e credenciais dessas contas removidas serão apagadas do MySQL.',
+      confirmText: 'Limpar Contas Órfãs',
+      cancelText: 'Cancelar',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    setIsPurgingOrphans(true);
+    try {
+      const res = await apiPurgeOrphanedUsers();
+      if (!res?.success) {
+        throw new Error(res?.error || 'Erro ao remover contas órfãs.');
+      }
+      orphanedCollaboratorUsers.forEach((u) => removeMemberAccount(null, u.name, u.id));
+      await loadSystemUsers();
+      setAccountsVersion((v) => v + 1);
+      await alertDialog({
+        title: 'Limpeza Concluída',
+        message: res.message || 'Contas órfãs removidas com sucesso.',
+        variant: 'success',
+      });
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro na Limpeza',
+        message: err.message || 'Falha ao limpar contas órfãs.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsPurgingOrphans(false);
     }
   };
 
@@ -960,6 +1064,52 @@ export default function TeamManager({
           ) : null}
         </div>
       </div>
+
+      {/* ---- Alerta de Contas Órfãs de Ex-Colaboradores (ex: colaboradores removidos antes da correção) ---- */}
+      {isAdmin && orphanedCollaboratorUsers.length > 0 && (
+        <div className="team-orphan-users-banner">
+          <div className="tou-header">
+            <div className="tou-title-group">
+              <AlertTriangle size={18} className="tou-icon" />
+              <div>
+                <strong>
+                  {orphanedCollaboratorUsers.length} conta{orphanedCollaboratorUsers.length > 1 ? 's' : ''} de acesso sem colaborador vinculado
+                </strong>
+                <span>
+                  Estes usuários pertenciam a colaboradores já excluídos (login já bloqueado automaticamente no servidor). Você pode removê-los em definitivo da base de usuários:
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-tou-purge-all"
+              onClick={handlePurgeAllOrphanedUsers}
+              disabled={isPurgingOrphans}
+            >
+              <Trash2 size={14} />
+              <span>{isPurgingOrphans ? 'Limpando...' : 'Excluir Todas do Banco'}</span>
+            </button>
+          </div>
+          <div className="tou-list">
+            {orphanedCollaboratorUsers.map((ou) => (
+              <div key={ou.id} className="tou-chip-item">
+                <div className="tou-chip-info">
+                  <strong>{ou.name}</strong>
+                  <small>{ou.email} • {ROLE_CONFIG[normalizeRole(ou.role)]?.label || 'Usuário'}</small>
+                </div>
+                <button
+                  type="button"
+                  className="btn-tou-remove-one"
+                  onClick={() => handleDeleteOrphanedUser(ou)}
+                  title={`Excluir usuário ${ou.name}`}
+                >
+                  <Trash2 size={13} /> Excluir
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ---- Seletor de Subvisão: Equipes vs Administradores ---- */}
       {isAdmin && (

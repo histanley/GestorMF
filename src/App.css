@@ -69493,3 +69493,184 @@ body.platform-android .smart-header-sticky-wrapper,
 body.platform-ios .smart-header-sticky-wrapper {
   display: none !important;
 }
+
+
+/* ========================================================================
+   TEAM MANAGER - ALERTA E LIMPEZA DE CONTAS ORFAOS DE EX-COLABORADORES
+   ======================================================================== */
+
+.team-orphan-users-banner {
+  margin: 0 0 18px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(245, 158, 11, 0.08));
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tou-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tou-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.tou-icon {
+  color: #f87171;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tou-title-group strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #fecaca;
+  margin-bottom: 2px;
+}
+
+.tou-title-group span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.btn-tou-purge-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.btn-tou-purge-all:hover:not(:disabled) {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.btn-tou-purge-all:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tou-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+
+.tou-chip-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.tou-chip-info {
+  min-width: 0;
+}
+
+.tou-chip-info strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tou-chip-info small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-tou-remove-one {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.btn-tou-remove-one:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+body.light-theme .team-orphan-users-banner,
+[data-theme="light"] .team-orphan-users-banner {
+  background: linear-gradient(135deg, #fef2f2, #fffbeb) !important;
+  border-color: #fca5a5 !important;
+}
+
+body.light-theme .tou-title-group strong,
+[data-theme="light"] .tou-title-group strong {
+  color: #b91c1c !important;
+}
+
+body.light-theme .tou-chip-item,
+[data-theme="light"] .tou-chip-item {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+body.light-theme .btn-tou-purge-all,
+[data-theme="light"] .btn-tou-purge-all {
+  background: #fee2e2 !important;
+  border-color: #f87171 !important;
+  color: #b91c1c !important;
+}
+
+body.light-theme .btn-tou-purge-all:hover:not(:disabled),
+[data-theme="light"] .btn-tou-purge-all:hover:not(:disabled) {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+body.light-theme .btn-tou-remove-one,
+[data-theme="light"] .btn-tou-remove-one {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #b91c1c !important;
+}
+
+body.light-theme .btn-tou-remove-one:hover,
+[data-theme="light"] .btn-tou-remove-one:hover {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+}

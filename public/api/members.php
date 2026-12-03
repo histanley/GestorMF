@@ -368,18 +368,75 @@ if ($method === 'DELETE') {
         jsonResponse(['success' => false, 'error' => 'ID do colaborador não informado.'], 400);
     }
 
-    $stmtGet = $db->prepare("SELECT name FROM members WHERE id = ?");
+    $stmtGet = $db->prepare("SELECT id, name, user_id FROM members WHERE id = ?");
     $stmtGet->execute([$id]);
     $mem = $stmtGet->fetch();
 
-    $stmtDel = $db->prepare("DELETE FROM members WHERE id = ?");
-    $stmtDel->execute([$id]);
+    $db->beginTransaction();
+    try {
+        $stmtDel = $db->prepare("DELETE FROM members WHERE id = ?");
+        $stmtDel->execute([$id]);
+
+        // Localiza e remove também a conta de acesso vinculada (se não-ADMIN e não for o próprio usuário)
+        $linkedUserIds = [];
+        if ($mem) {
+            if (!empty($mem['user_id'])) {
+                $stmtChkOther = $db->prepare("SELECT id FROM members WHERE user_id = ? LIMIT 1");
+                $stmtChkOther->execute([$mem['user_id']]);
+                if (!$stmtChkOther->fetch()) {
+                    $linkedUserIds[] = $mem['user_id'];
+                }
+            }
+            if (!empty($mem['name'])) {
+                $stmtByName = $db->prepare("
+                    SELECT u.id
+                    FROM users u
+                    WHERE UPPER(u.role) != 'ADMIN'
+                      AND LOWER(TRIM(u.name)) = LOWER(TRIM(?))
+                      AND NOT EXISTS (SELECT 1 FROM members m2 WHERE m2.user_id = u.id OR LOWER(TRIM(m2.name)) = LOWER(TRIM(u.name)))
+                ");
+                $stmtByName->execute([$mem['name']]);
+                foreach ($stmtByName->fetchAll() as $row) {
+                    if (!empty($row['id']) && !in_array($row['id'], $linkedUserIds, true)) {
+                        $linkedUserIds[] = $row['id'];
+                    }
+                }
+            }
+        }
+
+        $deletedAccountCount = 0;
+        foreach ($linkedUserIds as $uid) {
+            if (empty($uid) || $uid === $user['id']) continue;
+            $stmtU = $db->prepare("SELECT id, name, email, role FROM users WHERE id = ?");
+            $stmtU->execute([$uid]);
+            $uRow = $stmtU->fetch();
+            if ($uRow && strtoupper($uRow['role'] ?? 'USER') !== 'ADMIN') {
+                revokeAllUserSessions($db, $uid);
+                $db->prepare("DELETE FROM users WHERE id = ? AND UPPER(role) != 'ADMIN' AND id != ?")
+                   ->execute([$uid, $user['id']]);
+                logAudit('DELETE_USER', 'USERS', $uid, "Conta de acesso de '{$uRow['name']}' ({$uRow['email']}) removida junto com o colaborador.", $user['id'], $user['name']);
+                $deletedAccountCount++;
+            }
+        }
+
+        $db->commit();
+    } catch (Exception $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        error_log('[GestorMF Delete Member Error] ' . $e->getMessage());
+        jsonResponse(['success' => false, 'error' => 'Falha ao excluir colaborador e conta de acesso vinculada.'], 500);
+    }
 
     $label = $mem ? $mem['name'] : $id;
-    logAudit('DELETE_MEMBER', 'TEAMS', $id, "Colaborador '{$label}' removido.", $user['id'], $user['name']);
+    logAudit('DELETE_MEMBER', 'TEAMS', $id, "Colaborador '{$label}' removido" . ($deletedAccountCount > 0 ? ' (conta de acesso excluída).' : '.'), $user['id'], $user['name']);
     bumpSyncVersion("delete_member_{$id}");
 
-    jsonResponse(['success' => true, 'message' => 'Colaborador excluído com sucesso.']);
+    jsonResponse([
+        'success' => true,
+        'deletedUserAccounts' => $deletedAccountCount,
+        'message' => 'Colaborador e acesso vinculados excluídos com sucesso.'
+    ]);
 }
 
 jsonResponse(['error' => 'Método não suportado.'], 405);
