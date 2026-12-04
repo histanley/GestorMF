@@ -71168,3 +71168,69 @@ body.light-theme .ssb-val.text-rose,
 body.light-theme .pmc-total-val.text-rose {
   color: #e11d48 !important;
 }
+
+/* ==========================================================================
+   ALUGUÉIS: QUEBRA DE LINHA NOS BOTÕES DO CARD & BOTÃO EXCLUIR EQUIPAMENTO
+   ========================================================================== */
+.erm-rental-card {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.erc-actions-bar {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.erc-actions-bar > button,
+.erc-actions-bar > .btn-sm {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .erc-actions-bar > button,
+  .erc-actions-bar > .btn-sm {
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+.equip-edit-form .modal-footer {
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+}
+
+.equip-edit-form .equip-delete-btn {
+  margin-right: auto;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+}
+
+body.light-theme .equip-edit-form .equip-delete-btn,
+[data-theme="light"] .equip-edit-form .equip-delete-btn {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(239, 68, 68, 0.06);
+}
+
+body.light-theme .equip-edit-form .equip-delete-btn:hover,
+[data-theme="light"] .equip-edit-form .equip-delete-btn:hover {
+  color: #ffffff;
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+@media (max-width: 560px) {
+  .equip-edit-form .equip-delete-btn {
+    margin-right: 0;
+    width: 100%;
+    justify-content: center;
+    order: 3;
+  }
+}

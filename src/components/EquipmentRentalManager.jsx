@@ -151,6 +151,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
   const [editingEquipment, setEditingEquipment] = useState(null); // null ou objeto
   const [isNewEquipModalOpen, setIsNewEquipModalOpen] = useState(false);
   const [isSavingEquipment, setIsSavingEquipment] = useState(false);
+  const [isDeletingEquipment, setIsDeletingEquipment] = useState(false);
   const [editingRental, setEditingRental] = useState(null); // null ou objeto rental sendo editado
   const [clientSuggestionsOpen, setClientSuggestionsOpen] = useState(false);
   const [clientAutoFilledHint, setClientAutoFilledHint] = useState('');
@@ -1255,6 +1256,59 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       message: `Equipamento "${equipData.name}" salvo com sucesso no catálogo.`,
       variant: 'success',
     });
+  };
+
+  // Excluir Equipamento do Acervo (com aviso de ação irreversível)
+  const handleDeleteEquipment = async (equip) => {
+    if (!equip?.id || isDeletingEquipment || isSavingEquipment) return;
+
+    const confirmed = await confirmDialog({
+      title: 'Excluir Equipamento do Acervo?',
+      message: `Tem certeza que deseja excluir permanentemente "${equip.name}" do acervo? Esta ação é irreversível e não poderá ser desfeita.`,
+      description: '⚠️ O item será removido em definitivo do catálogo de equipamentos e do banco de dados.',
+      confirmLabel: 'Sim, Excluir Equipamento',
+      cancelLabel: 'Cancelar',
+      variant: 'danger',
+    });
+
+    if (!confirmed) return;
+
+    setIsDeletingEquipment(true);
+    try {
+      const res = await apiRequest('/rentals.php?action=delete_equipment', {
+        method: 'POST',
+        body: JSON.stringify({ id: equip.id }),
+      });
+
+      if (res && res.success) {
+        setEquipmentList((prev) => prev.filter((e) => e.id !== equip.id));
+        if (selectedDetailEquipment && selectedDetailEquipment.id === equip.id) {
+          setSelectedDetailEquipment(null);
+        }
+        setEditingEquipment(null);
+        setIsNewEquipModalOpen(false);
+        await fetchRentalsData();
+        alertDialog({
+          title: 'Equipamento Excluído',
+          message: res.message || `Equipamento "${equip.name}" foi excluído permanentemente do acervo.`,
+          variant: 'success',
+        });
+      } else {
+        alertDialog({
+          title: 'Não Foi Possível Excluir',
+          message: res?.error || 'Falha ao excluir o equipamento no servidor.',
+          variant: 'danger',
+        });
+      }
+    } catch (err) {
+      alertDialog({
+        title: 'Erro de Conexão',
+        message: err.message || 'Falha de comunicação com o servidor ao excluir o equipamento.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsDeletingEquipment(false);
+    }
   };
 
   // Atualizar foto do equipamento diretamente (via modal de detalhes ou edição)
@@ -3873,9 +3927,22 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
               </div>
 
               <div className="modal-footer">
+                {editingEquipment && (
+                  <button
+                    type="button"
+                    className="btn-danger-outline equip-delete-btn"
+                    disabled={isSavingEquipment || isDeletingEquipment}
+                    onClick={() => handleDeleteEquipment(editingEquipment)}
+                    title="Excluir permanentemente este equipamento do acervo"
+                  >
+                    <Trash2 size={15} />
+                    <span>{isDeletingEquipment ? 'Excluindo...' : 'Excluir Equipamento'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-secondary"
+                  disabled={isDeletingEquipment}
                   onClick={() => {
                     setEditingEquipment(null);
                     setIsNewEquipModalOpen(false);
@@ -3883,7 +3950,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary" disabled={isSavingEquipment}>
+                <button type="submit" className="btn-primary" disabled={isSavingEquipment || isDeletingEquipment}>
                   {isSavingEquipment ? 'Salvando...' : 'Salvar Equipamento'}
                 </button>
               </div>
