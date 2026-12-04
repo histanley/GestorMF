@@ -34,9 +34,9 @@ function drawVisorFace(ctx, expr, lookX, lookY, blinkAmt, time) {
   ctx.fill();
   ctx.restore();
 
-  // Deslocamento suave do rosto acompanhando o olhar
-  const ox = lookX * 36;
-  const oy = lookY * 24;
+  // Deslocamento suave e expressivo do rosto acompanhando o olhar
+  const ox = lookX * 48;
+  const oy = lookY * 32;
   const cx = W * 0.5 + ox;
   const cy = H * 0.48 + oy;
   const eyeDX = 68;
@@ -375,9 +375,9 @@ function createArmGeometry() {
 
 /* ---------- Geometrias do Modelo 2 (Chibi Cartoon 3D) ---------- */
 function createChibiHelmetGeometry() {
-  // Capacete squircle robusto (retângulo bem arredondado extrudado com chanfro suave)
-  const w = 1.48;
-  const h = 1.06;
+  // Capacete squircle robusto fiel ao estilo cartoon dos stickers
+  const w = 1.56;
+  const h = 1.08;
   const r = 0.44;
   const shape = new THREE.Shape();
   shape.moveTo(-w / 2 + r, -h / 2);
@@ -390,22 +390,49 @@ function createChibiHelmetGeometry() {
   shape.lineTo(-w / 2, -h / 2 + r);
   shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.68,
+    depth: 0.64,
     bevelEnabled: true,
     bevelSegments: 10,
     steps: 1,
-    bevelSize: 0.34,
-    bevelThickness: 0.34,
+    bevelSize: 0.32,
+    bevelThickness: 0.32,
+  });
+  geo.center();
+  return geo;
+}
+
+function createChibiVisorBezelGeometry() {
+  // Moldura/tela preta 3D com borda chanfrada que fica à frente do capacete (z > 0.64)
+  const w = 1.56;
+  const h = 1.06;
+  const r = 0.36;
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2 + r, -h / 2);
+  shape.lineTo(w / 2 - r, -h / 2);
+  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+  shape.lineTo(w / 2, h / 2 - r);
+  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+  shape.lineTo(-w / 2 + r, h / 2);
+  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+  shape.lineTo(-w / 2, -h / 2 + r);
+  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelSegments: 5,
+    steps: 1,
+    bevelSize: 0.05,
+    bevelThickness: 0.05,
   });
   geo.center();
   return geo;
 }
 
 function createChibiVisorGeometry() {
-  // Tela retangular arredondada larga frontal com leve curvatura 3D
-  const w = 1.44;
-  const h = 1.02;
-  const r = 0.34;
+  // Tela frontal LED perfeitamente posicionada na face dianteira do visor 3D
+  const w = 1.54;
+  const h = 1.04;
+  const r = 0.35;
   const shape = new THREE.Shape();
   shape.moveTo(-w / 2 + r, -h / 2);
   shape.lineTo(w / 2 - r, -h / 2);
@@ -417,16 +444,16 @@ function createChibiVisorGeometry() {
   shape.lineTo(-w / 2, -h / 2 + r);
   shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
 
-  const geo = new THREE.ShapeGeometry(shape, 18);
-  // Normaliza UVs [0..1] e aplica leve curvatura frontal convexa
+  const geo = new THREE.ShapeGeometry(shape, 20);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     uv.setXY(i, (x + w / 2) / w, (y + h / 2) / h);
-    const z = -x * x * 0.14 - y * y * 0.1;
-    pos.setZ(i, z);
+    // Leve curvatura convexa para fora (nunca afunda dentro do capacete)
+    const z = (1 - (x * x) / (w * w * 0.5) - (y * y) / (h * h * 0.5)) * 0.04;
+    pos.setZ(i, Math.max(0, z));
   }
   geo.computeVertexNormals();
   return geo;
@@ -749,9 +776,20 @@ export default function MegaRobot({
     });
 
     if (isChibi) {
-      // Moldura interna do visor + tela retangular arredondada larga
+      // Base preta 3D do visor projetada à frente da face do capacete (face está em z = 0.64)
+      const visorBezelMat = new THREE.MeshPhysicalMaterial({
+        color: 0x040814,
+        roughness: 0.12,
+        metalness: 0.12,
+        clearcoat: 0.9,
+      });
+      const visorBezel = new THREE.Mesh(createChibiVisorBezelGeometry(), visorBezelMat);
+      visorBezel.position.set(0, -0.01, 0.63);
+      headGroup.add(visorBezel);
+
+      // Tela LED luminosa perfeitamente visível na frente do bezel preto (z = 0.735)
       const visorMesh = new THREE.Mesh(createChibiVisorGeometry(), visorMat);
-      visorMesh.position.set(0, 0.0, 0.72);
+      visorMesh.position.set(0, -0.01, 0.735);
       headGroup.add(visorMesh);
     } else {
       const visorGeo = new THREE.SphereGeometry(
@@ -819,7 +857,7 @@ export default function MegaRobot({
 
     // Óculos 3D (usados na expressão "learn")
     const glassesGroup = new THREE.Group();
-    glassesGroup.position.set(0, 0.04, 0.94);
+    glassesGroup.position.set(0, 0.02, isChibi ? 0.84 : 0.94);
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x2563eb,
       emissive: 0x1d4ed8,
@@ -1136,13 +1174,13 @@ export default function MegaRobot({
         headBiasX = 0.12;
       }
 
-      const targetHeadY = curLook.x * 0.48;
-      const targetHeadX = curLook.y * 0.3 + headBiasX;
-      const targetHeadZ = -curLook.x * 0.1 + headBiasZ;
+      const targetHeadY = curLook.x * 0.56;
+      const targetHeadX = curLook.y * 0.36 + headBiasX;
+      const targetHeadZ = -curLook.x * 0.12 + headBiasZ;
 
-      headGroup.rotation.y = lerp(headGroup.rotation.y, targetHeadY, 0.16);
-      headGroup.rotation.x = lerp(headGroup.rotation.x, targetHeadX, 0.16);
-      headGroup.rotation.z = lerp(headGroup.rotation.z, targetHeadZ, 0.14);
+      headGroup.rotation.y = lerp(headGroup.rotation.y, targetHeadY, 0.18);
+      headGroup.rotation.x = lerp(headGroup.rotation.x, targetHeadX, 0.18);
+      headGroup.rotation.z = lerp(headGroup.rotation.z, targetHeadZ, 0.16);
 
       // Física de mola na antena (balança conforme a cabeça vira!)
       const headVel = (headGroup.rotation.y - prevHeadY) / Math.max(dt, 0.008);
