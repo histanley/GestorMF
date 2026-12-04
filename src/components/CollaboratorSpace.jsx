@@ -69,7 +69,15 @@ import {
   CAREER_TIERS,
   getCareerProgression,
 } from '../utils/companyRoles';
-import { apiRequestExtraHours, apiExtendMissionReturnTime, apiUpdatePixKey, apiGetSalaryAdvances, apiGetPayouts } from '../utils/api';
+import {
+  apiRequestExtraHours,
+  apiExtendMissionReturnTime,
+  apiMissionCheckpoint,
+  apiUpdatePixKey,
+  apiGetSalaryAdvances,
+  apiGetPayouts
+} from '../utils/api';
+import { getFreshGpsPosition } from '../utils/nativeBridge';
 import { alertDialog, confirmDialog } from '../utils/dialog';
 import {
   calculateMissionOffHours,
@@ -279,6 +287,116 @@ export default function CollaboratorSpace({
   const [requestedHours, setRequestedHours] = useState(1.0);
   const [requestReason, setRequestReason] = useState('');
   const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
+  const [extraHoursGps, setExtraHoursGps] = useState(null);
+  const [extraHoursGpsLoading, setExtraHoursGpsLoading] = useState(false);
+  const [extraHoursGpsError, setExtraHoursGpsError] = useState('');
+
+  // Check-in / Check-out em campo por missão (GPS obrigatório)
+  const [checkpointBusyKey, setCheckpointBusyKey] = useState(null);
+  const [localCheckpointsByMission, setLocalCheckpointsByMission] = useState({});
+
+  // Captura GPS fresca automática sempre que abrir o modal de Solicitar Hora Extra
+  useEffect(() => {
+    if (!requestModalMission) {
+      setExtraHoursGps(null);
+      setExtraHoursGpsError('');
+      setExtraHoursGpsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setExtraHoursGpsLoading(true);
+    setExtraHoursGpsError('');
+    getFreshGpsPosition()
+      .then((pos) => {
+        if (!cancelled) {
+          setExtraHoursGps(pos);
+          setExtraHoursGpsError('');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setExtraHoursGps(null);
+          setExtraHoursGpsError('Não foi possível capturar o GPS automaticamente. Ative a localização para enviar.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setExtraHoursGpsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestModalMission?.id]);
+
+  // Registrar Check-in ou Check-out no local da missão
+  const handleMissionCheckpoint = async (mission, type) => {
+    if (!mission?.id || !myMember) return;
+    if (type === 'checkout') {
+      const ok = await confirmDialog({
+        title: 'Confirmar Check-out de Campo',
+        message: 'Confirmar que você encerrou sua participação e está deixando o local do evento?',
+        description: 'Sua localização GPS e o horário exato serão gravados para auditoria da missão.',
+        confirmText: 'Confirmar Check-out',
+        cancelText: 'Cancelar',
+        variant: 'info',
+      });
+      if (!ok) return;
+    }
+
+    const busyKey = `${mission.id}-${type}`;
+    setCheckpointBusyKey(busyKey);
+    try {
+      const pos = await getFreshGpsPosition();
+      const res = await apiMissionCheckpoint({
+        missionId: mission.id,
+        type,
+        lat: pos.lat,
+        lon: pos.lon,
+        accuracy: pos.accuracy,
+        memberId: myMember.id,
+      });
+
+      if (res && res.success && res.checkpoint) {
+        const cp = res.checkpoint;
+        setLocalCheckpointsByMission((prev) => ({
+          ...prev,
+          [mission.id]: {
+            ...(prev[mission.id] || {}),
+            ...(type === 'checkin'
+              ? { manualCheckinTime: cp.recordedTime, manualCheckinDistM: cp.distanceSiteM }
+              : { manualCheckoutTime: cp.recordedTime, manualCheckoutDistM: cp.distanceSiteM }),
+          },
+        }));
+
+        const distText = cp.distanceSiteM !== null
+          ? (cp.withinEventRadius
+              ? `Localização confirmada dentro do raio do evento (±${cp.distanceSiteM}m).`
+              : `Atenção: registro efetuado a ${cp.distanceSiteM}m do ponto do evento (fora do raio de ${cp.eventRadiusM}m).`)
+          : 'Coordenadas GPS gravadas na auditoria.';
+
+        await alertDialog({
+          title: type === 'checkin' ? '📍 Check-in Registrado!' : '🏁 Check-out Registrado!',
+          message: `Horário: ${cp.recordedTime}. ${distText}`,
+          variant: cp.withinEventRadius === false ? 'warning' : 'success',
+        });
+
+        if (onReloadMissions) onReloadMissions();
+      } else {
+        await alertDialog({
+          title: 'Não foi possível registrar',
+          message: res?.error || 'Falha ao gravar o checkpoint de campo.',
+          variant: 'danger',
+        });
+      }
+    } catch {
+      await alertDialog({
+        title: 'GPS Obrigatório',
+        message: 'Ative o GPS do aparelho e autorize o acesso à localização para registrar check-in ou check-out no local.',
+        variant: 'warning',
+      });
+    } finally {
+      setCheckpointBusyKey(null);
+    }
+  };
 
   // Edição rápida e cópia do caminho dos Materiais Brutos (campo -> pós-produção)
   const [rawPathEdit, setRawPathEdit] = useState({ missionId: null, value: '', saving: false });
@@ -716,6 +834,28 @@ export default function CollaboratorSpace({
         }
       } else {
         // Se a prorrogação é mista ou integralmente fora do expediente: cobra apenas as horas fora do expediente
+        // Regra de auditoria: força captura GPS atual antes de enviar solicitação de Hora Extra
+        let gpsSnap = extraHoursGps;
+        if (!gpsSnap || gpsSnap.lat === undefined || gpsSnap.lon === undefined) {
+          try {
+            setExtraHoursGpsLoading(true);
+            gpsSnap = await getFreshGpsPosition();
+            setExtraHoursGps(gpsSnap);
+            setExtraHoursGpsError('');
+          } catch {
+            setExtraHoursGpsLoading(false);
+            await alertDialog({
+              title: 'GPS Obrigatório para Hora Extra',
+              message: 'Não foi possível capturar sua localização GPS. Ative a localização do celular e tente novamente.',
+              variant: 'warning',
+            });
+            setIsSubmittingRequest(false);
+            return;
+          } finally {
+            setExtraHoursGpsLoading(false);
+          }
+        }
+
         const billableExtraHours = extEval.isMixedExtension && extEval.offHoursExtensionHours > 0
           ? extEval.offHoursExtensionHours
           : requestedHours;
@@ -728,6 +868,10 @@ export default function CollaboratorSpace({
           reason: requestReason.trim() || 'Necessário tempo adicional de trabalho fora do expediente regular.',
           memberId: myMember?.id,
           memberName: myMember?.name,
+          gpsLat: gpsSnap.lat,
+          gpsLon: gpsSnap.lon,
+          gpsAccuracy: gpsSnap.accuracy,
+          gpsCapturedAt: gpsSnap.capturedAt,
         });
 
         if (res.success) {
@@ -2142,6 +2286,96 @@ export default function CollaboratorSpace({
                           );
                         })()}
 
+                        {/* Barra de Check-in / Check-out GPS em Campo (Equipe de Campo) */}
+                        {(() => {
+                          const myPresence = {
+                            ...(m.myPresence || {}),
+                            ...(localCheckpointsByMission[m.id] || {}),
+                          };
+                          const isTodayOrActive = (
+                            !isClosed && (mStatus === 'em preparo' || mStatus === 'em execução' || progress.isHappeningNow)
+                          ) || (
+                            m.date === getLocalTodayIso() && myPresence.manualCheckinTime && !myPresence.manualCheckoutTime
+                          );
+                          const isEligibleField = isMemberEligibleForExtraHours(myMember, m) || progress.isHappeningNow;
+                          if (!isTodayOrActive || !isEligibleField) return null;
+
+                          const isBusyIn = checkpointBusyKey === `${m.id}-checkin`;
+                          const isBusyOut = checkpointBusyKey === `${m.id}-checkout`;
+
+                          return (
+                            <div
+                              style={{
+                                marginTop: '10px',
+                                padding: '8px 10px',
+                                borderRadius: '8px',
+                                background: 'rgba(15, 23, 42, 0.55)',
+                                border: '1px solid rgba(56, 189, 248, 0.22)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '8px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.74rem', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 700, color: '#38bdf8' }}>📍 Ponto de Campo GPS:</span>
+                                {myPresence.manualCheckinTime ? (
+                                  <span style={{ color: '#34d399', fontWeight: 600 }}>
+                                    Entrada {myPresence.manualCheckinTime}
+                                    {myPresence.manualCheckinDistM !== null && myPresence.manualCheckinDistM !== undefined ? ` (±${myPresence.manualCheckinDistM}m)` : ''}
+                                  </span>
+                                ) : (
+                                  <span style={{ color: '#94a3b8' }}>Sem check-in</span>
+                                )}
+                                {myPresence.manualCheckoutTime && (
+                                  <span style={{ color: '#fbbf24', fontWeight: 600 }}>
+                                    • Saída {myPresence.manualCheckoutTime}
+                                    {myPresence.manualCheckoutDistM !== null && myPresence.manualCheckoutDistM !== undefined ? ` (±${myPresence.manualCheckoutDistM}m)` : ''}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <button
+                                  type="button"
+                                  disabled={isBusyIn || isBusyOut}
+                                  onClick={() => handleMissionCheckpoint(m, 'checkin')}
+                                  style={{
+                                    padding: '5px 10px',
+                                    borderRadius: '6px',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    border: '1px solid rgba(16, 185, 129, 0.45)',
+                                    background: myPresence.manualCheckinTime ? 'rgba(16, 185, 129, 0.14)' : 'rgba(16, 185, 129, 0.25)',
+                                    color: '#6ee7b7',
+                                  }}
+                                >
+                                  {isBusyIn ? 'Capturando GPS...' : myPresence.manualCheckinTime ? '↻ Refazer Check-in' : '📍 Check-in no Local'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusyIn || isBusyOut}
+                                  onClick={() => handleMissionCheckpoint(m, 'checkout')}
+                                  style={{
+                                    padding: '5px 10px',
+                                    borderRadius: '6px',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    border: '1px solid rgba(245, 158, 11, 0.45)',
+                                    background: myPresence.manualCheckoutTime ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.24)',
+                                    color: '#fde68a',
+                                  }}
+                                >
+                                  {isBusyOut ? 'Capturando GPS...' : myPresence.manualCheckoutTime ? '↻ Atualizar Check-out' : '🏁 Check-out (Saí do Local)'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         {/* Histórico de solicitações de horas extras nesta missão */}
                         {myRequests.length > 0 && (
                           <div className="cs-requests-chips">
@@ -2344,6 +2578,71 @@ export default function CollaboratorSpace({
                     className="cs-modal-textarea"
                   />
                 </div>
+
+                {/* Auditoria GPS Obrigatória para Solicitação de Hora Extra */}
+                {!isFullInHours && (
+                  <div
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                      background: extraHoursGps
+                        ? 'rgba(16, 185, 129, 0.12)'
+                        : extraHoursGpsError
+                        ? 'rgba(239, 68, 68, 0.12)'
+                        : 'rgba(56, 189, 248, 0.1)',
+                      border: `1px solid ${
+                        extraHoursGps
+                          ? 'rgba(16, 185, 129, 0.35)'
+                          : extraHoursGpsError
+                          ? 'rgba(239, 68, 68, 0.35)'
+                          : 'rgba(56, 189, 248, 0.3)'
+                      }`,
+                      color: extraHoursGps ? '#6ee7b7' : extraHoursGpsError ? '#fca5a5' : '#7dd3fc',
+                    }}
+                  >
+                    <span>
+                      {extraHoursGpsLoading
+                        ? '📡 Capturando localização GPS atual...'
+                        : extraHoursGps
+                        ? `📍 GPS confirmado para auditoria (±${Math.round(extraHoursGps.accuracy || 10)}m)`
+                        : extraHoursGpsError || '📍 Captura de GPS obrigatória ao enviar'}
+                    </span>
+                    {!extraHoursGps && !extraHoursGpsLoading && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExtraHoursGpsLoading(true);
+                          setExtraHoursGpsError('');
+                          getFreshGpsPosition()
+                            .then((pos) => {
+                              setExtraHoursGps(pos);
+                              setExtraHoursGpsError('');
+                            })
+                            .catch(() => setExtraHoursGpsError('Falha ao capturar GPS. Libere a permissão.'))
+                            .finally(() => setExtraHoursGpsLoading(false));
+                        }}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid currentColor',
+                          background: 'transparent',
+                          color: 'inherit',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Tentar GPS Agora
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Botões de Ação Simétricos e Elegantes */}
                 <div className="cs-modal-actions-row">

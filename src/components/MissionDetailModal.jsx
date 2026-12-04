@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Calendar,
@@ -31,6 +31,8 @@ import {
   Camera,
   MessageCircle,
   Trash2,
+  ShieldCheck,
+  Radio,
 } from 'lucide-react';
 import {
   getMissionTotalKm,
@@ -49,6 +51,7 @@ import {
 } from '../utils/geo';
 import { alertDialog } from '../utils/dialog';
 import { normalizeRole } from '../utils/auth';
+import { apiGetMissionPresenceAudit, apiUpdateMissionPresenceRadius } from '../utils/api';
 import MissionHistoryModal from './MissionHistoryModal';
 import MissionWhatsAppShareModal from './MissionWhatsAppShareModal';
 import {
@@ -97,6 +100,34 @@ export default function MissionDetailModal({
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
+  const [presenceAudit, setPresenceAudit] = useState(null);
+  const [isLoadingAudit, setIsLoadingAudit] = useState(false);
+  const [isSavingRadius, setIsSavingRadius] = useState(false);
+
+  const effectiveRoleForHook = normalizeRole(userRole || currentUser?.role);
+  const canViewAuditHook = effectiveRoleForHook === 'admin' || effectiveRoleForHook === 'manager';
+
+  useEffect(() => {
+    if (!isOpen || !mission?.id || !canViewAuditHook) {
+      setPresenceAudit(null);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingAudit(true);
+    apiGetMissionPresenceAudit(mission.id)
+      .then((res) => {
+        if (!cancelled && res && res.success && res.audit) {
+          setPresenceAudit(res.audit);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoadingAudit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, mission?.id, canViewAuditHook]);
 
   if (!isOpen || !mission) return null;
 
@@ -1335,6 +1366,248 @@ export default function MissionDetailModal({
                 )}
               </div>
             </div>
+
+            {/* 6. AUDITORIA GPS DE PRESENÇA & SAÍDA (EXCLUSIVO ADMIN/GESTOR) */}
+            {canEditMission && (
+              <div className="mdm-section">
+                <div className="mdm-section-title" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <ShieldCheck size={15} style={{ color: '#38bdf8' }} />
+                    <span>Auditoria GPS de Presença &amp; Saída do Local</span>
+                  </div>
+
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem' }}>
+                    <span style={{ color: '#94a3b8' }}>Raio do evento:</span>
+                    <select
+                      value={presenceAudit?.eventRadiusM || mission.presenceRadiusM || 400}
+                      disabled={isSavingRadius}
+                      onChange={async (e) => {
+                        const r = Number(e.target.value) || 400;
+                        setIsSavingRadius(true);
+                        try {
+                          const res = await apiUpdateMissionPresenceRadius({ missionId: mission.id, radiusM: r });
+                          if (res && res.success && res.audit) {
+                            setPresenceAudit(res.audit);
+                          }
+                        } finally {
+                          setIsSavingRadius(false);
+                        }
+                      }}
+                      style={{
+                        padding: '2px 6px',
+                        borderRadius: '6px',
+                        background: 'rgba(15, 23, 42, 0.8)',
+                        border: '1px solid rgba(148, 163, 184, 0.3)',
+                        color: '#e2e8f0',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <option value={300}>300m</option>
+                      <option value={400}>400m (Padrão)</option>
+                      <option value={500}>500m</option>
+                      <option value={800}>800m (Campus/Fazenda)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {isLoadingAudit ? (
+                  <div className="mdm-empty-box">Carregando registros de presença GPS...</div>
+                ) : !presenceAudit || (presenceAudit.trackedCount === 0 && !presenceAudit.estimatedEventEndTime) ? (
+                  <div className="mdm-empty-box">
+                    Nenhum registro de geofence GPS ou check-in/out gravado para esta missão ainda.
+                    <small style={{ display: 'block', marginTop: 4, opacity: 0.75 }}>
+                      Os marcos passam a ser gravados automaticamente durante a execução via App/APK e Check-in/Check-out de campo.
+                    </small>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {/* Alerta de Divergência para Decisão Manual do Admin */}
+                    {(presenceAudit.earlyDepartureAlert || presenceAudit.signalDropAlert) && (
+                      <div
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '8px',
+                          background: 'rgba(239, 68, 68, 0.12)',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          color: '#fecaca',
+                          fontSize: '0.8rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div>
+                          <strong style={{ color: '#fca5a5', display: 'block', marginBottom: '2px' }}>
+                            ⚠️ Divergência Detectada para Auditoria Administrativa
+                          </strong>
+                          {presenceAudit.earlyDepartureAlert && presenceAudit.estimatedEventEndTime ? (
+                            <span>
+                              Término previsto: <strong>{presenceAudit.plannedEventEndTime || '--:--'}</strong> • Saída detectada pelo GPS:{' '}
+                              <strong>{presenceAudit.estimatedEventEndTime}</strong> ({presenceAudit.divergenceMinutes} min de diferença)
+                              {presenceAudit.isMultiMember && presenceAudit.consensusSource === 'multi_device_consensus' ? ' — Consenso Multi-Aparelho' : ''}
+                            </span>
+                          ) : (
+                            <span>
+                              Sinal GPS interrompido antes do término previsto sem check-out nem retorno à Base.
+                            </span>
+                          )}
+                        </div>
+                        {onEditMission && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const m = mission;
+                              onClose();
+                              onEditMission(m);
+                            }}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(245, 158, 11, 0.5)',
+                              background: 'rgba(245, 158, 11, 0.2)',
+                              color: '#fde68a',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Ajustar Término Manualmente
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Resumo Executivo de Presença */}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                        gap: '8px',
+                      }}
+                    >
+                      <div className="mdm-route-stat">
+                        <span>Término Previsto (Local)</span>
+                        <strong>{presenceAudit.plannedEventEndTime || '--:--'}</strong>
+                        <small>Base para cálculo da escala</small>
+                      </div>
+                      <div className="mdm-route-stat">
+                        <span>Saída Estimada (GPS)</span>
+                        <strong style={{ color: presenceAudit.earlyDepartureAlert ? '#f87171' : '#34d399' }}>
+                          {presenceAudit.estimatedEventEndTime || 'Em aberto'}
+                        </strong>
+                        <small>
+                          {presenceAudit.consensusSource === 'multi_device_consensus'
+                            ? 'Consenso multi-aparelho'
+                            : presenceAudit.consensusSource === 'single_device_confirmed'
+                            ? 'Confirmado no aparelho'
+                            : presenceAudit.consensusSource === 'last_seen_fallback'
+                            ? 'Último sinal no local'
+                            : 'Aguardando confirmação (>25m)'}
+                        </small>
+                      </div>
+                      <div className="mdm-route-stat">
+                        <span>Saídas Temporárias</span>
+                        <strong>{presenceAudit.tempExitsTotal || 0}</strong>
+                        <small>Ida rápida (ex.: buscar equip.)</small>
+                      </div>
+                    </div>
+
+                    {/* Detalhamento por Integrante */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {(presenceAudit.members || []).map((pm) => (
+                        <div
+                          key={pm.memberId}
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            background: 'rgba(15, 23, 42, 0.6)',
+                            border: '1px solid rgba(148, 163, 184, 0.2)',
+                            fontSize: '0.78rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                            <strong style={{ color: '#f8fafc', fontSize: '0.84rem' }}>{pm.memberName}</strong>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span
+                                style={{
+                                  padding: '2px 8px',
+                                  borderRadius: '10px',
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  background: pm.lastZone === 'on_site' ? 'rgba(16, 185, 129, 0.16)' : pm.lastZone === 'at_base' ? 'rgba(56, 189, 248, 0.16)' : 'rgba(245, 158, 11, 0.16)',
+                                  color: pm.lastZone === 'on_site' ? '#34d399' : pm.lastZone === 'at_base' ? '#38bdf8' : '#fbbf24',
+                                }}
+                              >
+                                <Radio size={10} style={{ marginRight: 3, verticalAlign: 'middle' }} />
+                                {pm.lastZone === 'on_site' ? 'No Local do Evento' : pm.lastZone === 'at_base' ? 'Na Base Sede' : 'Em Deslocamento / Fora'}
+                              </span>
+                              {pm.signalLostSilently && (
+                                <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 700, background: 'rgba(239, 68, 68, 0.16)', color: '#fca5a5' }}>
+                                  Sinal encerrado no local
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '6px', color: '#cbd5e1' }}>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Check-in Manual: </span>
+                              <strong>{pm.manualCheckinTime || '—'}</strong>
+                              {pm.manualCheckinDistM !== null && <small style={{ color: '#94a3b8' }}> (±{pm.manualCheckinDistM}m)</small>}
+                            </div>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Chegada GPS: </span>
+                              <strong>{pm.arrivedSiteTime || '—'}</strong>
+                            </div>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Últ. Vez no Local: </span>
+                              <strong>{pm.lastSeenSiteTime || '—'}</strong>
+                            </div>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Saída Confirmada: </span>
+                              <strong style={{ color: pm.bestDepartureTime ? '#fbbf24' : '#94a3b8' }}>
+                                {pm.bestDepartureTime || '—'}
+                              </strong>
+                            </div>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Check-out Manual: </span>
+                              <strong>{pm.manualCheckoutTime || '—'}</strong>
+                              {pm.manualCheckoutDistM !== null && <small style={{ color: '#94a3b8' }}> (±{pm.manualCheckoutDistM}m)</small>}
+                            </div>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Chegada na Base: </span>
+                              <strong style={{ color: '#38bdf8' }}>{pm.arrivedBaseTime || '—'}</strong>
+                            </div>
+                          </div>
+
+                          {Array.isArray(pm.timeline) && pm.timeline.length > 0 && (
+                            <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed rgba(148, 163, 184, 0.18)', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                              {pm.timeline.slice(-5).map((ev, eIdx) => (
+                                <span
+                                  key={eIdx}
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    padding: '2px 7px',
+                                    borderRadius: '6px',
+                                    background: 'rgba(255, 255, 255, 0.04)',
+                                    color: '#94a3b8',
+                                  }}
+                                >
+                                  <strong style={{ color: '#e2e8f0' }}>{ev.time || '--:--'}</strong> {ev.label}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Rodapé de Ações do Card */}

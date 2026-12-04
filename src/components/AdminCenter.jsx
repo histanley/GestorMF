@@ -122,6 +122,7 @@ export default function AdminCenter({
           returnTimeEstimated: m.returnTimeEstimated,
           locationName: m.locationName,
           vehiclePlate: m.vehiclePlate,
+          presenceAuditSummary: m.presenceAuditSummary || null,
           memberPhoto: mem?.photoUrl || null,
           memberRole: mem?.role || 'Colaborador',
           memberPix: mem?.pixKey || '',
@@ -2360,6 +2361,53 @@ export default function AdminCenter({
                           </small>
                         )}
                       </div>
+
+                      {/* Auditoria GPS da Solicitação & Presença em Campo */}
+                      {(req.gps || req.presenceAuditSummary?.earlyDepartureAlert) && (
+                        <div
+                          style={{
+                            marginTop: '8px',
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            fontSize: '0.76rem',
+                            background:
+                              req.gps?.withinEventRadius === false || req.presenceAuditSummary?.earlyDepartureAlert
+                                ? 'rgba(239, 68, 68, 0.1)'
+                                : 'rgba(16, 185, 129, 0.1)',
+                            border: `1px solid ${
+                              req.gps?.withinEventRadius === false || req.presenceAuditSummary?.earlyDepartureAlert
+                                ? 'rgba(239, 68, 68, 0.35)'
+                                : 'rgba(16, 185, 129, 0.3)'
+                            }`,
+                            color:
+                              req.gps?.withinEventRadius === false || req.presenceAuditSummary?.earlyDepartureAlert
+                                ? '#fecaca'
+                                : '#a7f3d0',
+                          }}
+                        >
+                          {req.gps && (
+                            <div>
+                              <strong>
+                                {req.gps.withinEventRadius
+                                  ? '📍 GPS confirmado no local do evento'
+                                  : '⚠️ ALERTA GPS: Solicitado FORA do local do evento'}
+                              </strong>
+                              {req.gps.distanceSiteM !== null && req.gps.distanceSiteM !== undefined && (
+                                <span>
+                                  {' '}• Distância do evento: <strong>{req.gps.distanceSiteM >= 1000 ? `${(req.gps.distanceSiteM / 1000).toFixed(2)} km` : `${req.gps.distanceSiteM}m`}</strong>
+                                  {req.gps.zone === 'at_base' ? ' (Aparelho na Base Sede)' : ''}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {req.presenceAuditSummary?.earlyDepartureAlert && req.presenceAuditSummary?.estimatedEventEndTime && (
+                            <div style={{ marginTop: req.gps ? '4px' : 0, color: '#fca5a5' }}>
+                              ⏱️ Auditoria da Missão: saída estimada às <strong>{req.presenceAuditSummary.estimatedEventEndTime}</strong> vs previsto{' '}
+                              <strong>{req.presenceAuditSummary.plannedEventEndTime || '--:--'}</strong>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Feedback de Resposta no Histórico */}
                       {!isPending && (

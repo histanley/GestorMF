@@ -3,6 +3,36 @@
 // GestorMF API - Gestão de Missões e Deslocamentos (com Auditoria & Tempo Real)
 // ==============================================================================
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/presence_audit.php';
+
+/**
+ * Resolve o perfil de colaborador (tabela members) vinculado ao usuário autenticado.
+ */
+function resolveMissionMemberForUser($db, $user, $fallbackMemberId = null) {
+    $memberId = null;
+    $memberName = $user['name'] ?? 'Colaborador';
+    try {
+        $stmt = $db->prepare("SELECT id, name FROM members WHERE user_id = ? AND active = 1 LIMIT 1");
+        $stmt->execute([$user['id']]);
+        $row = $stmt->fetch();
+        if ($row) {
+            return ['id' => $row['id'], 'name' => $row['name']];
+        }
+        if (!empty($user['name'])) {
+            $stmtName = $db->prepare("SELECT id, name FROM members WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND active = 1 LIMIT 1");
+            $stmtName->execute([$user['name']]);
+            $rowName = $stmtName->fetch();
+            if ($rowName) {
+                return ['id' => $rowName['id'], 'name' => $rowName['name']];
+            }
+        }
+    } catch (Exception $e) {}
+
+    return [
+        'id' => !empty($fallbackMemberId) ? trim((string) $fallbackMemberId) : ($user['id'] ?? 'unknown'),
+        'name' => $memberName,
+    ];
+}
 
 $method = $_SERVER['REQUEST_METHOD'];
 $db = getDB();
@@ -339,6 +369,27 @@ function calculateMissionOffHoursPHP($startDateStr, $startTime, $endDateStr, $en
 // ------------------------------------------------------------------------------
 if ($method === 'GET') {
     $user = requireAuth();
+    $getAction = trim($_GET['action'] ?? '');
+
+    if ($getAction === 'presence_audit') {
+        $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
+        if (!in_array($roleUpper, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true)) {
+            jsonResponse(['success' => false, 'error' => 'Apenas Administradores e Gestores podem consultar a auditoria GPS.'], 403);
+        }
+        $missionId = trim($_GET['missionId'] ?? '');
+        if ($missionId === '') {
+            jsonResponse(['success' => false, 'error' => 'ID da missão é obrigatório.'], 400);
+        }
+        ensureMissionColumnsExist($db);
+        $stmtM = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+        $stmtM->execute([$missionId]);
+        $mRow = $stmtM->fetch();
+        if (!$mRow) {
+            jsonResponse(['success' => false, 'error' => 'Missão não encontrada.'], 404);
+        }
+        $audit = buildMissionPresenceAudit($db, $mRow);
+        jsonResponse(['success' => true, 'audit' => $audit]);
+    }
 
     // Auto-finalização e atualização de status em tempo real baseado nos horários da escala
     try {
@@ -455,7 +506,17 @@ if ($method === 'GET') {
     ");
     $rawMissions = $stmt->fetchAll();
 
-    $missions = array_map(function ($m) use ($db) {
+    $resolvedUserMember = resolveMissionMemberForUser($db, $user);
+    $roleUpperGet = strtoupper(trim($user['role'] ?? 'USER'));
+    $canViewPresenceAudit = in_array($roleUpperGet, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+    $presenceBatch = ['summaries' => [], 'myPresence' => []];
+    try {
+        $presenceBatch = getPresenceAuditBatchForMissions($db, $rawMissions, $resolvedUserMember['id'] ?? null, $canViewPresenceAudit);
+    } catch (Exception $eAuditBatch) {
+        error_log('[GestorMF Presence Batch Error] ' . $eAuditBatch->getMessage());
+    }
+
+    $missions = array_map(function ($m) use ($db, $presenceBatch, $canViewPresenceAudit) {
         $editorsDelivery = !empty($m['editors_delivery']) ? json_decode($m['editors_delivery'], true) : [];
         if (!is_array($editorsDelivery))
             $editorsDelivery = [];
@@ -699,6 +760,9 @@ if ($method === 'GET') {
             'mealAllowanceCost' => isset($m['meal_allowance_cost']) ? (float) $m['meal_allowance_cost'] : 0.0,
             'mealAllowanceNotes' => $m['meal_allowance_notes'] ?? null,
             'version' => (int) ($m['version'] ?? 1),
+            'presenceRadiusM' => isset($m['presence_radius_m']) && $m['presence_radius_m'] ? (int) $m['presence_radius_m'] : 400,
+            'presenceAuditSummary' => $canViewPresenceAudit ? ($presenceBatch['summaries'][$m['id']] ?? null) : null,
+            'myPresence' => $presenceBatch['myPresence'][$m['id']] ?? null,
             'createdAt' => $m['created_at'],
             'updatedAt' => $m['updated_at'],
             'createdBy' => $m['created_by'] ?? null,
@@ -875,6 +939,71 @@ function checkRosterConflicts($db, $targetMissionId, $data)
 // ------------------------------------------------------------------------------
 $action = $_GET['action'] ?? '';
 
+// CHECK-IN / CHECK-OUT MANUAL NO LOCAL COM CAPTURA GPS OBRIGATÓRIA
+if ($method === 'POST' && $action === 'checkpoint') {
+    $user = requireAuth();
+    $data = getJsonInput();
+    $missionId = trim($data['missionId'] ?? '');
+    $type = strtolower(trim($data['type'] ?? ''));
+
+    if (empty($missionId) || !in_array($type, ['checkin', 'checkout'], true)) {
+        jsonResponse(['success' => false, 'error' => 'Missão e tipo de ponto (checkin/checkout) são obrigatórios.'], 400);
+    }
+
+    $lat = isset($data['lat']) && is_numeric($data['lat']) ? (float) $data['lat'] : null;
+    $lon = isset($data['lon']) && is_numeric($data['lon']) ? (float) $data['lon'] : null;
+    if ($lat === null || $lon === null || $lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+        jsonResponse(['success' => false, 'error' => 'Captura de localização GPS válida é obrigatória para registrar check-in/check-out.'], 422);
+    }
+
+    ensureMissionColumnsExist($db);
+    $stmt = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+    $stmt->execute([$missionId]);
+    $mRow = $stmt->fetch();
+    if (!$mRow) {
+        jsonResponse(['success' => false, 'error' => 'Missão não encontrada.'], 404);
+    }
+
+    $memberInfo = resolveMissionMemberForUser($db, $user, $data['memberId'] ?? null);
+    $cpResult = recordMissionCheckpoint($db, $memberInfo['id'], $memberInfo['name'], $mRow, $type, $lat, $lon);
+
+    $actionLabel = $type === 'checkin' ? 'CHECKIN' : 'CHECKOUT';
+    $distDesc = $cpResult['distanceSiteM'] !== null ? " (distância do local: {$cpResult['distanceSiteM']}m)" : '';
+    logAudit("MISSION_{$actionLabel}_GPS", 'MISSIONS', $missionId, "{$memberInfo['name']} registrou {$type} com GPS às {$cpResult['recordedTime']}{$distDesc}.", $user['id'], $user['name']);
+    bumpSyncVersion("mission_{$missionId}");
+
+    jsonResponse([
+        'success' => true,
+        'checkpoint' => $cpResult,
+        'message' => ($type === 'checkin' ? 'Check-in registrado' : 'Check-out registrado') . " às {$cpResult['recordedTime']}{$distDesc}."
+    ]);
+}
+
+// AJUSTAR RAIO DA CERCA VIRTUAL GPS (GEOFENCE) DE UMA MISSÃO (ADMIN/GESTOR)
+if ($method === 'POST' && $action === 'update_presence_radius') {
+    $user = requireAuth(['ADMIN', 'MANAGER']);
+    $data = getJsonInput();
+    $missionId = trim($data['missionId'] ?? '');
+    $radiusM = max(150, min(2000, (int) ($data['radiusM'] ?? 400)));
+
+    if (empty($missionId)) {
+        jsonResponse(['success' => false, 'error' => 'ID da missão é obrigatório.'], 400);
+    }
+
+    ensureMissionColumnsExist($db);
+    ensureMissionPresenceAuditTable($db);
+    $stmtUp = $db->prepare("UPDATE missions SET presence_radius_m = ?, version = version + 1 WHERE id = ?");
+    $stmtUp->execute([$radiusM, $missionId]);
+
+    $stmtM = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+    $stmtM->execute([$missionId]);
+    $mRow = $stmtM->fetch();
+    $audit = $mRow ? buildMissionPresenceAudit($db, $mRow) : null;
+
+    bumpSyncVersion("mission_{$missionId}");
+    jsonResponse(['success' => true, 'radiusM' => $radiusM, 'audit' => $audit]);
+}
+
 // SOLICITAR HORAS EXTRAS ADICIONAIS (+1h, +2h) PELO COLABORADOR EM CAMPO
 if ($method === 'POST' && $action === 'request_extra_hours') {
     $user = requireAuth();
@@ -891,6 +1020,17 @@ if ($method === 'POST' && $action === 'request_extra_hours') {
         jsonResponse(['success' => false, 'error' => 'ID da missão é obrigatório.'], 400);
     }
 
+    // Regra de Auditoria: exige captura GPS no momento da solicitação de hora extra
+    $gpsLat = isset($data['gpsLat']) && is_numeric($data['gpsLat']) ? (float) $data['gpsLat'] : null;
+    $gpsLon = isset($data['gpsLon']) && is_numeric($data['gpsLon']) ? (float) $data['gpsLon'] : null;
+    $gpsAccuracy = isset($data['gpsAccuracy']) && is_numeric($data['gpsAccuracy']) ? round((float) $data['gpsAccuracy']) : null;
+    if ($gpsLat === null || $gpsLon === null || $gpsLat < -90 || $gpsLat > 90 || $gpsLon < -180 || $gpsLon > 180) {
+        jsonResponse([
+            'success' => false,
+            'error' => 'É obrigatório ativar e capturar a localização GPS do aparelho no momento da solicitação de hora extra.'
+        ], 422);
+    }
+
     ensureMissionColumnsExist($db);
     $stmt = $db->prepare("SELECT * FROM missions WHERE id = ?");
     $stmt->execute([$missionId]);
@@ -899,18 +1039,42 @@ if ($method === 'POST' && $action === 'request_extra_hours') {
         jsonResponse(['success' => false, 'error' => 'Missão não encontrada.'], 404);
     }
 
+    $memberInfo = resolveMissionMemberForUser($db, $user, $data['memberId'] ?? null);
+    $baseLoc = getPresenceBaseLocation($db);
+    $hasMissionCoords = isset($m['lat'], $m['lon']) && $m['lat'] !== null && $m['lon'] !== null;
+    $distSiteM = $hasMissionCoords ? calculateHaversineMeters($gpsLat, $gpsLon, (float) $m['lat'], (float) $m['lon']) : null;
+    $distBaseM = calculateHaversineMeters($gpsLat, $gpsLon, $baseLoc['lat'], $baseLoc['lon']);
+    $eventRadiusM = !empty($m['presence_radius_m']) ? max(150, min(2000, (int) $m['presence_radius_m'])) : PRESENCE_DEFAULT_EVENT_RADIUS_M;
+    $withinSite = ($distSiteM !== null && $distSiteM <= $eventRadiusM);
+    $gpsZone = $withinSite ? 'on_site' : ($distBaseM <= PRESENCE_BASE_RADIUS_M ? 'at_base' : 'in_transit');
+
+    try {
+        processMissionPresenceFromPing($db, $memberInfo['id'], $memberInfo['name'], $gpsLat, $gpsLon, 0, $missionId);
+    } catch (Exception $ePing) {}
+
     $existingRequests = !empty($m['extra_hours_requests']) ? json_decode($m['extra_hours_requests'], true) : [];
     if (!is_array($existingRequests))
         $existingRequests = [];
 
     $newReq = [
         'id' => 'ehr-' . bin2hex(random_bytes(6)),
-        'memberId' => $data['memberId'] ?? $user['id'],
-        'memberName' => $data['memberName'] ?? $user['name'],
+        'memberId' => $memberInfo['id'],
+        'memberName' => !empty($data['memberName']) ? $data['memberName'] : $memberInfo['name'],
         'hoursRequested' => $hours,
         'totalExtensionHours' => $totalExtHours,
         'inHoursReturnTime' => $inHoursReturnTime,
         'reason' => $reason,
+        'gps' => [
+            'lat' => $gpsLat,
+            'lon' => $gpsLon,
+            'accuracy' => $gpsAccuracy,
+            'distanceSiteM' => $distSiteM,
+            'distanceBaseM' => $distBaseM,
+            'withinEventRadius' => $withinSite,
+            'eventRadiusM' => $eventRadiusM,
+            'zone' => $gpsZone,
+            'capturedAt' => presenceNowBv(0),
+        ],
         'status' => 'PENDING',
         'createdAt' => date('Y-m-d H:i:s')
     ];
@@ -922,16 +1086,19 @@ if ($method === 'POST' && $action === 'request_extra_hours') {
     // Notifica todos os Administradores e Gestores via tabela real system_messages
     $reqMemberName = trim((string) ($newReq['memberName'] ?? ($user['name'] ?? 'Colaborador')));
     $mCodeLabel = !empty($m['code']) ? "#{$m['code']}" : "#{$missionId}";
+    $gpsNote = $distSiteM !== null
+        ? ($withinSite ? " [GPS confirmado no local: ±{$distSiteM}m]" : " [ALERTA GPS: solicitado fora do local a {$distSiteM}m]")
+        : '';
     notifyAdminsAndManagersSystemMessage(
         $db,
         $user,
         "⏱️ Solicitação de Hora Extra: +{$hours}h ({$mCodeLabel})",
-        "{$reqMemberName} solicitou +{$hours}h extra na missão '{$m['description']}'. Motivo: {$reason}",
+        "{$reqMemberName} solicitou +{$hours}h extra na missão '{$m['description']}'. Motivo: {$reason}{$gpsNote}",
         'URGENT',
         'Colaborador em Campo'
     );
 
-    logAudit('REQUEST_EXTRA_HOURS', 'MISSIONS', $missionId, "{$user['name']} solicitou +{$hours}h de hora extra.", $user['id'], $user['name']);
+    logAudit('REQUEST_EXTRA_HOURS', 'MISSIONS', $missionId, "{$user['name']} solicitou +{$hours}h de hora extra{$gpsNote}.", $user['id'], $user['name']);
     bumpSyncVersion("mission_{$missionId}");
 
     jsonResponse(['success' => true, 'request' => $newReq, 'message' => 'Solicitação de hora extra enviada para a gestão.']);

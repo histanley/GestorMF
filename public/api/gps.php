@@ -3,6 +3,7 @@
 // GestorMF API - Localização de Funcionários / GPS Consentido em Missões
 // ==============================================================================
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/presence_audit.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? 'active';
@@ -352,6 +353,13 @@ if ($method === 'POST') {
     } catch (Exception $e) {
         error_log("[GestorMF GPS Error] Falha ao persistir GPS do colaborador: " . $e->getMessage());
         jsonResponse(['success' => false, 'error' => 'Falha interna ao persistir coordenadas de GPS no servidor.'], 500);
+    }
+
+    // Atualiza motor de auditoria de presença & cerca virtual das missões ativas/recentes
+    try {
+        processMissionPresenceFromPing($db, $memberId, $memberName, $lat, $lon, $ageSeconds, $missionId);
+    } catch (Exception $eAudit) {
+        error_log("[GestorMF Presence Audit Error] " . $eAudit->getMessage());
     }
 
     jsonResponse([

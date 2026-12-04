@@ -249,6 +249,10 @@ export async function apiRequestExtraHours({
   memberName = null,
   totalExtensionHours = null,
   inHoursReturnTime = null,
+  gpsLat = null,
+  gpsLon = null,
+  gpsAccuracy = null,
+  gpsCapturedAt = null,
 }) {
   return await apiRequest('/missions.php?action=request_extra_hours', {
     method: 'POST',
@@ -260,7 +264,29 @@ export async function apiRequestExtraHours({
       memberName,
       totalExtensionHours,
       inHoursReturnTime,
+      gpsLat,
+      gpsLon,
+      gpsAccuracy,
+      gpsCapturedAt,
     })
+  });
+}
+
+export async function apiMissionCheckpoint({ missionId, type, lat, lon, accuracy = null, memberId = null }) {
+  return await apiRequest('/missions.php?action=checkpoint', {
+    method: 'POST',
+    body: JSON.stringify({ missionId, type, lat, lon, accuracy, memberId }),
+  });
+}
+
+export async function apiGetMissionPresenceAudit(missionId) {
+  return await apiRequest(`/missions.php?action=presence_audit&missionId=${encodeURIComponent(missionId)}`);
+}
+
+export async function apiUpdateMissionPresenceRadius({ missionId, radiusM = 400 }) {
+  return await apiRequest('/missions.php?action=update_presence_radius', {
+    method: 'POST',
+    body: JSON.stringify({ missionId, radiusM }),
   });
 }
 

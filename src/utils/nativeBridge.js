@@ -81,15 +81,17 @@ export async function requestLocationPermissions() {
 /**
  * Obtém a posição atual do sensor de satélite GPS com alta precisão
  */
-export async function getNativePosition() {
+export async function getNativePosition(options = {}) {
   const capturedAt = new Date().toISOString();
+  const maxAge = options?.fresh ? 0 : (options?.maximumAge ?? 3000);
+  const timeoutMs = options?.timeout ?? 12000;
 
   if (isNativeApp()) {
     try {
       const pos = await Geolocation.getCurrentPosition({
         enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 3000
+        timeout: timeoutMs,
+        maximumAge: maxAge
       });
 
       return {
@@ -131,11 +133,19 @@ export async function getNativePosition() {
       (err) => reject(err),
       {
         enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 3000
+        timeout: timeoutMs,
+        maximumAge: maxAge
       }
     );
   });
+}
+
+/**
+ * Força captura GPS fresca (sem cache) garantindo solicitação de permissão prévia.
+ */
+export async function getFreshGpsPosition() {
+  await requestLocationPermissions().catch(() => {});
+  return await getNativePosition({ fresh: true, timeout: 14000 });
 }
 
 /**
