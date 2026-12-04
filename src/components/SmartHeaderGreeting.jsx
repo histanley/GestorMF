@@ -145,6 +145,7 @@ export default function SmartHeaderGreeting({
   onOpenDetailMission = null,
   isMegaPrintOnly = false,
   megaPrintStats = null,
+  megaAvatarModel = 'model1',
 }) {
   // Ocultar em celulares (iOS e Android / Telas Mobile)
   const [isMobileDevice, setIsMobileDevice] = useState(() => {
@@ -700,7 +701,7 @@ export default function SmartHeaderGreeting({
 
         {/* EXTREMA DIREITA: ASSISTENTE 3D MEGA */}
         <div className="sh-mega-slot">
-          <MegaAssistant currentUser={currentUser} placement="header" />
+          <MegaAssistant currentUser={currentUser} placement="header" avatarModel={megaAvatarModel} />
         </div>
       </div>
     </div>

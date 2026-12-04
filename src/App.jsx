@@ -4204,6 +4204,7 @@ export default function App() {
           <SmartHeaderGreeting
             currentUser={currentUser}
             userRole={userRole}
+            megaAvatarModel={settings?.megaAvatarModel || 'model1'}
             missions={missions}
             members={members}
             vehicles={vehicles}
@@ -4663,6 +4664,7 @@ export default function App() {
       <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+        currentUser={currentUser}
         settings={settings}
         onSaveSettings={(newSettings) => {
           setSettings(newSettings);
@@ -4805,7 +4807,11 @@ export default function App() {
         </nav>
       )}
       {/* Mega: assistente 3D (no mobile/APK onde a barra de boas-vindas fica oculta) */}
-      <MegaAssistant currentUser={currentUser} placement="floating-mobile" />
+      <MegaAssistant
+        currentUser={currentUser}
+        placement="floating-mobile"
+        avatarModel={settings?.megaAvatarModel || 'model1'}
+      />
       {/* Modal e Diálogo Global de Confirmação & Alertas Modernos */}
       <ConfirmModal dialog={activeDialog} onClose={() => setActiveDialog(null)} />
     </div>

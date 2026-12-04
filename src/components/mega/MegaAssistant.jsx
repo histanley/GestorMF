@@ -19,7 +19,7 @@ function detectCompactMobile() {
   );
 }
 
-export default function MegaAssistant({ currentUser, placement = 'header' }) {
+export default function MegaAssistant({ currentUser, placement = 'header', avatarModel = 'model1' }) {
   const [open, setOpen] = useState(false);
   const [expression, setExpression] = useState('hello');
   const [bubble, setBubble] = useState('');
@@ -126,7 +126,7 @@ export default function MegaAssistant({ currentUser, placement = 'header' }) {
         onClick={toggle}
         aria-label="Abrir assistente Mega"
       >
-        <MegaRobot expression={expression} size={isHeader ? 88 : 138} />
+        <MegaRobot model={avatarModel} expression={expression} size={isHeader ? 88 : 138} />
       </button>
 
       {!open && bubble && <div className={`mega-tooltip ${isHeader ? 'is-header' : ''}`}>{bubble}</div>}

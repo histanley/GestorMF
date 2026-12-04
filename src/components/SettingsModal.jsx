@@ -31,7 +31,11 @@ import {
   Database,
   Image as ImageIcon,
   Lock,
+  Bot,
+  Sparkles,
 } from 'lucide-react';
+import MegaRobot from './mega/MegaRobot';
+import { MEGA_AVATAR_MODELS } from './mega/megaExpressions';
 import {
   apiGetAuditLogs,
   apiGetBackupStats,
@@ -194,9 +198,12 @@ export default function SettingsModal({
   onAddRole,
   onUpdateRole,
   onDeleteRole,
+  currentUser = null,
 }) {
+  const isAdmin = String(currentUser?.role || '').toUpperCase() === 'ADMIN';
   // Sede / Base em primeiro lugar por padrão
   const [activeTab, setActiveTab] = useState('sede');
+  const [megaPreviewExpr, setMegaPreviewExpr] = useState('idle');
 
   const [formData, setFormData] = useState({
     companyName: settings?.companyName || 'MegaFilmes & Mega Print',
@@ -217,6 +224,7 @@ export default function SettingsModal({
     accentColor: settings?.accentColor || '#f59e0b',
     accentColorSecondary: settings?.accentColorSecondary || '#06b6d4',
     logoUrl: settings?.logoUrl || '',
+    megaAvatarModel: settings?.megaAvatarModel || 'model1',
   });
 
   const [companies, setCompanies] = useState(
@@ -263,6 +271,7 @@ export default function SettingsModal({
         accentColor: settings.accentColor || '#f59e0b',
         accentColorSecondary: settings.accentColorSecondary || '#06b6d4',
         logoUrl: settings.logoUrl || '',
+        megaAvatarModel: settings.megaAvatarModel || 'model1',
       });
       if (settings.companies) setCompanies(settings.companies);
       if (settings.missionStatuses) setMissionStatuses(settings.missionStatuses);
@@ -392,6 +401,7 @@ export default function SettingsModal({
       accentColor: formData.accentColor || '#f59e0b',
       accentColorSecondary: formData.accentColorSecondary || '#06b6d4',
       logoUrl: formData.logoUrl || '',
+      megaAvatarModel: isAdmin ? (formData.megaAvatarModel || 'model1') : (settings?.megaAvatarModel || 'model1'),
       companies,
       missionStatuses,
       editionStatuses,
@@ -560,6 +570,7 @@ export default function SettingsModal({
   const TABS = [
     { id: 'sede', icon: MapPin, label: 'Sede / Base' },
     { id: 'empresa', icon: Building2, label: 'Empresa & Visual' },
+    ...(isAdmin ? [{ id: 'mega_ia', icon: Bot, label: 'Aparência IA (Mega)' }] : []),
     { id: 'combustivel', icon: Fuel, label: 'Combustível & Frota' },
     { id: 'funcoes_status', icon: ListChecks, label: 'Funções & Status' },
     { id: 'backup', icon: Database, label: 'Backup Total' },
@@ -1538,6 +1549,86 @@ export default function SettingsModal({
                     </table>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ============ ABA: APARÊNCIA DA IA (MEGA) — EXCLUSIVO ADMINISTRADOR ============ */}
+            {activeTab === 'mega_ia' && isAdmin && (
+              <div className="settings-pane">
+                <SectionTitle icon={Bot} label="Aparência do Assistente de IA (Mega)" />
+                <p className="settings-pane-desc">
+                  Escolha o modelo 3D oficial da <strong>Mega</strong> para todo o sistema. Apenas o administrador pode definir essa aparência — a alteração é sincronizada automaticamente para todos os colaboradores.
+                </p>
+
+                <div className="mega-preview-expr-bar">
+                  <span className="mega-preview-expr-label">
+                    <Sparkles size={13} /> Testar animação nos modelos:
+                  </span>
+                  <div className="mega-preview-expr-chips">
+                    {[
+                      { id: 'idle', label: 'Normal' },
+                      { id: 'hello', label: 'Olá' },
+                      { id: 'idea', label: 'Ideia' },
+                      { id: 'love', label: 'Carinho' },
+                      { id: 'party', label: 'Festa' },
+                      { id: 'work', label: 'Trabalhando' },
+                      { id: 'alert', label: 'Atenção!' },
+                      { id: 'learn', label: 'Aprendendo' },
+                    ].map((ex) => (
+                      <button
+                        key={ex.id}
+                        type="button"
+                        className={`mega-chip ${megaPreviewExpr === ex.id ? 'active' : ''}`}
+                        onClick={() => setMegaPreviewExpr(ex.id)}
+                      >
+                        {ex.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mega-model-grid">
+                  {MEGA_AVATAR_MODELS.map((m) => {
+                    const selected = (formData.megaAvatarModel || 'model1') === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={`mega-model-card ${selected ? 'is-selected' : ''}`}
+                        onClick={() => setFormData((prev) => ({ ...prev, megaAvatarModel: m.id }))}
+                      >
+                        <div className="mega-model-card-top">
+                          <span className="mega-model-code">{m.code}</span>
+                          <span className={`mega-model-status ${selected ? 'is-active' : ''}`}>
+                            {selected ? (
+                              <>
+                                <Check size={12} /> Selecionado
+                              </>
+                            ) : (
+                              m.badge
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="mega-model-stage">
+                          <MegaRobot model={m.id} expression={megaPreviewExpr} size={156} />
+                        </div>
+
+                        <div className="mega-model-info">
+                          <strong>{m.name}</strong>
+                          <p>{m.description}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="settings-info-banner">
+                  <ShieldCheck size={15} />
+                  <span>
+                    Clique em <strong>Salvar Configurações</strong> abaixo para aplicar o modelo escolhido em tempo real para todos os usuários do MegaGestão.
+                  </span>
+                </div>
               </div>
             )}
           </div>

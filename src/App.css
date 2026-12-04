@@ -71710,3 +71710,168 @@ body.light-theme .sh-mega-slot,
   z-index: 9600;
   max-height: min(500px, calc(100vh - 180px));
 }
+
+/* ==========================================================================
+   CONFIGURAÇÕES DO SISTEMA — ESCOLHA DO MODELO 3D DA IA (MEGA)
+   ========================================================================== */
+.mega-preview-expr-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  margin-bottom: 16px;
+}
+
+.mega-preview-expr-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #93c5fd;
+  letter-spacing: 0.02em;
+}
+
+.mega-preview-expr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mega-model-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.mega-model-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.82) 0%, rgba(11, 18, 36, 0.94) 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mega-model-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.45);
+}
+
+.mega-model-card.is-selected {
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.98) 100%);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45), 0 16px 34px rgba(245, 158, 11, 0.14);
+}
+
+.mega-model-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.mega-model-code {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7dd3fc;
+}
+
+.mega-model-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.mega-model-status.is-active {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.mega-model-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0 8px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 55%, rgba(56, 189, 248, 0.14) 0%, rgba(15, 23, 42, 0) 70%);
+}
+
+.mega-model-info strong {
+  display: block;
+  font-size: 0.96rem;
+  color: #f8fafc;
+  margin-bottom: 4px;
+}
+
+.mega-model-info p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: #94a3b8;
+}
+
+body.light-theme .mega-preview-expr-bar,
+[data-theme="light"] .mega-preview-expr-bar {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+body.light-theme .mega-preview-expr-label,
+[data-theme="light"] .mega-preview-expr-label {
+  color: #1d4ed8;
+}
+
+body.light-theme .mega-model-card,
+[data-theme="light"] .mega-model-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+body.light-theme .mega-model-card.is-selected,
+[data-theme="light"] .mega-model-card.is-selected {
+  border-color: #d97706;
+  background: #fffbeb;
+}
+
+body.light-theme .mega-model-code,
+[data-theme="light"] .mega-model-code {
+  color: #0284c7;
+}
+
+body.light-theme .mega-model-info strong,
+[data-theme="light"] .mega-model-info strong {
+  color: #0f172a;
+}
+
+body.light-theme .mega-model-info p,
+[data-theme="light"] .mega-model-info p {
+  color: #475569;
+}
+
+@media (max-width: 720px) {
+  .mega-model-grid {
+    grid-template-columns: 1fr;
+  }
+}

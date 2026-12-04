@@ -31,7 +31,8 @@ function ensureSettingsColumnsExist($db) {
         'companies'              => 'LONGTEXT NULL',
         'mission_statuses'       => 'LONGTEXT NULL',
         'edition_statuses'       => 'LONGTEXT NULL',
-        'vehicle_types'          => 'LONGTEXT NULL'
+        'vehicle_types'          => 'LONGTEXT NULL',
+        'mega_avatar_model'      => "VARCHAR(32) DEFAULT 'model1'"
     ];
 
     $existingCols = [];
@@ -76,6 +77,7 @@ if ($method === 'GET') {
                 'dieselPricePerLiter'   => 6.89,
                 'electricPricePerKwh'   => 0.95,
                 'defaultAutonomy'       => 10.0,
+                'megaAvatarModel'       => 'model1',
                 'baseLocation' => [
                     'name'    => 'Sede MegaFilmes & Mega Print',
                     'address' => 'R. Sardinha, 1061 - Tancredo Neves, Boa Vista - RR, 69314-117',
@@ -125,6 +127,7 @@ if ($method === 'GET') {
             'missionStatuses'       => !empty($s['mission_statuses']) ? json_decode($s['mission_statuses'], true) : null,
             'editionStatuses'       => !empty($s['edition_statuses']) ? json_decode($s['edition_statuses'], true) : null,
             'vehicleTypes'          => !empty($s['vehicle_types']) ? json_decode($s['vehicle_types'], true) : null,
+            'megaAvatarModel'       => !empty($s['mega_avatar_model']) ? $s['mega_avatar_model'] : 'model1',
             'updatedAt'             => $s['updated_at'] ?? date('Y-m-d H:i:s')
         ],
         'roles' => $roles
@@ -177,6 +180,17 @@ if ($method === 'POST' || $method === 'PUT') {
         ? json_encode($settingsData['vehicleTypes'], JSON_UNESCAPED_UNICODE)
         : ($currentSettings['vehicle_types'] ?? null);
 
+    // Somente ADMIN pode alterar a aparência do assistente Mega para todo o sistema
+    $allowedMegaModels = ['model1', 'model2'];
+    $currentMegaModel = !empty($currentSettings['mega_avatar_model']) ? $currentSettings['mega_avatar_model'] : 'model1';
+    $megaAvatarModel = $currentMegaModel;
+    if (strtoupper($user['role'] ?? '') === 'ADMIN' && isset($settingsData['megaAvatarModel'])) {
+        $reqModel = trim((string)$settingsData['megaAvatarModel']);
+        if (in_array($reqModel, $allowedMegaModels, true)) {
+            $megaAvatarModel = $reqModel;
+        }
+    }
+
     // Processamento e sanitização segura da lista de funções (roles)
     $rolesJson = null;
     if ($rolesData !== null && is_array($rolesData)) {
@@ -192,13 +206,13 @@ if ($method === 'POST' || $method === 'PUT') {
             id, company_name, company_name2, tagline, phone, email, website, cnpj,
             fuel_price_per_liter, gasoline_price_per_liter, diesel_price_per_liter,
             electric_price_per_kwh, default_autonomy, base_location, roles,
-            accent_color, accent_color_secondary, logo_url, companies, mission_statuses, edition_statuses, vehicle_types
+            accent_color, accent_color_secondary, logo_url, companies, mission_statuses, edition_statuses, vehicle_types, mega_avatar_model
         )
         VALUES (
             1, :comp, :comp2, :tagline, :phone, :email, :website, :cnpj,
             :fuel, :gas, :die,
             :elec, :auto, :base, :roles,
-            :accent, :accent_sec, :logo, :companies, :mis_stat, :edit_stat, :veh_types
+            :accent, :accent_sec, :logo, :companies, :mis_stat, :edit_stat, :veh_types, :mega_model
         )
         ON DUPLICATE KEY UPDATE
             company_name = VALUES(company_name),
@@ -221,7 +235,8 @@ if ($method === 'POST' || $method === 'PUT') {
             companies = VALUES(companies),
             mission_statuses = VALUES(mission_statuses),
             edition_statuses = VALUES(edition_statuses),
-            vehicle_types = VALUES(vehicle_types)
+            vehicle_types = VALUES(vehicle_types),
+            mega_avatar_model = VALUES(mega_avatar_model)
     ");
     $stmt->execute([
         ':comp'       => $companyName,
@@ -244,7 +259,8 @@ if ($method === 'POST' || $method === 'PUT') {
         ':companies'  => $companiesJson,
         ':mis_stat'   => $missionStatusesJson,
         ':edit_stat'  => $editionStatusesJson,
-        ':veh_types'  => $vehicleTypesJson
+        ':veh_types'  => $vehicleTypesJson,
+        ':mega_model' => $megaAvatarModel
     ]);
 
     logAudit('UPDATE_SETTINGS', 'CONFIG', '1', "Configurações da empresa/sede e dados de contato atualizados por {$user['name']}.", $user['id'], $user['name']);
