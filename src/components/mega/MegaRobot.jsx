@@ -9,7 +9,7 @@ import META from './megaMeta.json';
    ============================================================================ */
 
 const BASE = '/images/mega/';
-const VER = '?v=2';
+const VER = '?v=3';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const MEGA_EXPRESSIONS = {
