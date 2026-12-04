@@ -79,7 +79,7 @@ export default function MegaAssistant({ currentUser }) {
     setOpen((v) => {
       const next = !v;
       if (next) showExpression('hello', 3500);
-      else showExpression('bye', 2500);
+      else showExpression('ok', 2500);
       return next;
     });
   };
@@ -140,7 +140,7 @@ export default function MegaAssistant({ currentUser }) {
       {!open && bubble && <div className="mega-tooltip">{bubble}</div>}
 
       <button type="button" className="mega-fab" onClick={toggle} aria-label="Abrir assistente Mega" title="Fale com a Mega">
-        <MegaRobot expression={expression} size={132} />
+        <MegaRobot expression={expression} size={150} />
       </button>
     </div>
   );

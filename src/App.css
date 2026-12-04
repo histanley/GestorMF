@@ -71532,3 +71532,83 @@ body.light-theme .mega-panel-footer input,
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   MEGA — ARTE OFICIAL DOS STICKERS (camadas: arte base + rosto LED animado)
+   ========================================================================== */
+.mega-robot {
+  position: relative;
+  display: block;
+  animation: mega-bob 3.6s ease-in-out infinite;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.mega-robot .mega-tilt {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 88%;
+  will-change: transform;
+  animation: mega-swap 0.28s ease-out;
+}
+
+.mega-robot .mega-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  image-rendering: auto;
+}
+
+.mega-robot .mega-visor {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 34% / 40%;
+  pointer-events: none;
+}
+
+.mega-robot .mega-face-shift {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.mega-robot .mega-face {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 0 3px rgba(76, 201, 255, 0.7));
+}
+
+.mega-robot .mega-face.mega-blink {
+  transform-origin: 50% 50%;
+  animation: mega-eyes-blink 5s infinite;
+}
+
+.mega-robot.is-shaking .mega-tilt {
+  animation: mega-swap 0.28s ease-out, mega-shake-x 0.45s ease-in-out 2;
+}
+
+@keyframes mega-swap {
+  from { opacity: 0.4; transform: scale(0.94); }
+  to { opacity: 1; }
+}
+
+@keyframes mega-eyes-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+
+@keyframes mega-shake-x {
+  0%, 100% { margin-left: 0; }
+  25% { margin-left: -3px; }
+  75% { margin-left: 3px; }
+}
+
+@media (max-width: 900px) {
+  .mega-fab .mega-robot {
+    width: 112px !important;
+  }
+}
