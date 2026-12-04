@@ -71612,3 +71612,27 @@ body.light-theme .mega-panel-footer input,
     width: 112px !important;
   }
 }
+
+/* ==========================================================================
+   MEGA 3D — CANVAS WEBGL TRANSPARENTE
+   ========================================================================== */
+.mega-robot-3d {
+  position: relative;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.mega-robot-3d canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+@media (max-width: 900px) {
+  .mega-fab .mega-robot-3d {
+    width: 124px !important;
+    height: 124px !important;
+  }
+}

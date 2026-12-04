@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Sparkles, Send } from 'lucide-react';
-import MegaRobot, { MEGA_EXPRESSIONS } from './MegaRobot';
+import MegaRobot from './MegaRobot';
+import { MEGA_EXPRESSIONS } from './megaExpressions';
 
 const SLEEP_AFTER_MS = 90 * 1000;
 
@@ -139,8 +140,8 @@ export default function MegaAssistant({ currentUser }) {
 
       {!open && bubble && <div className="mega-tooltip">{bubble}</div>}
 
-      <button type="button" className="mega-fab" onClick={toggle} aria-label="Abrir assistente Mega" title="Fale com a Mega">
-        <MegaRobot expression={expression} size={150} />
+      <button type="button" className="mega-fab" onClick={toggle} aria-label="Abrir assistente Mega">
+        <MegaRobot expression={expression} size={168} />
       </button>
     </div>
   );
