@@ -4804,8 +4804,8 @@ export default function App() {
           )}
         </nav>
       )}
-      {/* Mega: assistente de IA animado (canto inferior direito) */}
-      <MegaAssistant currentUser={currentUser} />
+      {/* Mega: assistente 3D (no mobile/APK onde a barra de boas-vindas fica oculta) */}
+      <MegaAssistant currentUser={currentUser} placement="floating-mobile" />
       {/* Modal e Diálogo Global de Confirmação & Alertas Modernos */}
       <ConfirmModal dialog={activeDialog} onClose={() => setActiveDialog(null)} />
     </div>

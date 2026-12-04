@@ -27,6 +27,7 @@ import { isNativeApp } from '../utils/nativeBridge';
 import { getLastLoginTime, formatLastLoginDisplay } from '../utils/auth';
 import WeatherIllustration from './WeatherIllustration';
 import CelestialShiftIllustration from './CelestialShiftIllustration';
+import MegaAssistant from './mega/MegaAssistant';
 
 // Mapeia códigos de clima da WMO (Open-Meteo) para descrições, chave de ilustração e ícones (respeitando se é dia ou noite e todas as variações climáticas)
 function getWeatherDetails(code, isDay = 1) {
@@ -695,6 +696,11 @@ export default function SmartHeaderGreeting({
               </button>
             )
           )}
+        </div>
+
+        {/* EXTREMA DIREITA: ASSISTENTE 3D MEGA */}
+        <div className="sh-mega-slot">
+          <MegaAssistant currentUser={currentUser} placement="header" />
         </div>
       </div>
     </div>

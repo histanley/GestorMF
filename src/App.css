@@ -71636,3 +71636,77 @@ body.light-theme .mega-panel-footer input,
     height: 124px !important;
   }
 }
+
+/* ==========================================================================
+   MEGA 3D NA BARRA DE BOAS-VINDAS (EXTREMA DIREITA)
+   ========================================================================== */
+.dynamic-body-greeting.premium-smart-header {
+  overflow: visible !important;
+}
+
+.dynamic-body-greeting.premium-smart-header::before {
+  left: 14px;
+  right: 14px;
+  border-radius: 999px;
+}
+
+.sh-mega-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding-left: 10px;
+  margin-left: 2px;
+  margin-top: -16px;
+  margin-bottom: -16px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  position: relative;
+  z-index: 950;
+}
+
+body.light-theme .sh-mega-slot,
+[data-theme="light"] .sh-mega-slot {
+  border-left-color: rgba(15, 23, 42, 0.09);
+}
+
+.mega-assistant.is-floating {
+  flex-direction: column-reverse;
+}
+
+.mega-assistant.is-header {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  z-index: 960;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.mega-fab.is-header {
+  filter: drop-shadow(0 6px 12px rgba(2, 6, 23, 0.35));
+}
+
+.mega-fab.is-header:hover {
+  transform: translateY(-2px) scale(1.06);
+}
+
+.mega-tooltip.is-header {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  max-width: 240px;
+  border-radius: 14px 4px 14px 14px;
+  z-index: 9600;
+  pointer-events: none;
+}
+
+.mega-panel.is-header {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 9600;
+  max-height: min(500px, calc(100vh - 180px));
+}

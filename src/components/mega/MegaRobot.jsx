@@ -406,8 +406,8 @@ export default function MegaRobot({ expression = 'idle', size = 156, track = tru
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 30);
-    camera.position.set(0, 0.22, 6.9);
-    camera.lookAt(0, 0.18, 0);
+    camera.position.set(0, 0.28, 7.55);
+    camera.lookAt(0, 0.26, 0);
 
     // Iluminação de estúdio 3D
     const hemi = new THREE.HemisphereLight(0xf8fbff, 0x2563eb, 1.15);
@@ -425,8 +425,8 @@ export default function MegaRobot({ expression = 'idle', size = 156, track = tru
     rimLight.position.set(0.4, 2.2, -4.4);
     scene.add(rimLight);
 
-    const visorGlowLight = new THREE.PointLight(0x38bdf8, 0.55, 4.5);
-    visorGlowLight.position.set(0, 0.72, 1.6);
+    const visorGlowLight = new THREE.PointLight(0x38bdf8, 0.24, 4.5);
+    visorGlowLight.position.set(0, 0.85, 2.2);
     scene.add(visorGlowLight);
 
     // Materiais PBR
@@ -583,10 +583,10 @@ export default function MegaRobot({ expression = 'idle', size = 156, track = tru
       emissive: 0xffffff,
       emissiveMap: faceTex,
       emissiveIntensity: 0.78,
-      roughness: 0.08,
-      metalness: 0.1,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      roughness: 0.14,
+      metalness: 0.08,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.18,
     });
     const visorMesh = new THREE.Mesh(visorGeo, visorMat);
     visorMesh.scale.set(1.12, 0.87, 0.975);
