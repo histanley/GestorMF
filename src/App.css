@@ -71018,3 +71018,153 @@ body.light-theme .tab-btn-rentals.active .tab-icon-box svg {
   color: #ffffff !important;
   stroke: #ffffff !important;
 }
+
+
+/* ============================================================================
+   Alinhamento Limpo do Cabeçalho & Cards do Raio-X + Saldo Devedor (Vales)
+   ============================================================================ */
+.statement-xray-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.statement-xray-title-wrap {
+  min-width: 240px;
+}
+
+.statement-xray-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statement-xray-title-row h2 {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 1.2rem;
+}
+
+.statement-summary-banner {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 12px;
+  align-items: stretch;
+}
+
+.ssb-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  min-width: 0;
+}
+
+.ssb-item.ssb-clickable {
+  padding: 10px 12px;
+}
+
+.ssb-item.ssb-advances-card {
+  border-color: rgba(244, 63, 94, 0.28);
+  background: rgba(244, 63, 94, 0.06);
+}
+
+.ssb-item.ssb-total {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.ssb-item.ssb-total.is-negative {
+  border-color: rgba(244, 63, 94, 0.48);
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.ssb-lbl {
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ssb-val {
+  font-size: 1.12rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ssb-val.text-rose,
+.pmc-total-val.text-rose {
+  color: #fb7185 !important;
+}
+
+.ssb-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.ssb-sub.text-amber {
+  color: #fbbf24;
+  opacity: 0.92;
+}
+
+.ssb-sub.text-cyan {
+  color: #38bdf8;
+  opacity: 0.92;
+}
+
+.ssb-sub.text-purple {
+  color: #c084fc;
+  opacity: 0.92;
+}
+
+.ssb-sub.text-rose {
+  color: #fda4af;
+}
+
+.ssb-sub.text-emerald {
+  color: #a7f3d0;
+}
+
+.statement-totals-reconciliation {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+body.light-theme .ssb-item {
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+body.light-theme .ssb-item.ssb-advances-card {
+  background: #fff1f2;
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+body.light-theme .ssb-item.ssb-total {
+  background: #ecfdf5;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+body.light-theme .ssb-item.ssb-total.is-negative {
+  background: #fff1f2;
+  border-color: rgba(225, 29, 72, 0.45);
+}
+
+body.light-theme .ssb-val.text-rose,
+body.light-theme .pmc-total-val.text-rose {
+  color: #e11d48 !important;
+}

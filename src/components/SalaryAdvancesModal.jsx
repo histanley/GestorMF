@@ -284,7 +284,7 @@ export default function SalaryAdvancesModal({
 
   const netBalance = useMemo(() => {
     const gross = Number(activeGross) || 0;
-    return Math.max(0, gross - totalAdvances);
+    return Number((gross - totalAdvances).toFixed(2));
   }, [activeGross, totalAdvances]);
 
   const balanceDeficit = useMemo(() => {
@@ -978,11 +978,11 @@ export default function SalaryAdvancesModal({
               </div>
 
               <div className="advances-kpi-card net-card">
-                <span className="advances-kpi-label">Saldo Líquido a Pagar</span>
-                <strong className="advances-kpi-value text-emerald">{formatBRL(netBalance)}</strong>
+                <span className="advances-kpi-label">{netBalance < 0 ? 'Saldo Devedor (A Compensar)' : 'Saldo Líquido a Pagar'}</span>
+                <strong className={`advances-kpi-value ${netBalance < 0 ? 'text-rose' : 'text-emerald'}`}>{formatBRL(netBalance)}</strong>
                 <small className="advances-kpi-sub">
                   {balanceDeficit > 0 ? (
-                    <span className="text-red">⚠️ Vales excedem créditos em {formatBRL(balanceDeficit)}</span>
+                    <span className="text-red">⚠️ Vales excedem créditos em {formatBRL(balanceDeficit)} (a descontar)</span>
                   ) : (
                     'Valor final a transferir via PIX'
                   )}

@@ -604,6 +604,9 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
           deadlineStr: prevClosingDeadline,
         };
       }
+    } else if (prevPendingNet < 0) {
+      // Saldo devedor (vales > créditos no mês anterior): abate automaticamente no mês seguinte
+      unpaidPrevMonthAmount = prevPendingNet;
     }
   }
 
@@ -634,13 +637,15 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
   const detailParts = [];
   if (unpaidPrevMonthAmount > 0) {
     detailParts.push(`Folha não quitada de ${prevLabel} (${formatBRL(unpaidPrevMonthAmount)})`);
+  } else if (unpaidPrevMonthAmount < 0) {
+    detailParts.push(`Saldo devedor (Vales excedentes) de ${prevLabel} (${formatBRL(unpaidPrevMonthAmount)})`);
   }
   if (postClosureDay5Amount > 0) {
     detailParts.push(`Missão dia 05 pós-fechamento (${formatBRL(postClosureDay5Amount)})`);
   }
 
   return {
-    hasCarryover: totalCarryoverAmount > 0,
+    hasCarryover: totalCarryoverAmount !== 0,
     unpaidPrevMonthAmount,
     postClosureDay5Amount,
     totalCarryoverAmount,
@@ -651,7 +656,7 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
     days: unpaidPrevDays + postDays,
     customCount: unpaidPrevCustom + postCustom,
     detailLabel: detailParts.join(' + '),
-    isCarriedFromPrevMonth: unpaidPrevMonthAmount > 0,
+    isCarriedFromPrevMonth: unpaidPrevMonthAmount !== 0,
   };
 }
 
@@ -818,7 +823,7 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
   const totalAdvancesVal = Number(
     advancesList.reduce((acc, a) => acc + (Number(a.amount) || 0), 0).toFixed(2)
   );
-  const netTotal = Number(Math.max(0, grossTotal - totalAdvancesVal).toFixed(2));
+  const netTotal = Number((grossTotal - totalAdvancesVal).toFixed(2));
   const resolvedPaidDisplay = isPaid && closure?.paidAmount > 0 ? Number(closure.paidAmount) : netTotal;
 
   return {

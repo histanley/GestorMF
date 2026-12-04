@@ -3194,9 +3194,11 @@ export default function CollaboratorSpace({
                 <span className="adv-kpi-sub">{financialSummary.advancesCount} adiantamento(s)</span>
               </div>
               <div className="adv-kpi-card kpi-net">
-                <span className="adv-kpi-lbl">Saldo Líquido a Receber</span>
-                <strong className="adv-kpi-val text-green">{formatBRL(financialSummary.netTotal)}</strong>
-                <span className="adv-kpi-sub">Líquido final via PIX</span>
+                <span className="adv-kpi-lbl">{financialSummary.netTotal < 0 ? 'Saldo Devedor (A Compensar)' : 'Saldo Líquido a Receber'}</span>
+                <strong className={`adv-kpi-val ${financialSummary.netTotal < 0 ? 'text-rose' : 'text-green'}`}>{formatBRL(financialSummary.netTotal)}</strong>
+                <span className="adv-kpi-sub">
+                  {financialSummary.netTotal < 0 ? 'Vales excedem créditos (a descontar)' : 'Líquido final via PIX'}
+                </span>
               </div>
             </div>
 
@@ -3307,12 +3309,14 @@ export default function CollaboratorSpace({
               <div className="cs-xp-modal-hero-card cs-fin-hero-card">
                 <div className="cs-xp-modal-hero-top">
                   <div className="cs-xp-modal-score-big">
-                    <span className="cs-fin-hero-amount" style={{ color: financialSummary.isPaid ? '#34d399' : '#fbbf24' }}>
+                    <span className="cs-fin-hero-amount" style={{ color: financialSummary.netTotal < 0 ? '#fb7185' : financialSummary.isPaid ? '#34d399' : '#fbbf24' }}>
                       {formatBRL(financialSummary.total)}
                     </span>
                     <span className="cs-xp-modal-score-lbl">
                       {financialSummary.isPaid
                         ? 'TOTAL SALARIAL QUITADO EM FOLHA'
+                        : financialSummary.netTotal < 0
+                        ? 'SALDO DEVEDOR (VALES EXCEDEM CRÉDITOS)'
                         : (financialSummary.totalAdvancesVal > 0 ? 'SALDO LÍQUIDO A RECEBER VIA PIX' : 'TOTAL APURADO (PENDENTE DE QUITAÇÃO)')}
                     </span>
                   </div>

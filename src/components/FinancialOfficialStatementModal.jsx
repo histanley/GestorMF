@@ -802,10 +802,25 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
                   <span>{formatCurrency(financialSummary.totalCustomVal)}</span>
                 </div>
               )}
-              {Number(financialSummary.previousBalanceAmount) > 0 && (
-                <div className="rc-fin-row" style={{ fontSize: '0.74rem', color: '#c2410c', fontWeight: 700 }}>
-                  <span>Saldo Mês Anterior ({financialSummary.previousBalanceLabel || 'Anterior'}):</span>
-                  <span>+ {formatCurrency(financialSummary.previousBalanceAmount)}</span>
+              {Number(financialSummary.previousBalanceAmount) !== 0 && (
+                <div
+                  className="rc-fin-row"
+                  style={{
+                    fontSize: '0.74rem',
+                    color: Number(financialSummary.previousBalanceAmount) < 0 ? '#e11d48' : '#c2410c',
+                    fontWeight: 700,
+                  }}
+                >
+                  <span>
+                    {Number(financialSummary.previousBalanceAmount) < 0
+                      ? `Saldo Devedor Mês Anterior (${financialSummary.previousBalanceLabel || 'Anterior'}):`
+                      : `Saldo Mês Anterior (${financialSummary.previousBalanceLabel || 'Anterior'}):`}
+                  </span>
+                  <span>
+                    {Number(financialSummary.previousBalanceAmount) < 0
+                      ? formatCurrency(financialSummary.previousBalanceAmount)
+                      : `+ ${formatCurrency(financialSummary.previousBalanceAmount)}`}
+                  </span>
                 </div>
               )}
               {Number(financialSummary.totalAdvancesVal) > 0 && (
@@ -815,8 +830,10 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
                 </div>
               )}
               <div className="rc-fin-row total-highlight">
-                <span>SALDO LÍQUIDO:</span>
-                <span>{formatCurrency(financialSummary.netTotal || 0)}</span>
+                <span>{Number(financialSummary.netTotal) < 0 ? 'SALDO DEVEDOR (A COMPENSAR):' : 'SALDO LÍQUIDO:'}</span>
+                <span style={Number(financialSummary.netTotal) < 0 ? { color: '#e11d48' } : undefined}>
+                  {formatCurrency(financialSummary.netTotal || 0)}
+                </span>
               </div>
             </div>
           </div>

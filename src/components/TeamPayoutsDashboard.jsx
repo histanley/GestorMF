@@ -681,9 +681,9 @@ export default function TeamPayoutsDashboard({
       const previousBalanceAmount = Number((carryoverInfo.totalCarryoverAmount || 0).toFixed(2));
       const grossWithCarryover = Number((currentMonthGross + previousBalanceAmount).toFixed(2));
 
-      // Saldo líquido = (Bruto mês + Saldo Anterior) - Vales concedidos
-      const netAmount = Number(Math.max(0, grossWithCarryover - totalAdvancesAmount).toFixed(2));
-      const plannedNetAmount = Number(Math.max(0, (grossWithCarryover + plannedTotalAmount) - totalAdvancesAmount).toFixed(2));
+      // Saldo líquido = (Bruto mês + Saldo Anterior) - Vales concedidos (pode ser negativo caso vales > créditos)
+      const netAmount = Number((grossWithCarryover - totalAdvancesAmount).toFixed(2));
+      const plannedNetAmount = Number(((grossWithCarryover + plannedTotalAmount) - totalAdvancesAmount).toFixed(2));
 
       return {
         ...member,
@@ -813,7 +813,7 @@ export default function TeamPayoutsDashboard({
     const totalSaldoAnterior = memberPayouts.reduce((acc, m) => acc + (m.previousBalanceAmount || 0), 0);
     const carryoverMembersCount = memberPayouts.filter((m) => (m.previousBalanceAmount || 0) > 0).length;
     const totalVales = memberPayouts.reduce((acc, m) => acc + (m.totalAdvancesAmount || 0), 0);
-    const totalFolhaLiquida = memberPayouts.reduce((acc, m) => acc + (m.netAmount !== undefined ? m.netAmount : m.totalAmount), 0);
+    const totalFolhaLiquida = memberPayouts.reduce((acc, m) => acc + Math.max(0, (m.netAmount !== undefined ? m.netAmount : m.totalAmount)), 0);
     const totalHoras = memberPayouts.reduce((acc, m) => acc + m.totalHours, 0);
     const totalHorasValor = memberPayouts.reduce((acc, m) => acc + (m.totalOffHoursAmount || 0), 0);
     const totalViagens = memberPayouts.reduce((acc, m) => acc + m.totalTravelDays, 0);
@@ -821,7 +821,7 @@ export default function TeamPayoutsDashboard({
     const totalCustoms = memberPayouts.reduce((acc, m) => acc + (m.totalCustomCount || 0), 0);
     const totalCustomsValor = memberPayouts.reduce((acc, m) => acc + (m.totalCustomAmount || 0), 0);
     const totalPagos = memberPayouts.filter((m) => m.status === 'Pago').length;
-    const totalPendentes = memberPayouts.filter((m) => m.status !== 'Pago' && (m.netAmount > 0 || m.totalAmount > 0)).length;
+    const totalPendentes = memberPayouts.filter((m) => m.status !== 'Pago' && (m.netAmount !== 0 || m.totalAmount > 0 || m.totalAdvancesAmount > 0)).length;
 
     return {
       totalFolha,
@@ -942,17 +942,25 @@ export default function TeamPayoutsDashboard({
     }
 
     const hasAdvances = (member.totalAdvancesAmount || 0) > 0;
-    const hasCarryover = (member.previousBalanceAmount || 0) > 0;
+    const hasCarryover = (member.previousBalanceAmount || 0) !== 0;
     const confirmLines = [];
     if (hasCarryover) {
       confirmLines.push(`Folha do Mês: ${formatBRL(member.currentMonthGross)}`);
-      confirmLines.push(`(+) Saldo Mês Anterior (${member.previousBalanceLabel}): +${formatBRL(member.previousBalanceAmount)}`);
+      confirmLines.push(
+        member.previousBalanceAmount < 0
+          ? `(-) Saldo Devedor Mês Anterior (${member.previousBalanceLabel}): ${formatBRL(member.previousBalanceAmount)}`
+          : `(+) Saldo Mês Anterior (${member.previousBalanceLabel}): +${formatBRL(member.previousBalanceAmount)}`
+      );
     }
     confirmLines.push(`Total Bruto Apurado: ${formatBRL(member.totalAmount)} (${member.totalHours}h extras + ${member.totalTravelDays} diárias)`);
     if (hasAdvances) {
       confirmLines.push(`(-) Vales/Adiantamentos: -${formatBRL(member.totalAdvancesAmount)} (${member.advancesCount} vale(s))`);
     }
-    confirmLines.push(`(=) Total Líquido Quitado: ${formatBRL(member.netAmount)}`);
+    confirmLines.push(
+      (member.netAmount || 0) < 0
+        ? `(=) Saldo Devedor Final: ${formatBRL(member.netAmount)} (Vales excedem créditos)`
+        : `(=) Total Líquido Quitado: ${formatBRL(member.netAmount)}`
+    );
     confirmLines.push('');
     confirmLines.push('Ao confirmar, o saldo será marcado como Pago e quitado.');
 
@@ -988,8 +996,8 @@ export default function TeamPayoutsDashboard({
         }));
       }
 
-      // Quita também o saldo não pago do mês anterior para manter consistência entre competências
-      if ((member.unpaidPrevMonthAmount || 0) > 0 && prevKey >= PAYROLL_CARRYOVER_START_MONTH) {
+      // Quita também o saldo não pago (positivo ou devedor) do mês anterior para manter consistência entre competências
+      if ((member.unpaidPrevMonthAmount || 0) !== 0 && prevKey >= PAYROLL_CARRYOVER_START_MONTH) {
         const prevRes = await apiSavePayout({
           monthKey: prevKey,
           memberId: member.id,
@@ -1034,10 +1042,12 @@ export default function TeamPayoutsDashboard({
       `📅 *Diárias Homologadas:* ${member.totalTravelDays} diárias (${formatBRL(member.totalDailyAmount)})`,
       member.totalCustomCount > 0 ? `🎯 *Remunerações Personalizadas / Cachês:* ${member.totalCustomCount} missões (${formatBRL(member.totalCustomAmount)})` : null,
       member.plannedHours > 0 ? `⏳ *Previsão em Pautas Agendadas (A Cumprir):* ${member.plannedHours}h (${formatBRL(member.plannedOffHoursAmount)}) - Não Homologadas` : null,
-      (member.previousBalanceAmount || 0) > 0 ? `↩️ *Saldo do Mês Anterior (${member.previousBalanceLabel}):* +${formatBRL(member.previousBalanceAmount)}` : null,
+      (member.previousBalanceAmount || 0) !== 0 ? `↩️ *Saldo Mês Anterior (${member.previousBalanceLabel}):* ${member.previousBalanceAmount > 0 ? `+${formatBRL(member.previousBalanceAmount)}` : formatBRL(member.previousBalanceAmount)}` : null,
       `💼 *Total Bruto de Créditos:* ${formatBRL(member.totalAmount)}`,
       hasAdvances ? `🎟️ *(-) Vales / Adiantamentos:* -${formatBRL(member.totalAdvancesAmount)} (${member.advancesCount} vale${member.advancesCount === 1 ? '' : 's'})` : null,
-      `💰 *Total Líquido a Pagar:* ${formatBRL(member.netAmount !== undefined ? member.netAmount : member.totalAmount)}`,
+      (member.netAmount ?? member.totalAmount) < 0
+        ? `⚠️ *Saldo Devedor (A Compensar):* ${formatBRL(member.netAmount)}`
+        : `💰 *Total Líquido a Pagar:* ${formatBRL(member.netAmount !== undefined ? member.netAmount : member.totalAmount)}`,
       member.pixKey ? `💳 *Chave PIX:* ${member.pixKey}` : null,
       (() => {
         const otMissions = (member.statementMissions || []).filter(
@@ -1491,15 +1501,19 @@ export default function TeamPayoutsDashboard({
                       </div>
                     )}
 
-                    {member.previousBalanceAmount > 0 && (
+                    {member.previousBalanceAmount !== 0 && (
                       <div
                         className="pmc-prod-metric pmc-prod-interactive has-carryover-highlight"
                         onClick={() => handleOpenStatement(member, 'all')}
                         title={member.previousBalanceDetail || `Saldo não quitado do mês anterior (${member.previousBalanceLabel})`}
                       >
-                        <span className="pmc-prod-val text-orange">+{formatBRL(member.previousBalanceAmount)}</span>
-                        <span className="pmc-prod-lbl">Saldo Ant. ({member.previousBalanceLabel || 'Mês Ant.'})</span>
-                        <span className="pmc-xray-chip chip-orange" title="Saldo acumulado do fechamento dia 05">
+                        <span className={`pmc-prod-val ${member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}`}>
+                          {member.previousBalanceAmount > 0 ? `+${formatBRL(member.previousBalanceAmount)}` : formatBRL(member.previousBalanceAmount)}
+                        </span>
+                        <span className="pmc-prod-lbl">
+                          {member.previousBalanceAmount < 0 ? 'Saldo Dev. Ant.' : 'Saldo Ant.'} ({member.previousBalanceLabel || 'Mês Ant.'})
+                        </span>
+                        <span className={`pmc-xray-chip ${member.previousBalanceAmount < 0 ? 'chip-rose' : 'chip-orange'}`} title="Saldo acumulado do fechamento dia 05">
                           <RotateCcw size={10} />&nbsp;Anterior
                         </span>
                       </div>
@@ -1578,39 +1592,61 @@ export default function TeamPayoutsDashboard({
 
                   {/* Valor Total a Pagar / Quitado (com abatimento de Vales em tempo real) */}
                   <div className="pmc-col-total">
-                    <span className="pmc-total-lbl">{isPaid ? 'Total Quitado:' : (member.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar:' : 'Total a Pagar:')}</span>
-                    <strong className={`pmc-total-val ${isPaid ? 'text-green' : 'text-gold'}`}>
-                      {formatBRL(member.netAmount !== undefined ? member.netAmount : member.totalAmount)}
-                    </strong>
-                    {member.previousBalanceAmount > 0 && (
-                      <div className="pmc-carryover-hint" title={member.previousBalanceDetail || 'Saldo do Mês Anterior incorporado'}>
-                        <span>Mês atual: {formatBRL(member.currentMonthGross)}</span>
-                        <span className="text-orange">+Saldo ant.: {formatBRL(member.previousBalanceAmount)}</span>
-                      </div>
-                    )}
-                    {member.totalAdvancesAmount > 0 && (
-                      <div
-                        className="pmc-advances-breakdown is-clickable"
-                        onClick={() => {
-                          setAdvancesModalMember(member);
-                          setAdvancesModalOpen(true);
-                        }}
-                        title={`Bruto: ${formatBRL(member.totalAmount)} - Vales: ${formatBRL(member.totalAdvancesAmount)}. Clique para gerenciar.`}
-                        style={{ cursor: 'pointer' }}
-                      >
-                        <span className="pmc-gross-hint">Bruto: {formatBRL(member.totalAmount)}</span>
-                        <span className="pmc-adv-hint text-rose">🎟️ Vales: -{formatBRL(member.totalAdvancesAmount)} ({member.advancesCount})</span>
-                      </div>
-                    )}
-                    {isPaid ? (
-                      <span className="cleared-hours-badge" title={`Horas quitadas em ${formatDateBR(member.clearedAt)}`}>
-                        <Check size={11} /> {member.hoursCleared || member.totalHours}h quitadas
-                      </span>
-                    ) : (
-                      <span className="pmc-pending-tag">
-                        ⏳ Saldo Pendente
-                      </span>
-                    )}
+                    {(() => {
+                      const netVal = member.netAmount !== undefined ? member.netAmount : member.totalAmount;
+                      const isNegativeNet = netVal < 0;
+                      return (
+                        <>
+                          <span className="pmc-total-lbl">
+                            {isPaid
+                              ? 'Total Quitado:'
+                              : isNegativeNet
+                              ? 'Saldo Devedor (Vales > Créditos):'
+                              : (member.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar:' : 'Total a Pagar:')}
+                          </span>
+                          <strong className={`pmc-total-val ${isPaid ? 'text-green' : isNegativeNet ? 'text-rose' : 'text-gold'}`}>
+                            {formatBRL(netVal)}
+                          </strong>
+                          {member.previousBalanceAmount !== 0 && (
+                            <div className="pmc-carryover-hint" title={member.previousBalanceDetail || 'Saldo do Mês Anterior incorporado'}>
+                              <span>Mês atual: {formatBRL(member.currentMonthGross)}</span>
+                              <span className={member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}>
+                                {member.previousBalanceAmount < 0
+                                  ? `Saldo dev. ant.: ${formatBRL(member.previousBalanceAmount)}`
+                                  : `+Saldo ant.: ${formatBRL(member.previousBalanceAmount)}`}
+                              </span>
+                            </div>
+                          )}
+                          {member.totalAdvancesAmount > 0 && (
+                            <div
+                              className="pmc-advances-breakdown is-clickable"
+                              onClick={() => {
+                                setAdvancesModalMember(member);
+                                setAdvancesModalOpen(true);
+                              }}
+                              title={`Bruto: ${formatBRL(member.totalAmount)} - Vales: ${formatBRL(member.totalAdvancesAmount)}. Clique para gerenciar.`}
+                              style={{ cursor: 'pointer' }}
+                            >
+                              <span className="pmc-gross-hint">Bruto: {formatBRL(member.totalAmount)}</span>
+                              <span className="pmc-adv-hint text-rose">🎟️ Vales: -{formatBRL(member.totalAdvancesAmount)} ({member.advancesCount})</span>
+                            </div>
+                          )}
+                          {isPaid ? (
+                            <span className="cleared-hours-badge" title={`Horas quitadas em ${formatDateBR(member.clearedAt)}`}>
+                              <Check size={11} /> {member.hoursCleared || member.totalHours}h quitadas
+                            </span>
+                          ) : isNegativeNet ? (
+                            <span className="pmc-pending-tag" style={{ color: '#fb7185', borderColor: 'rgba(244, 63, 94, 0.35)', background: 'rgba(244, 63, 94, 0.1)' }}>
+                              ⚠️ A compensar no próximo mês
+                            </span>
+                          ) : (
+                            <span className="pmc-pending-tag">
+                              ⏳ Saldo Pendente
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
 
                   {/* Status de Pagamento & Ações com Botão Zerar Horas */}
@@ -1804,12 +1840,12 @@ export default function TeamPayoutsDashboard({
             <div
               className="modal-box modal-statement modal-xray-box printable-statement-sheet"
               onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: '840px' }}
+              style={{ maxWidth: '940px' }}
             >
-              <div className="modal-header">
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Zap size={22} className="text-amber" />
+              <div className="modal-header statement-xray-modal-header">
+                <div className="statement-xray-title-wrap">
+                  <div className="statement-xray-title-row">
+                    <Zap size={20} className="text-amber" />
                     <h2>Raio-X de Horas Extras &amp; Diárias</h2>
                   </div>
                   <span className="statement-sub-header">
@@ -1896,7 +1932,7 @@ export default function TeamPayoutsDashboard({
                   >
                     <span className="ssb-lbl">Total Missões</span>
                     <strong className="ssb-val">{viewingStatementMember.missionCount}</strong>
-                    <small style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Ver todas</small>
+                    <small className="ssb-sub">Ver todas</small>
                   </div>
                   <div
                     className={`ssb-item ssb-clickable ${statementFilter === 'extra_hours' ? 'is-selected' : ''}`}
@@ -1905,7 +1941,7 @@ export default function TeamPayoutsDashboard({
                   >
                     <span className="ssb-lbl">⚡ Horas Extras</span>
                     <strong className="ssb-val text-amber">{viewingStatementMember.totalHours} h</strong>
-                    <small style={{ fontSize: '0.75rem', color: '#fbbf24', opacity: 0.9 }}>{formatBRL(viewingStatementMember.totalOffHoursAmount)}</small>
+                    <small className="ssb-sub text-amber">{formatBRL(viewingStatementMember.totalOffHoursAmount)}</small>
                   </div>
                   <div
                     className={`ssb-item ssb-clickable ${statementFilter === 'daily' ? 'is-selected' : ''}`}
@@ -1914,7 +1950,7 @@ export default function TeamPayoutsDashboard({
                   >
                     <span className="ssb-lbl">📅 Diárias</span>
                     <strong className="ssb-val text-cyan">{viewingStatementMember.totalTravelDays} d</strong>
-                    <small style={{ fontSize: '0.75rem', color: '#38bdf8', opacity: 0.9 }}>{formatBRL(viewingStatementMember.totalDailyAmount)}</small>
+                    <small className="ssb-sub text-cyan">{formatBRL(viewingStatementMember.totalDailyAmount)}</small>
                   </div>
                   {viewingStatementMember.totalCustomCount > 0 && (
                     <div
@@ -1924,37 +1960,58 @@ export default function TeamPayoutsDashboard({
                     >
                       <span className="ssb-lbl">🎯 Personalizada</span>
                       <strong className="ssb-val text-purple">{viewingStatementMember.totalCustomCount}</strong>
-                      <small style={{ fontSize: '0.75rem', color: '#c084fc', opacity: 0.9 }}>{formatBRL(viewingStatementMember.totalCustomAmount)}</small>
+                      <small className="ssb-sub text-purple">{formatBRL(viewingStatementMember.totalCustomAmount)}</small>
                     </div>
                   )}
                   {viewingStatementMember.totalAdvancesAmount > 0 && (
                     <div
-                      className="ssb-item ssb-clickable"
+                      className="ssb-item ssb-clickable ssb-advances-card"
                       onClick={() => setAdvancesModalMember(viewingStatementMember)}
                       title="Clique para gerenciar ou auditar os vales deste colaborador"
                     >
                       <span className="ssb-lbl">🎟️ Vales Concedidos</span>
                       <strong className="ssb-val text-rose">-{formatBRL(viewingStatementMember.totalAdvancesAmount)}</strong>
-                      <small style={{ fontSize: '0.75rem', color: '#fb7185' }}>{viewingStatementMember.advancesCount} vale(s) deduzido(s)</small>
+                      <small className="ssb-sub text-rose">{viewingStatementMember.advancesCount} vale(s) deduzido(s)</small>
                     </div>
                   )}
-                  <div className="ssb-item ssb-total">
-                    <span className="ssb-lbl">{viewingStatementMember.status === 'Pago' ? 'Total Quitado' : (viewingStatementMember.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar' : 'Total Líquido')}</span>
-                    <strong className={`ssb-val ${viewingStatementMember.status === 'Pago' ? 'text-green' : 'text-gold'}`}>
-                      {formatBRL(viewingStatementMember.netAmount !== undefined ? viewingStatementMember.netAmount : viewingStatementMember.totalAmount)}
-                    </strong>
-                    <small style={{ fontSize: '0.72rem', color: '#a7f3d0' }}>
-                      {viewingStatementMember.totalAdvancesAmount > 0 ? `Bruto: ${formatBRL(viewingStatementMember.totalAmount)}` : 'Folha do Mês'}
-                    </small>
-                  </div>
+                  {(() => {
+                    const netVal = viewingStatementMember.netAmount !== undefined
+                      ? viewingStatementMember.netAmount
+                      : viewingStatementMember.totalAmount;
+                    const isNeg = netVal < 0;
+                    const isPaidStmt = viewingStatementMember.status === 'Pago';
+                    return (
+                      <div className={`ssb-item ssb-total ${isNeg ? 'is-negative' : ''}`}>
+                        <span className="ssb-lbl">
+                          {isPaidStmt
+                            ? 'Total Quitado'
+                            : isNeg
+                            ? 'Saldo Devedor'
+                            : (viewingStatementMember.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar' : 'Total Líquido')}
+                        </span>
+                        <strong className={`ssb-val ${isPaidStmt ? 'text-green' : isNeg ? 'text-rose' : 'text-gold'}`}>
+                          {formatBRL(netVal)}
+                        </strong>
+                        <small className={`ssb-sub ${isNeg ? 'text-rose' : 'text-emerald'}`}>
+                          {viewingStatementMember.totalAdvancesAmount > 0
+                            ? `Bruto: ${formatBRL(viewingStatementMember.totalAmount)}`
+                            : 'Folha do Mês'}
+                        </small>
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                {viewingStatementMember.previousBalanceAmount > 0 && (
+                {viewingStatementMember.previousBalanceAmount !== 0 && (
                   <div className="statement-carryover-banner">
-                    <RotateCcw size={16} className="text-orange" />
+                    <RotateCcw size={16} className={viewingStatementMember.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'} />
                     <span>
-                      <strong>Saldo do Mês Anterior (+{formatBRL(viewingStatementMember.previousBalanceAmount)}):</strong>{' '}
-                      {viewingStatementMember.previousBalanceDetail || `Saldo pendente de ${viewingStatementMember.previousBalanceLabel} somado automaticamente neste fechamento.`}
+                      <strong>
+                        {viewingStatementMember.previousBalanceAmount < 0
+                          ? `Saldo Devedor Mês Anterior (${formatBRL(viewingStatementMember.previousBalanceAmount)}):`
+                          : `Saldo do Mês Anterior (+${formatBRL(viewingStatementMember.previousBalanceAmount)}):`}
+                      </strong>{' '}
+                      {viewingStatementMember.previousBalanceDetail || `Saldo de ${viewingStatementMember.previousBalanceLabel} considerado neste fechamento.`}
                     </span>
                   </div>
                 )}
@@ -2391,8 +2448,18 @@ export default function TeamPayoutsDashboard({
                         <strong className="text-rose">-{formatBRL(viewingStatementMember.totalAdvancesAmount)}</strong>
                       </div>
                       <div>
-                        <span style={{ fontSize: '0.85rem', color: '#e2e8f0', marginRight: 8 }}>Saldo Líquido Final:</span>
-                        <strong style={{ fontSize: '1.1rem', color: '#4ade80' }}>{formatBRL(viewingStatementMember.netAmount)}</strong>
+                        <span style={{ fontSize: '0.85rem', color: '#e2e8f0', marginRight: 8 }}>
+                          {(viewingStatementMember.netAmount || 0) < 0 ? 'Saldo Devedor (A Compensar):' : 'Saldo Líquido Final:'}
+                        </span>
+                        <strong
+                          style={{
+                            fontSize: '1.1rem',
+                            whiteSpace: 'nowrap',
+                            color: (viewingStatementMember.netAmount || 0) < 0 ? '#fb7185' : '#4ade80',
+                          }}
+                        >
+                          {formatBRL(viewingStatementMember.netAmount)}
+                        </strong>
                       </div>
                     </div>
                   </div>
