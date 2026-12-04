@@ -9,6 +9,7 @@ import META from './megaMeta.json';
    ============================================================================ */
 
 const BASE = '/images/mega/';
+const VER = '?v=2';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const MEGA_EXPRESSIONS = {
@@ -35,7 +36,7 @@ function preloadAll() {
   if (preloaded || typeof Image === 'undefined') return;
   preloaded = true;
   Object.values(MEGA_EXPRESSIONS).forEach(({ sticker }) => {
-    [`${sticker}.png`, `${sticker}-face.png`].forEach((f) => {
+    [`${sticker}.png${VER}`, `${sticker}-face.png${VER}`].forEach((f) => {
       const i = new Image();
       i.src = BASE + f;
     });
@@ -89,11 +90,11 @@ export default function MegaRobot({ expression = 'idle', size = 150, track = tru
         const k = root.clientWidth / c.meta.size[0]; // px de tela por px da arte
         if (tiltRef.current) {
           tiltRef.current.style.transform =
-            `perspective(700px) rotateY(${(cur.x * 11).toFixed(2)}deg) rotateX(${(-cur.y * 7).toFixed(2)}deg) ` +
-            `rotateZ(${(cur.x * 2.2).toFixed(2)}deg) translate(${(cur.x * 3 * k).toFixed(2)}px, ${(cur.y * 2 * k).toFixed(2)}px)`;
+            `perspective(700px) rotateY(${(cur.x * 13).toFixed(2)}deg) rotateX(${(-cur.y * 8).toFixed(2)}deg) ` +
+            `rotateZ(${(cur.x * 2.6).toFixed(2)}deg) translate(${(cur.x * 3.5 * k).toFixed(2)}px, ${(cur.y * 2.5 * k).toFixed(2)}px)`;
         }
         if (faceRef.current) {
-          faceRef.current.style.transform = `translate(${(cur.x * 9 * k).toFixed(2)}px, ${(cur.y * 6 * k).toFixed(2)}px)`;
+          faceRef.current.style.transform = `translate(${(cur.x * 11 * k).toFixed(2)}px, ${(cur.y * 7.5 * k).toFixed(2)}px)`;
         }
       }
       raf = requestAnimationFrame(tick);
@@ -123,7 +124,7 @@ export default function MegaRobot({ expression = 'idle', size = 150, track = tru
       title={title}
     >
       <div ref={tiltRef} className="mega-tilt" key={cfg.sticker}>
-        <img className="mega-base" src={`${BASE}${cfg.sticker}.png`} alt="" draggable={false} />
+        <img className="mega-base" src={`${BASE}${cfg.sticker}.png${VER}`} alt="" draggable={false} />
         {face && (
           <div
             className="mega-visor"
@@ -137,7 +138,7 @@ export default function MegaRobot({ expression = 'idle', size = 150, track = tru
             <div ref={faceRef} className="mega-face-shift">
               <img
                 className={`mega-face ${cfg.still ? '' : 'mega-blink'}`}
-                src={`${BASE}${cfg.sticker}-face.png`}
+                src={`${BASE}${cfg.sticker}-face.png${VER}`}
                 alt=""
                 draggable={false}
                 style={{
