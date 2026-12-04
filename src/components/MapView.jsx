@@ -88,6 +88,7 @@ export default function MapView({
   onOpenDetailMission = null,
   theme = 'dark',
   userRole = 'admin',
+  gpsPermissionState = 'unknown',
 }) {
   const canViewFinancials = userRole === 'admin' || userRole === 'manager';
   const canViewStaffGps = userRole === 'admin' || userRole === 'manager';
@@ -540,9 +541,13 @@ export default function MapView({
             const clusterMarker = L.marker([avgLat, avgLon], { icon: clusterIcon });
 
             const membersListHtml = group.map((loc) => {
-              const speedKmh = Math.round(Number(loc.speed || 0) * 3.6);
-              const isMoving = speedKmh > 3;
-              const statusText = isMoving ? `${speedKmh} km/h` : 'Parado';
+              const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
+              const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
+              const speedKmh = Math.max(0, Math.round(Number(loc.speed || 0) * 3.6));
+              const isMoving = isLive && speedKmh > 3;
+              const statusText = isLive
+                ? (isMoving ? `${speedKmh} km/h` : 'Parado (Ao Vivo)')
+                : `Últ. sinal há ${ageMins} min`;
               const initials = (loc.memberName || 'C').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
               const avatarInner = loc.memberPhoto
                 ? `<img src="${loc.memberPhoto}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" alt="" />`
@@ -595,9 +600,16 @@ export default function MapView({
             group.forEach((loc) => {
               if (!loc.lat || !loc.lon) return;
 
-              const speedKmh = Math.round(Number(loc.speed || 0) * 3.6);
-              const isMoving = speedKmh > 3;
-              const statusText = isMoving ? `${speedKmh} km/h` : 'Parado';
+              const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
+              const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
+              const speedKmh = Math.max(0, Math.round(Number(loc.speed || 0) * 3.6));
+              const isMoving = isLive && speedKmh > 3;
+              const statusText = isLive
+                ? (isMoving ? `${speedKmh} km/h` : 'Parado')
+                : `Há ${ageMins} min`;
+              const liveBadgeHtml = isLive
+                ? `<span style="padding:2px 8px;border-radius:12px;background:rgba(6,182,212,0.18);color:#06b6d4;font-weight:700;font-size:0.72rem;">📍 GPS Ao Vivo</span>`
+                : `<span style="padding:2px 8px;border-radius:12px;background:rgba(245,158,11,0.18);color:#f59e0b;font-weight:700;font-size:0.72rem;">🕒 Sinal há ${ageMins} min</span>`;
               const initials = (loc.memberName || 'C').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
 
               const avatarInner = loc.memberPhoto
@@ -652,7 +664,7 @@ export default function MapView({
                     </div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;margin:8px 0;flex-wrap:wrap;">
-                    <span style="padding:2px 8px;border-radius:12px;background:rgba(6,182,212,0.18);color:#06b6d4;font-weight:700;font-size:0.72rem;">📍 GPS Ao Vivo</span>
+                    ${liveBadgeHtml}
                     <span class="staff-popup-status" style="font-size:0.75rem;font-weight:600;opacity:0.9;">${statusText}</span>
                     ${batteryBadge}
                   </div>
@@ -834,16 +846,54 @@ export default function MapView({
             </button>
           )}
 
-          {/* Colaboradores de campo: Indicador visual de GPS automático ativo */}
+          {/* Colaboradores de campo: Indicador real da permissão e transmissão GPS */}
           {!canViewStaffGps && (
-            <div
-              className="map-control-btn active-pulse-green"
-              style={{ borderColor: '#10b981', color: '#10b981', cursor: 'default' }}
-              title="Sua localização está sendo compartilhada automaticamente com a central"
+            <button
+              type="button"
+              className={`map-control-btn ${gpsPermissionState === 'granted' ? 'active-pulse-green' : ''}`}
+              style={{
+                borderColor:
+                  gpsPermissionState === 'denied'
+                    ? '#ef4444'
+                    : gpsPermissionState === 'granted'
+                    ? '#10b981'
+                    : '#f59e0b',
+                color:
+                  gpsPermissionState === 'denied'
+                    ? '#ef4444'
+                    : gpsPermissionState === 'granted'
+                    ? '#10b981'
+                    : '#f59e0b',
+                cursor: gpsPermissionState === 'granted' ? 'default' : 'pointer',
+              }}
+              onClick={async () => {
+                if (gpsPermissionState === 'granted') return;
+                const granted = await requestLocationPermissions();
+                if (!granted) {
+                  await alertDialog({
+                    title: 'Permissão de GPS Necessária',
+                    message: 'O acesso à localização está bloqueado no navegador/aparelho. Libere a permissão de Localização nas configurações do site ou aplicativo e recarregue a página.',
+                    variant: 'warning',
+                  });
+                }
+              }}
+              title={
+                gpsPermissionState === 'denied'
+                  ? 'Permissão de GPS bloqueada. Clique para instruções de liberação.'
+                  : gpsPermissionState === 'granted'
+                  ? 'Sua localização está sendo compartilhada automaticamente com a central'
+                  : 'Aguardando captura inicial de coordenadas GPS'
+              }
             >
               <Radio size={14} />
-              <span>GPS Automático Ativo</span>
-            </div>
+              <span>
+                {gpsPermissionState === 'denied'
+                  ? 'GPS Bloqueado'
+                  : gpsPermissionState === 'granted'
+                  ? 'GPS Automático Ativo'
+                  : 'GPS Aguardando Sinal'}
+              </span>
+            </button>
           )}
         </div>
       </div>
@@ -878,8 +928,10 @@ export default function MapView({
           ) : (
             <div className="mrp-list">
               {activeGpsLocations.map((loc) => {
-                const speedKmh = Math.round(Number(loc.speed || 0) * 3.6);
-                const isMoving = speedKmh > 3;
+                const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
+                const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
+                const speedKmh = Math.max(0, Math.round(Number(loc.speed || 0) * 3.6));
+                const isMoving = isLive && speedKmh > 3;
                 const initials = (loc.memberName || 'C').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
                 const phoneDigits = (loc.memberPhone || '').replace(/\D/g, '');
 
@@ -908,7 +960,9 @@ export default function MapView({
                       <div className="mrp-role">
                         {formatMemberRole(loc.memberRole)} •{' '}
                         <span className={isMoving ? 'mrp-speed-moving' : 'mrp-speed-stopped'}>
-                          {isMoving ? `🚗 ${speedKmh} km/h` : '🛑 Parado'}
+                          {isLive
+                            ? (isMoving ? `🚗 ${speedKmh} km/h` : '🛑 Parado')
+                            : `🕒 Sinal há ${ageMins} min`}
                         </span>
                       </div>
                       {loc.missionTitle && (

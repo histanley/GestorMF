@@ -95,7 +95,8 @@ export async function getNativePosition() {
       return {
         lat: pos.coords.latitude,
         lon: pos.coords.longitude,
-        speed: pos.coords.speed !== null && pos.coords.speed !== undefined ? Math.round(pos.coords.speed * 3.6 * 10) / 10 : 0, // km/h
+        speed: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? Math.round(pos.coords.speed * 3.6 * 10) / 10 : 0, // km/h
+        speedMs: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? pos.coords.speed : 0, // m/s
         heading: pos.coords.heading || 0,
         accuracy: Math.round(pos.coords.accuracy || 0),
         capturedAt,
@@ -118,7 +119,8 @@ export async function getNativePosition() {
         resolve({
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
-          speed: pos.coords.speed !== null && pos.coords.speed !== undefined ? Math.round(pos.coords.speed * 3.6 * 10) / 10 : 0,
+          speed: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? Math.round(pos.coords.speed * 3.6 * 10) / 10 : 0,
+          speedMs: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? pos.coords.speed : 0,
           heading: pos.coords.heading || 0,
           accuracy: Math.round(pos.coords.accuracy || 0),
           capturedAt,

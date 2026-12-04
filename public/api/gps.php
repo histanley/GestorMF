@@ -32,6 +32,32 @@ function getGpsTableColumns($db) {
     return $cols;
 }
 
+/**
+ * Garante unicidade de member_id e coluna captured_at via migração versionada.
+ */
+function ensureGpsSchemaClean($db) {
+    runVersionedMigration($db, 'schema_gps_locations_unique_v1', function ($pdo) {
+        // Remove registros duplicados mantendo apenas o mais recente por colaborador
+        try {
+            $pdo->exec("
+                DELETE g1 FROM gps_locations g1
+                INNER JOIN gps_locations g2
+                    ON g1.member_id = g2.member_id
+                   AND (g1.updated_at < g2.updated_at OR (g1.updated_at = g2.updated_at AND g1.id < g2.id))
+            ");
+        } catch (Exception $e) {}
+
+        try {
+            $pdo->exec("ALTER TABLE gps_locations ADD COLUMN captured_at TIMESTAMP NULL AFTER battery_percent");
+        } catch (Exception $e) {}
+
+        try {
+            $pdo->exec("ALTER TABLE gps_locations ADD UNIQUE KEY uq_gps_member (member_id)");
+        } catch (Exception $e) {}
+    });
+}
+ensureGpsSchemaClean($db);
+
 // ------------------------------------------------------------------------------
 // ENVIAR PING DE GPS PELO SMARTPHONE DO COLABORADOR (POST)
 // ------------------------------------------------------------------------------
@@ -109,27 +135,20 @@ if ($method === 'POST') {
     $missionId = !empty($data['missionId']) ? trim($data['missionId']) : null;
     $lat = isset($data['lat']) ? (float)$data['lat'] : null;
     $lon = isset($data['lon']) ? (float)$data['lon'] : null;
-    $speed = isset($data['speed']) ? (float)$data['speed'] : 0.0;
-    $heading = isset($data['heading']) ? (float)$data['heading'] : 0.0;
-    $accuracy = isset($data['accuracy']) ? (float)$data['accuracy'] : 0.0;
-    $battery = isset($data['battery']) ? (int)$data['battery'] : null;
+    $speed = isset($data['speed']) ? max(0.0, (float)$data['speed']) : 0.0;
+    $heading = isset($data['heading']) ? max(0.0, (float)$data['heading']) : 0.0;
+    $accuracy = isset($data['accuracy']) ? max(0.0, (float)$data['accuracy']) : 0.0;
+    $battery = isset($data['battery']) && $data['battery'] !== '' ? (int)$data['battery'] : null;
     $isActive = isset($data['isActive']) ? ($data['isActive'] ? 1 : 0) : 1;
 
-    // Timestamp de captura no sensor do dispositivo vs recebimento no servidor
-    $capturedAt = null;
-    if (!empty($data['capturedAt'])) {
-        $ts = strtotime($data['capturedAt']);
-        if ($ts) {
-            $capturedAt = date('Y-m-d H:i:s', $ts);
+    // Calcula idade real da captura em segundos (UTC-agnostico entre PHP/MySQL/Cliente)
+    $ageSeconds = 0;
+    $rawCaptured = $data['capturedAt'] ?? $data['captured_at'] ?? '';
+    if (!empty($rawCaptured)) {
+        $ts = strtotime($rawCaptured);
+        if ($ts !== false && $ts > 0) {
+            $ageSeconds = max(0, min(86400, time() - $ts));
         }
-    } elseif (!empty($data['captured_at'])) {
-        $ts = strtotime($data['captured_at']);
-        if ($ts) {
-            $capturedAt = date('Y-m-d H:i:s', $ts);
-        }
-    }
-    if (!$capturedAt) {
-        $capturedAt = date('Y-m-d H:i:s');
     }
 
     // Se o usuário desligou o consentimento explicitamente: apenas o próprio usuário pode desligar seu GPS
@@ -209,14 +228,38 @@ if ($method === 'POST') {
         }
     }
 
-    // Salva ou atualiza a posição do colaborador (Upsert seguro por member_id com resiliência de colunas)
+    // Salva ou atualiza a posição do colaborador (Upsert seguro e ordenado por timestamp real)
     $gpsCols = getGpsTableColumns($db);
     $hasCapturedAtCol = isset($gpsCols['captured_at']);
 
     try {
-        $stmtCheck = $db->prepare("SELECT id FROM gps_locations WHERE member_id = ?");
+        $selectCols = $hasCapturedAtCol
+            ? "id, COALESCE(captured_at, updated_at) AS ref_ts, TIMESTAMPDIFF(SECOND, COALESCE(captured_at, updated_at), NOW()) AS current_age_sec"
+            : "id, updated_at AS ref_ts, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS current_age_sec";
+
+        $stmtCheck = $db->prepare("SELECT {$selectCols} FROM gps_locations WHERE member_id = ? ORDER BY updated_at DESC, id DESC");
         $stmtCheck->execute([$memberId]);
-        $existingGps = $stmtCheck->fetch();
+        $existingRows = $stmtCheck->fetchAll();
+        $existingGps = $existingRows[0] ?? null;
+
+        // Remove eventuais linhas duplicadas remanescentes para o mesmo colaborador
+        if (count($existingRows) > 1 && $existingGps) {
+            $stmtCleanup = $db->prepare("DELETE FROM gps_locations WHERE member_id = ? AND id <> ?");
+            $stmtCleanup->execute([$memberId, $existingGps['id']]);
+        }
+
+        // Impede que pontos antigos da fila offline sobrescrevam uma posição mais recente
+        if ($existingGps && $existingGps['current_age_sec'] !== null) {
+            $storedAgeSec = (int) $existingGps['current_age_sec'];
+            if ($ageSeconds > ($storedAgeSec + 10)) {
+                jsonResponse([
+                    'success'      => true,
+                    'ignoredStale' => true,
+                    'message'      => 'Ponto antigo da fila offline ignorado (posição mais recente já registrada).',
+                    'timestamp'    => time()
+                ]);
+            }
+        }
 
         if ($existingGps) {
             $upSql = "
@@ -229,13 +272,13 @@ if ($method === 'POST') {
                     heading = :heading,
                     accuracy = :accuracy,
                     battery_percent = :battery,
-                    " . ($hasCapturedAtCol ? "captured_at = :captured_at," : "") . "
+                    " . ($hasCapturedAtCol ? "captured_at = DATE_SUB(NOW(), INTERVAL :age_sec SECOND)," : "") . "
                     is_active = 1,
-                    updated_at = NOW()
-                WHERE member_id = :member_id
+                    updated_at = DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
+                WHERE id = :row_id
             ";
             $upParams = [
-                ':member_id'   => $memberId,
+                ':row_id'      => $existingGps['id'],
                 ':member_name' => $memberName,
                 ':mission_id'  => $missionId,
                 ':lat'         => $lat,
@@ -244,9 +287,10 @@ if ($method === 'POST') {
                 ':heading'     => $heading,
                 ':accuracy'    => $accuracy,
                 ':battery'     => $battery,
+                ':age_sec_upd' => $ageSeconds,
             ];
             if ($hasCapturedAtCol) {
-                $upParams[':captured_at'] = $capturedAt;
+                $upParams[':age_sec'] = $ageSeconds;
             }
             $stmtUp = $db->prepare($upSql);
             $stmtUp->execute($upParams);
@@ -255,14 +299,37 @@ if ($method === 'POST') {
                 INSERT INTO gps_locations (
                     member_id, member_name, mission_id, lat, lon, speed, heading, accuracy, battery_percent, captured_at, is_active, updated_at
                 ) VALUES (
-                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, :captured_at, 1, NOW()
+                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, DATE_SUB(NOW(), INTERVAL :age_sec SECOND), 1, DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
                 )
+                ON DUPLICATE KEY UPDATE
+                    member_name = VALUES(member_name),
+                    mission_id = VALUES(mission_id),
+                    lat = VALUES(lat),
+                    lon = VALUES(lon),
+                    speed = VALUES(speed),
+                    heading = VALUES(heading),
+                    accuracy = VALUES(accuracy),
+                    battery_percent = VALUES(battery_percent),
+                    captured_at = VALUES(captured_at),
+                    is_active = 1,
+                    updated_at = VALUES(updated_at)
             " : "
                 INSERT INTO gps_locations (
                     member_id, member_name, mission_id, lat, lon, speed, heading, accuracy, battery_percent, is_active, updated_at
                 ) VALUES (
-                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, 1, NOW()
+                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, 1, DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
                 )
+                ON DUPLICATE KEY UPDATE
+                    member_name = VALUES(member_name),
+                    mission_id = VALUES(mission_id),
+                    lat = VALUES(lat),
+                    lon = VALUES(lon),
+                    speed = VALUES(speed),
+                    heading = VALUES(heading),
+                    accuracy = VALUES(accuracy),
+                    battery_percent = VALUES(battery_percent),
+                    is_active = 1,
+                    updated_at = VALUES(updated_at)
             ";
             $insParams = [
                 ':member_id'   => $memberId,
@@ -274,9 +341,10 @@ if ($method === 'POST') {
                 ':heading'     => $heading,
                 ':accuracy'    => $accuracy,
                 ':battery'     => $battery,
+                ':age_sec_upd' => $ageSeconds,
             ];
             if ($hasCapturedAtCol) {
-                $insParams[':captured_at'] = $capturedAt;
+                $insParams[':age_sec'] = $ageSeconds;
             }
             $stmtIns = $db->prepare($insSql);
             $stmtIns->execute($insParams);
@@ -321,10 +389,14 @@ if ($method === 'GET') {
         // Ignora caso tabelas estejam isoladas ou em processo de migração
     }
 
-    // Busca posições ativas atualizadas nas últimas 12 horas (excluindo qualquer administrador)
+    // Busca posições ativas atualizadas na última 1 hora usando captured_at/updated_at (excluindo administradores)
+    $gpsCols = getGpsTableColumns($db);
+    $hasCapturedAtCol = isset($gpsCols['captured_at']);
+    $timeExpr = $hasCapturedAtCol ? 'COALESCE(g.captured_at, g.updated_at)' : 'g.updated_at';
+
     $stmt = $db->query("
         SELECT g.*,
-               TIMESTAMPDIFF(SECOND, g.updated_at, NOW()) AS seconds_ago,
+               TIMESTAMPDIFF(SECOND, {$timeExpr}, NOW()) AS seconds_ago,
                m.description AS mission_title,
                m.code AS mission_code,
                u.role AS user_role,
@@ -337,19 +409,23 @@ if ($method === 'GET') {
         LEFT JOIN members mem ON g.member_id = mem.id
         LEFT JOIN users u ON (mem.user_id = u.id OR g.member_id = u.id OR LOWER(TRIM(g.member_name)) = LOWER(TRIM(u.name)))
         WHERE g.is_active = 1
-          AND g.updated_at >= (NOW() - INTERVAL 12 HOUR)
+          AND {$timeExpr} >= (NOW() - INTERVAL 1 HOUR)
           AND (u.role IS NULL OR UPPER(TRIM(u.role)) NOT IN ('ADMIN', 'ADMINISTRADOR'))
           AND (mem.role IS NULL OR UPPER(TRIM(mem.role)) NOT IN ('ADMIN', 'ADMINISTRADOR'))
-        ORDER BY g.updated_at DESC
+        ORDER BY {$timeExpr} DESC, g.id DESC
     ");
     $locations = $stmt->fetchAll();
 
-    // Filtro adicional no PHP para assegurar que nenhum administrador apareça no mapa/radar
-    $filteredLocations = array_filter($locations, function($loc) {
+    // Filtro adicional + deduplicação defensiva por colaborador
+    $seenMembers = [];
+    $filteredLocations = array_filter($locations, function($loc) use (&$seenMembers) {
         $uRole = strtoupper(trim($loc['user_role'] ?? ''));
         $mRole = strtoupper(trim($loc['member_role'] ?? ''));
         if ($uRole === 'ADMIN' || $uRole === 'ADMINISTRADOR') return false;
         if ($mRole === 'ADMIN' || $mRole === 'ADMINISTRADOR') return false;
+        $dedupKey = !empty($loc['member_id']) ? (string)$loc['member_id'] : strtolower(trim((string)($loc['member_name'] ?? '')));
+        if ($dedupKey !== '' && isset($seenMembers[$dedupKey])) return false;
+        if ($dedupKey !== '') $seenMembers[$dedupKey] = true;
         return true;
     });
 
@@ -374,7 +450,7 @@ if ($method === 'GET') {
             'accuracy'       => (float)$loc['accuracy'],
             'batteryPercent' => $loc['battery_percent'] !== null ? (int)$loc['battery_percent'] : null,
             'secondsAgo'     => $secondsAgo,
-            'isLive'         => $secondsAgo <= 120, // Ativo nos últimos 2 minutos
+            'isLive'         => $secondsAgo <= 180, // Ativo nos últimos 3 minutos
             'capturedAt'     => $loc['captured_at'] ?? $loc['updated_at'],
             'updatedAt'      => $loc['updated_at']
         ];

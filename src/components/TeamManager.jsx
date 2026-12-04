@@ -1397,15 +1397,22 @@ export default function TeamManager({
                     {(() => {
                       const mGps = activeGpsMap[m.id] || activeGpsMap[(m.name || '').toLowerCase()];
                       if (!mGps) return null;
-                      const speedKmh = Math.round(Number(mGps.speed || 0) * 3.6);
-                      const isMoving = speedKmh > 3;
+                      const isLive = mGps.isLive !== false && (mGps.secondsAgo ?? 0) <= 180;
+                      const ageMins = Math.max(1, Math.round((mGps.secondsAgo || 0) / 60));
+                      const speedKmh = Math.max(0, Math.round(Number(mGps.speed || 0) * 3.6));
+                      const isMoving = isLive && speedKmh > 3;
                       return (
                         <span
                           className="member-live-gps-pill"
-                          title={`GPS Ao Vivo: ±${Math.round(mGps.accuracy || 5)}m de precisão • ${isMoving ? `${speedKmh} km/h` : 'Parado'}`}
+                          style={!isLive ? { borderColor: 'rgba(245, 158, 11, 0.45)', color: '#f59e0b', background: 'rgba(245, 158, 11, 0.1)' } : undefined}
+                          title={
+                            isLive
+                              ? `GPS Ao Vivo: ±${Math.round(mGps.accuracy || 5)}m de precisão • ${isMoving ? `${speedKmh} km/h` : 'Parado'}`
+                              : `Último sinal GPS há ${ageMins} min (±${Math.round(mGps.accuracy || 5)}m)`
+                          }
                         >
-                          <span className={`live-gps-dot ${isMoving ? 'is-moving' : ''}`} />
-                          <span>GPS Ao Vivo</span>
+                          {isLive && <span className={`live-gps-dot ${isMoving ? 'is-moving' : ''}`} />}
+                          <span>{isLive ? 'GPS Ao Vivo' : `GPS há ${ageMins}m`}</span>
                         </span>
                       );
                     })()}

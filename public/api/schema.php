@@ -316,7 +316,7 @@ function runDatabaseInstallation($db) {
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_gps_mission (mission_id),
             INDEX idx_gps_active (is_active),
-            INDEX idx_gps_member (member_id)
+            UNIQUE KEY uq_gps_member (member_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     ");
 

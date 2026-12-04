@@ -1330,6 +1330,10 @@ export default function App() {
   const lastGpsCoordsRef = useRef(null);
   const gpsAccuracyRef = useRef(null);
   const gpsWatchIdRef = useRef(null);
+  const missionsRef = useRef(missions);
+  missionsRef.current = missions;
+  const batteryLevelRef = useRef(batteryLevel);
+  batteryLevelRef.current = batteryLevel;
 
   // Carregamento inicial do banco MySQL HostGator e Atualização em Tempo Real (Sem F5)
   useEffect(() => {
@@ -1787,54 +1791,77 @@ export default function App() {
       return;
     }
 
+    let isCancelled = false;
+
     // Leitura opcional do nível de bateria para acompanhamento da central
     if (navigator.getBattery) {
       navigator.getBattery()
         .then((battery) => {
-          setBatteryLevel(Math.round(battery.level * 100));
+          if (isCancelled) return;
+          const pct = Math.round(battery.level * 100);
+          batteryLevelRef.current = pct;
+          setBatteryLevel(pct);
           battery.addEventListener('levelchange', () => {
-            setBatteryLevel(Math.round(battery.level * 100));
+            const updatedPct = Math.round(battery.level * 100);
+            batteryLevelRef.current = updatedPct;
+            setBatteryLevel(updatedPct);
           });
         })
         .catch(() => { });
     }
 
-    // Localiza se há missão ativa (Em Execução / Em Preparo) ou missão do dia para o colaborador
-    const activeMissionForUser = missions.find((m) => {
-      const isExec = m.missionStatus === 'Em Execução' || m.missionStatus === 'Em Preparo';
-      return isExec && isUserInMission(m, currentUser);
-    }) || missions.find((m) => {
-      return isUserInMission(m, currentUser) && m.missionStatus !== 'Finalizada';
-    });
+    const resolveActiveMissionId = () => {
+      const currentMissions = Array.isArray(missionsRef.current) ? missionsRef.current : [];
+      const activeMission = currentMissions.find((m) => {
+        const isExec = m.missionStatus === 'Em Execução' || m.missionStatus === 'Em Preparo';
+        return isExec && isUserInMission(m, currentUser);
+      }) || currentMissions.find((m) => {
+        return isUserInMission(m, currentUser) && m.missionStatus !== 'Finalizada';
+      });
+      return activeMission?.id || null;
+    };
+
+    const flushQueuedPoints = () => {
+      flushOfflineGpsQueue(async (queuedPoint) => {
+        try {
+          const res = await apiSendGpsLocation({ ...queuedPoint, fromOfflineQueue: true });
+          if (res && res.success) return true;
+          // Descarta definitivamente pontos inválidos (400/422) para não travar a fila
+          if (res && (res.status === 400 || res.status === 422)) return true;
+          return false;
+        } catch (e) {
+          return false;
+        }
+      });
+    };
 
     const sendLocationPacket = (lat, lon, speed, heading, accuracy, capturedAt = null) => {
+      if (isCancelled) return;
       lastGpsSentTimeRef.current = Date.now();
+      const speedMs = Math.max(0, Number(speed) || 0);
       const packet = {
         memberId: currentUser.memberId || currentUser.id,
         memberName: currentUser.name,
-        missionId: activeMissionForUser?.id || null,
+        missionId: resolveActiveMissionId(),
         lat,
         lon,
-        speed: speed || 0,
-        heading: heading || 0,
-        accuracy: accuracy || 0,
-        battery: batteryLevel,
+        speed: speedMs,
+        heading: Math.max(0, Number(heading) || 0),
+        accuracy: Math.max(0, Number(accuracy) || 0),
+        battery: batteryLevelRef.current,
         isActive: true,
         capturedAt: capturedAt || new Date().toISOString()
       };
 
       apiSendGpsLocation(packet)
-        .then(() => {
-          setGpsPermissionState('granted');
-          // Descarrega histórico offline caso conexão tenha retornado
-          flushOfflineGpsQueue(async (queuedPoint) => {
-            try {
-              const res = await apiSendGpsLocation(queuedPoint);
-              return res && res.success !== false;
-            } catch (e) {
-              return false;
-            }
-          });
+        .then((res) => {
+          if (isCancelled) return;
+          if (res && res.success) {
+            setGpsPermissionState('granted');
+            flushQueuedPoints();
+          } else if (res && ![400, 401, 403, 422].includes(res.status)) {
+            enqueueOfflineGpsPoint(packet);
+          }
         })
         .catch(() => {
           // Em caso de falha de conexão ou offline, persiste na fila nativa
@@ -1843,6 +1870,7 @@ export default function App() {
     };
 
     const handlePosSuccess = (pos) => {
+      if (isCancelled) return;
       const { latitude, longitude, speed, heading, accuracy } = pos.coords;
       const capturedAt = pos.timestamp ? new Date(pos.timestamp).toISOString() : new Date().toISOString();
       setLastGpsCoords({ lat: latitude, lon: longitude });
@@ -1854,7 +1882,8 @@ export default function App() {
     };
 
     const handlePosError = (err) => {
-      if (err.code === 1) { // PERMISSION_DENIED
+      if (isCancelled) return;
+      if (err && err.code === 1) { // PERMISSION_DENIED
         setGpsPermissionState('denied');
       }
     };
@@ -1867,22 +1896,25 @@ export default function App() {
 
     // Solicitação inicial de permissão compatível com Native Android / iOS e Web
     requestLocationPermissions().then((granted) => {
-      if (granted) setGpsPermissionState('granted');
+      if (!isCancelled && granted) setGpsPermissionState('granted');
     }).catch(() => { });
 
     // 1. DISPARO IMEDIATO NA INICIALIZAÇÃO / LOGIN (Automático, sem necessidade de clique)
     if (isNativeApp()) {
       getNativePosition()
         .then((natPos) => {
+          if (isCancelled) return;
           setLastGpsCoords({ lat: natPos.lat, lon: natPos.lon });
           setGpsAccuracy(natPos.accuracy);
           lastGpsCoordsRef.current = { lat: natPos.lat, lon: natPos.lon };
           gpsAccuracyRef.current = natPos.accuracy;
           setGpsPermissionState('granted');
-          sendLocationPacket(natPos.lat, natPos.lon, natPos.speed, natPos.heading, natPos.accuracy, natPos.capturedAt);
+          sendLocationPacket(natPos.lat, natPos.lon, natPos.speedMs ?? 0, natPos.heading, natPos.accuracy, natPos.capturedAt);
         })
         .catch(() => {
-          navigator.geolocation?.getCurrentPosition(handlePosSuccess, handlePosError, geoOptions);
+          if (!isCancelled) {
+            navigator.geolocation?.getCurrentPosition(handlePosSuccess, handlePosError, geoOptions);
+          }
         });
     } else {
       navigator.geolocation.getCurrentPosition(handlePosSuccess, handlePosError, geoOptions);
@@ -1892,6 +1924,7 @@ export default function App() {
     let nativeWatcher = null;
     watchNativePosition(
       (pos) => {
+        if (isCancelled) return;
         const { latitude, longitude, speed, heading, accuracy } = pos.coords;
         const capturedAt = pos.timestamp ? new Date(pos.timestamp).toISOString() : new Date().toISOString();
         setLastGpsCoords({ lat: latitude, lon: longitude });
@@ -1909,19 +1942,27 @@ export default function App() {
       handlePosError,
       geoOptions
     ).then((watcher) => {
+      if (isCancelled) {
+        if (watcher && typeof watcher.clear === 'function') {
+          watcher.clear();
+        }
+        return;
+      }
       nativeWatcher = watcher;
       gpsWatchIdRef.current = watcher;
     });
 
     // 3. HEARTBEAT CONTÍNUO A CADA 20 SEGUNDOS (Garante atualização na central mesmo com colaborador parado)
     const heartbeatInterval = setInterval(() => {
+      if (isCancelled) return;
       if (isNativeApp()) {
         getNativePosition()
           .then((natPos) => {
-            sendLocationPacket(natPos.lat, natPos.lon, natPos.speed, natPos.heading, natPos.accuracy, natPos.capturedAt);
+            if (isCancelled) return;
+            sendLocationPacket(natPos.lat, natPos.lon, natPos.speedMs ?? 0, natPos.heading, natPos.accuracy, natPos.capturedAt);
           })
           .catch(() => {
-            if (lastGpsCoordsRef.current?.lat && lastGpsCoordsRef.current?.lon) {
+            if (!isCancelled && lastGpsCoordsRef.current?.lat && lastGpsCoordsRef.current?.lon) {
               sendLocationPacket(
                 lastGpsCoordsRef.current.lat,
                 lastGpsCoordsRef.current.lon,
@@ -1935,7 +1976,7 @@ export default function App() {
         navigator.geolocation.getCurrentPosition(
           handlePosSuccess,
           () => {
-            if (lastGpsCoordsRef.current?.lat && lastGpsCoordsRef.current?.lon) {
+            if (!isCancelled && lastGpsCoordsRef.current?.lat && lastGpsCoordsRef.current?.lon) {
               sendLocationPacket(
                 lastGpsCoordsRef.current.lat,
                 lastGpsCoordsRef.current.lon,
@@ -1952,27 +1993,24 @@ export default function App() {
 
     // Ouvinte nativo de ciclo de vida (retomada em primeiro plano) e restabelecimento de internet
     const handleOnlineFlush = () => {
-      flushOfflineGpsQueue(async (queuedPoint) => {
-        try {
-          const res = await apiSendGpsLocation(queuedPoint);
-          return res && res.success !== false;
-        } catch (e) {
-          return false;
-        }
-      });
+      if (!isCancelled) flushQueuedPoints();
     };
     window.addEventListener('online', handleOnlineFlush);
 
     const cleanupNativeLifecycle = initNativeLifecycleListeners(() => {
+      if (isCancelled) return;
       handleOnlineFlush();
       if (isNativeApp()) {
         getNativePosition().then((natPos) => {
-          sendLocationPacket(natPos.lat, natPos.lon, natPos.speed, natPos.heading, natPos.accuracy, natPos.capturedAt);
+          if (!isCancelled) {
+            sendLocationPacket(natPos.lat, natPos.lon, natPos.speedMs ?? 0, natPos.heading, natPos.accuracy, natPos.capturedAt);
+          }
         }).catch(() => { });
       }
     });
 
     return () => {
+      isCancelled = true;
       clearInterval(heartbeatInterval);
       window.removeEventListener('online', handleOnlineFlush);
       cleanupNativeLifecycle();
@@ -1987,7 +2025,7 @@ export default function App() {
         gpsWatchIdRef.current = null;
       }
     };
-  }, [currentUser, missions, batteryLevel]);
+  }, [currentUser?.id, currentUser?.role, currentUser?.memberId, currentUser?.name]);
 
   // Automação periódica de Status das Missões (verificação a cada 30 segundos)
   // (1h antes -> Em Preparo | Horário de saída -> Em Execução | 30min após término -> Finalizado)
@@ -4416,6 +4454,7 @@ export default function App() {
                 onOpenDetailMission={(m) => setDetailMissionId(typeof m === 'object' ? m.id : m)}
                 theme={theme}
                 userRole={userRole}
+                gpsPermissionState={gpsPermissionState}
               />
             </section>
           </div>
