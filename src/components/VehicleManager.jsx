@@ -80,6 +80,9 @@ export default function VehicleManager({
   const [selectedVehicleForHistory, setSelectedVehicleForHistory] = useState(null);
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [expandedCards, setExpandedCards] = useState({});
+  const [auditVehicleFilter, setAuditVehicleFilter] = useState('ALL');
+  const [auditStatusFilter, setAuditStatusFilter] = useState('ALL'); // 'ALL' | 'FINISHED' | 'SCHEDULED'
+  const [auditSearch, setAuditSearch] = useState('');
 
   // Formata data YYYY-MM-DD para DD/MM/AAAA
   const formatDateBR = (dateStr) => {
@@ -1984,7 +1987,7 @@ export default function VehicleManager({
         });
 
         // Coleta todas as missões não canceladas ligadas às viaturas, ordenadas do maior KM para o menor
-        const missionKmRows = (missions || [])
+        const allMissionKmRows = (missions || [])
           .filter((m) => {
             if (!m || m.missionStatus === 'Cancelada') return false;
             const tType = m.transportType || m.transport_type || 'company_vehicle';
@@ -1997,13 +2000,27 @@ export default function VehicleManager({
               mission: m,
               kmTotal: getMissionTotalKm(m),
               kmOneWay: parseFloat(m.distanceKm) || 0,
-              vehicleLabel: matchedVeh
-                ? `${matchedVeh.name} (${matchedVeh.plate})${matchedVeh.isArchived ? ' • Baixada' : ''}`
-                : m.vehicleNameDisplay || 'Viatura não identificada',
+              vehicleId: matchedVeh ? String(matchedVeh.id) : '',
+              vehicleName: matchedVeh ? matchedVeh.name : (m.vehicleNameDisplay || 'Viatura não identificada'),
+              vehiclePlate: matchedVeh ? matchedVeh.plate : '',
+              vehicleArchived: Boolean(matchedVeh?.isArchived),
+              codeStr: getMissionCode(m, missions),
               isFinished: isMissionFinishedStatus(m),
             };
           })
           .sort((a, b) => b.kmTotal - a.kmTotal);
+
+        const qAudit = auditSearch.trim().toLowerCase();
+        const missionKmRows = allMissionKmRows.filter((row) => {
+          if (auditVehicleFilter !== 'ALL' && row.vehicleId !== String(auditVehicleFilter)) return false;
+          if (auditStatusFilter === 'FINISHED' && !row.isFinished) return false;
+          if (auditStatusFilter === 'SCHEDULED' && row.isFinished) return false;
+          if (qAudit) {
+            const hay = `${row.codeStr} ${row.mission.description || ''} ${row.mission.locationName || ''} ${row.mission.address || ''} ${row.vehicleName} ${row.vehiclePlate}`.toLowerCase();
+            if (!hay.includes(qAudit)) return false;
+          }
+          return true;
+        });
 
         return (
           <div className="modal-overlay" onClick={() => setShowKmAuditModal(false)}>
@@ -2040,116 +2057,196 @@ export default function VehicleManager({
                     <div className="kas-pill kas-cyan">
                       <span>⚡ Recarga Elétrica (EV)</span>
                       <strong>
-                        R$ {totalElectricSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({totalElectricKwh.toFixed(1)} kWh)
+                        R$ {totalElectricSpent.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({totalElectricKwh.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kWh)
                       </strong>
                     </div>
                   )}
                 </div>
 
                 {/* Tabela Por Viatura */}
-                <h3 className="audit-section-title">1. Resumo por Viatura (Frota Ativa &amp; Baixadas)</h3>
-                <div className="fuel-logs-table-wrap">
-                  <table className="fuel-logs-table">
+                <div className="audit-section-header">
+                  <h3 className="audit-section-title">1. Resumo por Viatura (Frota Ativa &amp; Baixadas)</h3>
+                  {auditVehicleFilter !== 'ALL' && (
+                    <button
+                      type="button"
+                      className="audit-clear-filter-btn"
+                      onClick={() => setAuditVehicleFilter('ALL')}
+                    >
+                      Mostrar todas as viaturas ✕
+                    </button>
+                  )}
+                </div>
+                <div className="audit-table-wrap">
+                  <table className="audit-table audit-vehicle-table">
                     <thead>
                       <tr>
                         <th>Viatura</th>
                         <th>Tipo</th>
-                        <th>Concluídas</th>
-                        <th>Agendadas</th>
-                        <th>Total KM</th>
-                        <th>Abast. / Recarga</th>
-                        <th></th>
+                        <th className="col-num">Concluídas</th>
+                        <th className="col-num">Agendadas</th>
+                        <th className="col-num">Total KM</th>
+                        <th className="col-num">Abast. / Recarga</th>
+                        <th className="col-actions">Ações</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {perVehicleAudit.map((row) => (
-                        <tr key={row.vehicle.id}>
-                          <td>
-                            <strong>{row.vehicle.name}</strong>{' '}
-                            <span className="veh-plate-badge">{row.vehicle.plate}</span>
-                            {row.vehicle.isArchived && (
-                              <span className="audit-archived-tag">Baixada</span>
-                            )}
-                          </td>
-                          <td>
-                            {row.isElec ? '⚡ Elétrico' : (row.vehicle.fuelType || '').toLowerCase() === 'diesel' ? '🛢️ Diesel' : '⛽ Gasolina'}
-                          </td>
-                          <td>
-                            {row.finishedCount} ({row.finishedKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km)
-                          </td>
-                          <td>
-                            {row.scheduledCount} ({row.scheduledKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km)
-                          </td>
-                          <td>
-                            <strong>{row.totalKm.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
-                          </td>
-                          <td>
-                            R$ {row.spent.toFixed(2)} • {row.volume.toFixed(1)} {row.unit} ({row.logsCount})
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn-history-action"
-                              style={{ padding: '4px 9px', fontSize: '0.72rem' }}
-                              onClick={() => {
-                                setShowKmAuditModal(false);
-                                handleOpenHistory(row.vehicle, 'missions');
-                              }}
-                            >
-                              Ver Missões
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {perVehicleAudit.map((row) => {
+                        const isFilteredThis = String(auditVehicleFilter) === String(row.vehicle.id);
+                        return (
+                          <tr key={row.vehicle.id} className={isFilteredThis ? 'audit-row-selected' : ''}>
+                            <td>
+                              <div className="audit-veh-cell">
+                                <strong>{row.vehicle.name}</strong>
+                                <span className="veh-plate-badge">{row.vehicle.plate}</span>
+                                {row.vehicle.isArchived && (
+                                  <span className="audit-archived-tag">Baixada</span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`audit-fuel-pill ${row.isElec ? 'is-ev' : (row.vehicle.fuelType || '').toLowerCase() === 'diesel' ? 'is-diesel' : 'is-gas'}`}>
+                                {row.isElec ? '⚡ Elétrico' : (row.vehicle.fuelType || '').toLowerCase() === 'diesel' ? '🛢️ Diesel' : '⛽ Gasolina'}
+                              </span>
+                            </td>
+                            <td className="col-num">
+                              <div className="audit-metric-stack">
+                                <strong>{row.finishedKm.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
+                                <span>{row.finishedCount} {row.finishedCount === 1 ? 'missão' : 'missões'}</span>
+                              </div>
+                            </td>
+                            <td className="col-num">
+                              <div className="audit-metric-stack">
+                                <strong>{row.scheduledKm.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</strong>
+                                <span>{row.scheduledCount} {row.scheduledCount === 1 ? 'missão' : 'missões'}</span>
+                              </div>
+                            </td>
+                            <td className="col-num">
+                              <strong className="audit-km-total">
+                                {row.totalKm.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+                              </strong>
+                            </td>
+                            <td className="col-num">
+                              <div className="audit-metric-stack">
+                                <strong>R$ {row.spent.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                                <span>{row.volume.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} {row.unit} ({row.logsCount})</span>
+                              </div>
+                            </td>
+                            <td className="col-actions">
+                              <div className="audit-row-actions">
+                                <button
+                                  type="button"
+                                  className={`audit-btn-filter ${isFilteredThis ? 'active' : ''}`}
+                                  onClick={() => setAuditVehicleFilter((prev) => (String(prev) === String(row.vehicle.id) ? 'ALL' : String(row.vehicle.id)))}
+                                  title={isFilteredThis ? 'Remover filtro desta viatura' : 'Filtrar missões desta viatura abaixo'}
+                                >
+                                  {isFilteredThis ? 'Filtrando' : 'Filtrar'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-history-action"
+                                  style={{ padding: '5px 10px', fontSize: '0.72rem' }}
+                                  onClick={() => {
+                                    setShowKmAuditModal(false);
+                                    handleOpenHistory(row.vehicle, 'missions');
+                                  }}
+                                >
+                                  Histórico
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
 
                 {/* Top Missões por Quilometragem */}
-                <h3 className="audit-section-title" style={{ marginTop: 18 }}>
-                  2. Missões por Quilometragem ({missionKmRows.length} registros • ordenadas da maior p/ menor)
-                </h3>
-                <div className="fuel-logs-table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
-                  <table className="fuel-logs-table">
+                <div className="audit-missions-toolbar">
+                  <h3 className="audit-section-title" style={{ margin: 0 }}>
+                    2. Missões por Quilometragem ({missionKmRows.length} de {allMissionKmRows.length} • maior p/ menor)
+                  </h3>
+
+                  <div className="audit-toolbar-controls">
+                    <div className="audit-search-box">
+                      <Search size={13} />
+                      <input
+                        type="text"
+                        placeholder="Buscar pauta, código ou local..."
+                        value={auditSearch}
+                        onChange={(e) => setAuditSearch(e.target.value)}
+                      />
+                    </div>
+                    <select
+                      className="audit-status-select"
+                      value={auditStatusFilter}
+                      onChange={(e) => setAuditStatusFilter(e.target.value)}
+                    >
+                      <option value="ALL">Todos os status</option>
+                      <option value="FINISHED">Concluídas</option>
+                      <option value="SCHEDULED">Agendadas / Em Curso</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="audit-table-wrap audit-missions-scroll">
+                  <table className="audit-table audit-missions-table">
                     <thead>
                       <tr>
                         <th>Código / Data</th>
                         <th>Pauta &amp; Destino</th>
                         <th>Viatura</th>
-                        <th>Status</th>
-                        <th>Ida</th>
-                        <th>Total Ida/Volta</th>
+                        <th className="col-center">Status</th>
+                        <th className="col-num">Ida</th>
+                        <th className="col-num">Total Ida/Volta</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {missionKmRows.slice(0, 40).map(({ mission: m, kmTotal, kmOneWay, vehicleLabel, isFinished }) => {
-                        const isOutlier = kmTotal >= 150;
-                        return (
-                          <tr key={m.id} className={isOutlier ? 'audit-row-outlier' : ''}>
-                            <td>
-                              <strong>#{getMissionCode(m, missions)}</strong>
-                              <div style={{ fontSize: '0.72rem', opacity: 0.75 }}>{formatDateBR(m.date)}</div>
-                            </td>
-                            <td>
-                              <div style={{ fontWeight: 600 }}>{m.description}</div>
-                              <div style={{ fontSize: '0.72rem', opacity: 0.75 }}>{m.locationName || m.address || '—'}</div>
-                            </td>
-                            <td>{vehicleLabel}</td>
-                            <td>
-                              <span className={`status-pill-veh ${isFinished ? 'pill-veh-disponivel' : 'pill-veh-preparo'}`}>
-                                {m.missionStatus || 'Agendada'}
-                              </span>
-                            </td>
-                            <td>{kmOneWay.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km</td>
-                            <td>
-                              <strong style={{ color: isOutlier ? '#fbbf24' : undefined }}>
-                                {isOutlier ? '⚠️ ' : ''}
-                                {kmTotal.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
-                              </strong>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {missionKmRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="audit-empty-row">
+                            Nenhuma missão encontrada para o filtro selecionado.
+                          </td>
+                        </tr>
+                      ) : (
+                        missionKmRows.map(({ mission: m, kmTotal, kmOneWay, vehicleName, vehiclePlate, vehicleArchived, codeStr, isFinished }) => {
+                          const isOutlier = kmTotal >= 150;
+                          const destText = m.locationName || m.address || '—';
+                          return (
+                            <tr key={m.id} className={isOutlier ? 'audit-row-outlier' : ''}>
+                              <td className="col-nowrap">
+                                <strong className="audit-code-val">#{codeStr}</strong>
+                                <div className="audit-sub-text">{formatDateBR(m.date)}</div>
+                              </td>
+                              <td className="col-pauta">
+                                <div className="audit-pauta-title" title={m.description}>{m.description}</div>
+                                <div className="audit-pauta-loc" title={destText}>{destText}</div>
+                              </td>
+                              <td className="col-nowrap">
+                                <div className="audit-veh-inline">
+                                  <strong>{vehicleName}</strong>
+                                  {vehiclePlate && <span className="veh-plate-badge">{vehiclePlate}</span>}
+                                  {vehicleArchived && <span className="audit-archived-tag">Baixada</span>}
+                                </div>
+                              </td>
+                              <td className="col-center col-nowrap">
+                                <span className={`status-pill-veh ${isFinished ? 'pill-veh-disponivel' : 'pill-veh-preparo'}`}>
+                                  {m.missionStatus || 'Agendada'}
+                                </span>
+                              </td>
+                              <td className="col-num col-nowrap">
+                                {kmOneWay.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+                              </td>
+                              <td className="col-num col-nowrap">
+                                <strong className={isOutlier ? 'audit-km-outlier' : 'audit-km-total'}>
+                                  {isOutlier ? '⚠️ ' : ''}
+                                  {kmTotal.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km
+                                </strong>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
