@@ -3581,6 +3581,7 @@ export default function App() {
                     <Camera size={15} />
                   </span>
                   <span className="tab-label">Aluguéis</span>
+                  <span className="tab-badge tab-badge-rentals">Acervo</span>
                 </button>
               )}
 

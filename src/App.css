@@ -70883,3 +70883,138 @@ body.light-theme .erm-quick-search-input-box input {
   color: #0f172a;
   border-color: rgba(148, 163, 184, 0.45);
 }
+
+
+/* ============================================================================
+   Destaque Visual Premium para o Botão "Aluguéis" na Barra Superior
+   ============================================================================ */
+.tab-btn-rentals {
+  position: relative !important;
+  isolation: isolate;
+  border: 2px solid transparent !important;
+  background-image:
+    linear-gradient(180deg, #1b1710 0%, #0f131f 100%),
+    linear-gradient(90deg, #f59e0b 0%, #fde68a 35%, #10b981 70%, #f59e0b 100%) !important;
+  background-origin: border-box !important;
+  background-clip: padding-box, border-box !important;
+  background-size: 100% 100%, 240% 100% !important;
+  color: #fffbeb !important;
+  font-weight: 700 !important;
+  box-shadow:
+    0 3px 14px rgba(245, 158, 11, 0.25),
+    inset 0 1px 0 rgba(253, 230, 138, 0.16) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.tab-btn-rentals::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.45), rgba(251, 191, 36, 0.35), rgba(16, 185, 129, 0.35));
+  filter: blur(7px);
+  opacity: 0.35;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.tab-btn-rentals .tab-label {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+.tab-btn-rentals .tab-icon-box {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.32), rgba(251, 191, 36, 0.2)) !important;
+  color: #fde68a !important;
+  border: 1px solid rgba(251, 191, 36, 0.55) !important;
+}
+
+.tab-btn-rentals .tab-icon-box svg {
+  color: #fde68a !important;
+  stroke: #fde68a !important;
+}
+
+.tab-badge-rentals {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  color: #0b0f19 !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.35);
+}
+
+.tab-btn-rentals:hover {
+  transform: translateY(-1px) !important;
+  box-shadow:
+    0 5px 18px rgba(245, 158, 11, 0.38),
+    inset 0 1px 0 rgba(253, 230, 138, 0.26) !important;
+}
+
+.tab-btn-rentals:hover::before {
+  opacity: 0.55;
+}
+
+.tab-btn-rentals.active {
+  background-image:
+    linear-gradient(135deg, #f59e0b 0%, #d97706 100%),
+    linear-gradient(90deg, #fde68a 0%, #ffffff 50%, #fde68a 100%) !important;
+  box-shadow:
+    0 4px 20px rgba(245, 158, 11, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
+.tab-btn-rentals.active .tab-label {
+  color: #0b0f19 !important;
+}
+
+.tab-btn-rentals.active .tab-icon-box {
+  background: rgba(11, 15, 25, 0.18) !important;
+  border-color: rgba(11, 15, 25, 0.3) !important;
+}
+
+.tab-btn-rentals.active .tab-icon-box svg {
+  color: #0b0f19 !important;
+  stroke: #0b0f19 !important;
+}
+
+.tab-btn-rentals.active .tab-badge-rentals {
+  background: #0b0f19 !important;
+  color: #fde68a !important;
+}
+
+body.light-theme .tab-btn-rentals {
+  background-image:
+    linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%),
+    linear-gradient(90deg, #d97706 0%, #f59e0b 50%, #10b981 100%) !important;
+  color: #78350f !important;
+  box-shadow: 0 3px 12px rgba(217, 119, 6, 0.2) !important;
+}
+
+body.light-theme .tab-btn-rentals .tab-label {
+  color: #78350f !important;
+}
+
+body.light-theme .tab-btn-rentals .tab-icon-box {
+  background: rgba(245, 158, 11, 0.24) !important;
+  border-color: rgba(217, 119, 6, 0.5) !important;
+}
+
+body.light-theme .tab-btn-rentals .tab-icon-box svg {
+  color: #b45309 !important;
+  stroke: #b45309 !important;
+}
+
+body.light-theme .tab-btn-rentals.active {
+  background-image:
+    linear-gradient(135deg, #f59e0b 0%, #d97706 100%),
+    linear-gradient(90deg, #b45309 0%, #f59e0b 100%) !important;
+}
+
+body.light-theme .tab-btn-rentals.active .tab-label {
+  color: #ffffff !important;
+}
+
+body.light-theme .tab-btn-rentals.active .tab-icon-box svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
