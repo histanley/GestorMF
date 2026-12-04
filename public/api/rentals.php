@@ -1515,6 +1515,18 @@ if ($method === 'POST' && $action === 'save_equipment') {
         }
     }
 
+    // Garante colunas opcionais no banco mesmo em bases antigas antes de persistir
+    foreach ([
+        'asset_value DECIMAL(10, 2) NOT NULL DEFAULT 0.00',
+        'maintenance_qty INT NOT NULL DEFAULT 0',
+        'maintenance_notes TEXT NULL',
+        'photo_backup LONGTEXT NULL',
+    ] as $colDef) {
+        try {
+            $db->exec("ALTER TABLE equipment ADD COLUMN {$colDef}");
+        } catch (Exception $eCol) {}
+    }
+
     // Checa se já existe para manter coerência do available_qty
     $stmtCheck = $db->prepare("SELECT id, total_qty, available_qty, photo_url FROM equipment WHERE id = ?");
     $stmtCheck->execute([$id]);
@@ -1576,10 +1588,34 @@ if ($method === 'POST' && $action === 'save_equipment') {
     logAudit('SAVE_EQUIPMENT', 'EQUIPMENT', $id, "Equipamento {$name} salvo por {$user['name']}.", $user['id'], $user['name']);
     bumpSyncVersion('save_equipment');
 
+    $stmtFetchSaved = $db->prepare("SELECT * FROM equipment WHERE id = ? LIMIT 1");
+    $stmtFetchSaved->execute([$id]);
+    $savedRow = $stmtFetchSaved->fetch();
+
     jsonResponse([
         'success' => true,
         'id' => $id,
         'photoUrl' => $photoUrl,
+        'equipment' => $savedRow ? [
+            'id' => $savedRow['id'],
+            'name' => $savedRow['name'],
+            'category' => $savedRow['category'],
+            'dailyRate' => (float) $savedRow['daily_rate'],
+            'rateUnit' => $savedRow['rate_unit'] ?? 'diária',
+            'assetValue' => (float) ($savedRow['asset_value'] ?? 0),
+            'totalQty' => (int) $savedRow['total_qty'],
+            'availableQty' => (int) $savedRow['available_qty'],
+            'maintenanceQty' => (int) ($savedRow['maintenance_qty'] ?? 0),
+            'maintenanceNotes' => $savedRow['maintenance_notes'] ?? '',
+            'serialNumber' => $savedRow['serial_number'] ?? '',
+            'photoUrl' => $savedRow['photo_url'] ?? '',
+            'photoBackup' => $savedRow['photo_backup'] ?? '',
+            'description' => $savedRow['description'] ?? '',
+            'status' => $savedRow['status'] ?? 'available',
+            'missionAllocations' => [],
+            'createdAt' => $savedRow['created_at'] ?? null,
+            'updatedAt' => $savedRow['updated_at'] ?? null,
+        ] : null,
         'message' => 'Equipamento salvo com sucesso.'
     ]);
 }
@@ -1894,6 +1930,220 @@ if ($method === 'POST' && $action === 'create_rental') {
 }
 
 // ==============================================================================
+// 4.1 EDITAR / ATUALIZAR RESERVA, ORÇAMENTO OU LOCAÇÃO EXISTENTE (POST action=update_rental)
+// ==============================================================================
+if ($method === 'POST' && $action === 'update_rental') {
+    $rentalId = trim($data['rentalId'] ?? $data['id'] ?? '');
+    if (empty($rentalId)) {
+        jsonResponse(['success' => false, 'error' => 'ID do contrato/reserva não informado.'], 400);
+    }
+
+    $clientName = trim($data['clientName'] ?? '');
+    $clientDocument = trim($data['clientDocument'] ?? '');
+    $clientPhone = trim($data['clientPhone'] ?? '');
+    $clientEmail = trim($data['clientEmail'] ?? '');
+    $clientAddress = trim($data['clientAddress'] ?? '');
+
+    $startDate = trim($data['startDate'] ?? date('Y-m-d'));
+    $startTime = trim($data['startTime'] ?? '08:00');
+    $endDate = trim($data['endDate'] ?? date('Y-m-d'));
+    $endTime = trim($data['endTime'] ?? '18:00');
+    $items = is_array($data['items'] ?? null) ? $data['items'] : [];
+
+    if (empty($clientName)) {
+        jsonResponse(['success' => false, 'error' => 'O nome do cliente/locatário é obrigatório.'], 400);
+    }
+    $cleanDoc = preg_replace('/\D/', '', $clientDocument);
+    if (empty($cleanDoc) || (strlen($cleanDoc) !== 11 && strlen($cleanDoc) !== 14)) {
+        jsonResponse(['success' => false, 'error' => 'O CPF ou CNPJ do cliente é obrigatório (11 dígitos para CPF ou 14 para CNPJ).'], 400);
+    }
+    if (empty($items)) {
+        jsonResponse(['success' => false, 'error' => 'Selecione ao menos um equipamento para o contrato.'], 400);
+    }
+
+    $startTs = strtotime($startDate);
+    $endTs = strtotime($endDate);
+    $diffDays = max(1, (int) round(($endTs - $startTs) / 86400));
+
+    $db->beginTransaction();
+    try {
+        $stmtOld = $db->prepare("SELECT * FROM rentals WHERE id = ? FOR UPDATE");
+        $stmtOld->execute([$rentalId]);
+        $oldRental = $stmtOld->fetch();
+        if (!$oldRental) {
+            throw new Exception('Contrato ou reserva não encontrado.');
+        }
+
+        $oldStatus = $oldRental['status'] ?? 'reserved';
+        if ($oldStatus === 'cancelled') {
+            throw new Exception('Contratos cancelados não podem ser editados.');
+        }
+
+        $oldItems = !empty($oldRental['items_json']) ? json_decode($oldRental['items_json'], true) : [];
+        if (!is_array($oldItems)) $oldItems = [];
+
+        $todayStr = date('Y-m-d');
+        $requestedStatus = trim($data['status'] ?? $oldStatus);
+        if ($oldStatus === 'returned') {
+            $nextStatus = 'returned';
+        } elseif ($startDate > $todayStr && $oldStatus === 'reserved') {
+            $nextStatus = 'reserved';
+        } elseif (in_array($requestedStatus, ['reserved', 'active', 'overdue'], true)) {
+            $nextStatus = $requestedStatus;
+        } else {
+            $nextStatus = $oldStatus;
+        }
+
+        $wasConsumingStock = in_array($oldStatus, ['active', 'overdue'], true);
+        $willConsumeStock = in_array($nextStatus, ['active', 'overdue'], true);
+
+        // 1. Se estava consumindo estoque físico, devolve temporariamente os itens antigos para recalcular
+        if ($wasConsumingStock && $oldStatus !== 'returned') {
+            foreach ($oldItems as $oldIt) {
+                $oldEqId = $oldIt['equipmentId'] ?? $oldIt['id'] ?? '';
+                $oldQty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                if (empty($oldEqId)) continue;
+                $stmtEqOld = $db->prepare("SELECT available_qty, total_qty FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtEqOld->execute([$oldEqId]);
+                $eqOld = $stmtEqOld->fetch();
+                if ($eqOld) {
+                    $restored = min((int) $eqOld['total_qty'], (int) $eqOld['available_qty'] + $oldQty);
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = 'available' WHERE id = ?")->execute([$restored, $oldEqId]);
+                }
+            }
+        }
+
+        // 2. Valida e aplica os novos itens
+        $subtotal = 0;
+        $validatedItems = [];
+        if ($oldStatus === 'returned') {
+            // Contratos já devolvidos mantêm o snapshot dos equipamentos originais (permite corrigir cliente/datas/valores)
+            foreach ($oldItems as $oldIt) {
+                $qty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                $rate = (float) ($oldIt['dailyRate'] ?? 0);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+                $validatedItems[] = array_merge($oldIt, ['quantity' => $qty, 'dailyRate' => $rate, 'itemTotal' => $itemTotal]);
+            }
+        } else {
+            foreach ($items as $it) {
+                $eqId = $it['equipmentId'] ?? $it['id'] ?? '';
+                $qty = max(1, (int) ($it['quantity'] ?? 1));
+
+                $stmtCheck = $db->prepare("SELECT * FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtCheck->execute([$eqId]);
+                $eq = $stmtCheck->fetch();
+                if (!$eq) {
+                    throw new Exception("Equipamento não encontrado: " . ($it['name'] ?? $eqId));
+                }
+
+                if ($willConsumeStock && (int) $eq['available_qty'] < $qty) {
+                    throw new Exception("Estoque insuficiente de '{$eq['name']}'. Disponível: {$eq['available_qty']} un, Solicitado: {$qty} un.");
+                }
+                if (!$willConsumeStock && (int) $eq['total_qty'] < $qty) {
+                    throw new Exception("O acervo total possui apenas {$eq['total_qty']} unidade(s) de '{$eq['name']}'.");
+                }
+
+                $rate = (float) ($it['dailyRate'] ?? $eq['daily_rate']);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+
+                if ($willConsumeStock) {
+                    $newAvail = max(0, (int) $eq['available_qty'] - $qty);
+                    $newEqStatus = $newAvail === 0 ? 'rented' : 'available';
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = ? WHERE id = ?")->execute([$newAvail, $newEqStatus, $eqId]);
+                }
+
+                $validatedItems[] = [
+                    'equipmentId' => $eqId,
+                    'name' => $eq['name'],
+                    'category' => $eq['category'],
+                    'serialNumber' => $eq['serial_number'] ?? '',
+                    'quantity' => $qty,
+                    'dailyRate' => $rate,
+                    'rateUnit' => $eq['rate_unit'] ?? 'diária',
+                    'itemTotal' => $itemTotal
+                ];
+            }
+        }
+
+        $discount = max(0, (float) ($data['discount'] ?? 0));
+        $totalAmount = max(0, $subtotal - $discount);
+        $paymentMethod = trim($data['paymentMethod'] ?? ($oldRental['payment_method'] ?? 'PIX'));
+        $paymentStatus = trim($data['paymentStatus'] ?? ($oldRental['payment_status'] ?? 'Pendente'));
+        $notes = trim($data['notes'] ?? '');
+
+        $paidAmount = max(0, (float) ($data['paidAmount'] ?? 0));
+        if ($paymentStatus === 'Pago' && $paidAmount <= 0) {
+            $paidAmount = $totalAmount;
+        }
+        $remainingAmount = ($paymentStatus === 'Pago') ? 0 : max(0, $totalAmount - $paidAmount);
+        $remainingDueTerms = trim($data['remainingDueTerms'] ?? ($oldRental['remaining_due_terms'] ?? ''));
+        $remainingDueDate = !empty($data['remainingDueDate']) ? trim($data['remainingDueDate']) : null;
+        $securityDeposit = max(0, (float) ($data['securityDeposit'] ?? 0));
+
+        $code = $oldRental['code'];
+        $paymentReceiptUrl = $oldRental['payment_receipt_url'] ?? null;
+        $paymentReceiptBackup = $oldRental['payment_receipt_backup'] ?? null;
+        $paymentReceiptInput = $data['paymentReceiptUrl'] ?? '';
+        if (!empty($paymentReceiptInput) && strpos($paymentReceiptInput, 'data:') === 0) {
+            $receiptInfo = processPaymentReceipt($paymentReceiptInput, $code);
+            $paymentReceiptUrl = $receiptInfo['url'] ?? $paymentReceiptUrl;
+            $paymentReceiptBackup = $receiptInfo['backup'] ?? $paymentReceiptBackup;
+        } elseif ($paymentReceiptInput === '') {
+            $paymentReceiptUrl = null;
+            $paymentReceiptBackup = null;
+        }
+
+        $authorizerName = !empty($oldRental['created_by']) ? $oldRental['created_by'] : ($user['name'] ?? 'Gestão MegaFilmes');
+        $rawAmount = (float) $totalAmount;
+        $amtStr = ($rawAmount == (int) $rawAmount) ? (string) ((int) $rawAmount) : number_format($rawAmount, 2, '.', '');
+        $authSignature = calculateSystemicHash($code . '-' . $amtStr . '-' . $startDate . '-' . $authorizerName);
+
+        $stmtUp = $db->prepare("
+            UPDATE rentals SET
+                client_name = ?, client_document = ?, client_phone = ?, client_email = ?, client_address = ?,
+                start_date = ?, start_time = ?, end_date = ?, end_time = ?, total_days = ?,
+                subtotal = ?, discount = ?, total_amount = ?,
+                payment_method = ?, payment_status = ?, status = ?, notes = ?,
+                items_json = ?, paid_amount = ?, remaining_amount = ?, remaining_due_terms = ?, remaining_due_date = ?,
+                security_deposit = ?, auth_signature = ?, payment_receipt_url = ?, payment_receipt_backup = ?,
+                updated_at = NOW()
+            WHERE id = ?
+        ");
+        $stmtUp->execute([
+            $clientName, $clientDocument, $clientPhone, $clientEmail, $clientAddress,
+            $startDate, $startTime, $endDate, $endTime, $diffDays,
+            $subtotal, $discount, $totalAmount,
+            $paymentMethod, $paymentStatus, $nextStatus, $notes,
+            json_encode($validatedItems, JSON_UNESCAPED_UNICODE),
+            $paidAmount, $remainingAmount, $remainingDueTerms, $remainingDueDate,
+            $securityDeposit, $authSignature, $paymentReceiptUrl, $paymentReceiptBackup,
+            $rentalId
+        ]);
+
+        $db->commit();
+
+        logAudit('UPDATE_RENTAL', 'RENTALS', $rentalId, "Contrato/Reserva {$code} ({$clientName}) atualizado por {$user['name']}.", $user['id'], $user['name']);
+        bumpSyncVersion('update_rental');
+
+        jsonResponse([
+            'success' => true,
+            'rentalId' => $rentalId,
+            'code' => $code,
+            'status' => $nextStatus,
+            'authSignature' => $authSignature,
+            'totalAmount' => $totalAmount,
+            'items' => $validatedItems,
+            'message' => "Registro {$code} atualizado com sucesso!"
+        ]);
+    } catch (Exception $e) {
+        $db->rollBack();
+        jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
+    }
+}
+
+// ==============================================================================
 // 5. RECEBER DEVOLUÇÃO / CHECK-IN DE EQUIPAMENTOS (POST action=return_rental)
 // ==============================================================================
 if ($method === 'POST' && $action === 'return_rental') {
@@ -2047,6 +2297,7 @@ if ($method === 'POST' && $action === 'return_rental') {
     }
 }
 
+
 // ==============================================================================
 // 5.1 UPLOAD INDIVIDUAL DE FOTO DE VISTORIA (POST action=upload_inspection_photo)
 // ==============================================================================
@@ -2147,6 +2398,7 @@ if ($method === 'POST' && $action === 'finish_maintenance') {
         jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
     }
 }
+
 
 // ==============================================================================
 // 5.1 SALVAR VISTORIA & FOTOS DE EQUIPAMENTOS (POST action=save_inspection)
@@ -2514,6 +2766,7 @@ if ($method === 'POST' && $action === 'cancel_rental') {
         jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
     }
 }
+
 
 // ==============================================================================
 // 8. EXCLUIR REGISTRO DO HISTÓRICO DE LOCAÇÕES / RESERVAS (POST action=delete_rental ou DELETE)

@@ -150,6 +150,12 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
   const [selectedDetailEquipment, setSelectedDetailEquipment] = useState(null); // Detalhes completos do equipamento
   const [editingEquipment, setEditingEquipment] = useState(null); // null ou objeto
   const [isNewEquipModalOpen, setIsNewEquipModalOpen] = useState(false);
+  const [isSavingEquipment, setIsSavingEquipment] = useState(false);
+  const [editingRental, setEditingRental] = useState(null); // null ou objeto rental sendo editado
+  const [clientSuggestionsOpen, setClientSuggestionsOpen] = useState(false);
+  const [clientAutoFilledHint, setClientAutoFilledHint] = useState('');
+  const [quickAddSearch, setQuickAddSearch] = useState('');
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [editEquipPhoto, setEditEquipPhoto] = useState('');
   const [editRateUnit, setEditRateUnit] = useState('diária');
   const [editDailyRateMasked, setEditDailyRateMasked] = useState('100,00');
@@ -579,6 +585,147 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
     return Math.max(1, diff);
   }, [rentalForm.startDate, rentalForm.endDate]);
 
+  // Lista única e consolidada de clientes já cadastrados para autopreenchimento inteligente
+  const savedClientsList = useMemo(() => {
+    const map = new Map();
+    rentalsList.forEach((r) => {
+      const name = String(r?.clientName || '').trim();
+      if (!name) return;
+      const docDigits = String(r?.clientDocument || '').replace(/\D/g, '');
+      const key = docDigits ? `doc:${docDigits}` : `name:${name.toLowerCase()}`;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          clientName: name,
+          clientDocument: r.clientDocument || '',
+          clientPhone: r.clientPhone || '',
+          clientEmail: r.clientEmail || '',
+          clientAddress: r.clientAddress || '',
+        });
+      } else {
+        map.set(key, {
+          clientName: existing.clientName || name,
+          clientDocument: existing.clientDocument || r.clientDocument || '',
+          clientPhone: existing.clientPhone || r.clientPhone || '',
+          clientEmail: existing.clientEmail || r.clientEmail || '',
+          clientAddress: existing.clientAddress || r.clientAddress || '',
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [rentalsList]);
+
+  const matchingClientSuggestions = useMemo(() => {
+    const q = String(rentalForm.clientName || '').trim().toLowerCase();
+    const qDigits = String(rentalForm.clientName || '').replace(/\D/g, '');
+    if (!q) return savedClientsList.slice(0, 6);
+    return savedClientsList
+      .filter((c) => {
+        const matchName = c.clientName.toLowerCase().includes(q);
+        const cDocDigits = String(c.clientDocument || '').replace(/\D/g, '');
+        const matchDoc = qDigits.length >= 3 && cDocDigits.includes(qDigits);
+        return matchName || matchDoc;
+      })
+      .slice(0, 8);
+  }, [savedClientsList, rentalForm.clientName]);
+
+  const applySavedClientToForm = (client) => {
+    if (!client) return;
+    setRentalForm((prev) => ({
+      ...prev,
+      clientName: client.clientName || prev.clientName,
+      clientDocument: client.clientDocument || prev.clientDocument,
+      clientPhone: client.clientPhone || prev.clientPhone,
+      clientEmail: client.clientEmail || prev.clientEmail,
+      clientAddress: client.clientAddress || prev.clientAddress,
+    }));
+    setClientSuggestionsOpen(false);
+    setClientAutoFilledHint(`Dados de "${client.clientName}" preenchidos automaticamente.`);
+  };
+
+  const resetRentalFormState = () => {
+    setEditingRental(null);
+    setClientAutoFilledHint('');
+    setClientSuggestionsOpen(false);
+    setQuickAddSearch('');
+    setIsQuickAddOpen(false);
+    setCartItems([]);
+    setRentalForm({
+      clientName: '',
+      clientDocument: '',
+      clientPhone: '',
+      clientEmail: '',
+      clientAddress: '',
+      startDate: new Date().toISOString().split('T')[0],
+      startTime: '08:00',
+      endDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+      endTime: '18:00',
+      discount: 0,
+      paymentMethod: 'PIX',
+      paymentStatus: 'Pendente',
+      paidAmount: '',
+      remainingDueTerms: 'Na Devolução dos Equipamentos',
+      remainingDueDate: '',
+      securityDeposit: '',
+      paymentReceiptUrl: '',
+      paymentReceiptName: '',
+      notes: '',
+    });
+  };
+
+  const handleStartEditRental = (rental) => {
+    if (!rental) return;
+    const isConsuming = rental.status === 'active' || rental.status === 'overdue';
+    const items = Array.isArray(rental.items) ? rental.items : [];
+    const hydratedCart = items.map((it) => {
+      const eqId = it.equipmentId || it.id;
+      const eqMatch = equipmentList.find((e) => e.id === eqId);
+      const qtyInContract = Number(it.quantity) || 1;
+      const stockNow = eqMatch ? (Number(eqMatch.availableQty) || 0) : qtyInContract;
+      const effectiveAvail = isConsuming ? (stockNow + qtyInContract) : (eqMatch ? Number(eqMatch.totalQty) || stockNow : qtyInContract);
+      return {
+        equipmentId: eqId,
+        name: it.name || eqMatch?.name || 'Equipamento',
+        category: it.category || eqMatch?.category || 'accessories',
+        dailyRate: Number(it.dailyRate ?? eqMatch?.dailyRate ?? 0),
+        rateUnit: it.rateUnit || eqMatch?.rateUnit || 'diária',
+        photoUrl: it.photoUrl || eqMatch?.photoUrl || `/images/equipment/${eqId}.jpg`,
+        photoBackup: eqMatch?.photoBackup || '',
+        quantity: qtyInContract,
+        availableQty: Math.max(qtyInContract, effectiveAvail),
+        serialNumber: it.serialNumber || eqMatch?.serialNumber || '',
+      };
+    });
+
+    setEditingRental(rental);
+    setClientAutoFilledHint('');
+    setClientSuggestionsOpen(false);
+    setQuickAddSearch('');
+    setCartItems(hydratedCart);
+    setRentalForm({
+      clientName: rental.clientName || '',
+      clientDocument: rental.clientDocument || '',
+      clientPhone: rental.clientPhone || '',
+      clientEmail: rental.clientEmail || '',
+      clientAddress: rental.clientAddress || '',
+      startDate: (rental.startDate || '').slice(0, 10) || new Date().toISOString().split('T')[0],
+      startTime: rental.startTime || '08:00',
+      endDate: (rental.endDate || '').slice(0, 10) || new Date().toISOString().split('T')[0],
+      endTime: rental.endTime || '18:00',
+      discount: Number(rental.discount) > 0 ? numberToBRLInput(rental.discount) : 0,
+      paymentMethod: rental.paymentMethod || 'PIX',
+      paymentStatus: rental.paymentStatus || 'Pendente',
+      paidAmount: Number(rental.paidAmount) > 0 ? numberToBRLInput(rental.paidAmount) : '',
+      remainingDueTerms: rental.remainingDueTerms || 'Na Devolução dos Equipamentos',
+      remainingDueDate: rental.remainingDueDate ? String(rental.remainingDueDate).slice(0, 10) : '',
+      securityDeposit: Number(rental.securityDeposit) > 0 ? numberToBRLInput(rental.securityDeposit) : '',
+      paymentReceiptUrl: rental.paymentReceiptUrl || '',
+      paymentReceiptName: rental.paymentReceiptUrl ? 'Comprovante anexado' : '',
+      notes: rental.notes || '',
+    });
+    setActiveTab('new_rental');
+  };
+
   // Totais do Carrinho
   const cartSubtotal = useMemo(() => {
     return cartItems.reduce((acc, item) => {
@@ -717,6 +864,66 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
 
     const todayStr = new Date().toISOString().split('T')[0];
     const isFutureStartDate = rentalForm.startDate > todayStr;
+    // Se estiver editando um contrato/reserva existente:
+    if (editingRental) {
+      const nextStatus = editingRental.status === 'returned'
+        ? 'returned'
+        : isFutureStartDate && editingRental.status === 'reserved'
+        ? 'reserved'
+        : (intendedStatus || editingRental.status || (rentalForm.paymentStatus === 'Pago' ? 'active' : 'reserved'));
+
+      const updatePayload = {
+        ...rentalForm,
+        rentalId: editingRental.id,
+        paidAmount: paidVal,
+        remainingAmount: remainingVal,
+        remainingDueTerms: rentalForm.remainingDueTerms || 'Na Devolução dos Equipamentos',
+        remainingDueDate: rentalForm.remainingDueDate || null,
+        securityDeposit: parseBRLInput(rentalForm.securityDeposit),
+        totalDays: rentalDays,
+        subtotal: cartSubtotal,
+        discount: parseBRLInput(rentalForm.discount),
+        totalAmount: cartTotalAmount,
+        status: nextStatus,
+        items: cartItems.map((it) => ({
+          ...it,
+          itemTotal: it.dailyRate * it.quantity * rentalDays,
+        })),
+      };
+
+      try {
+        const upRes = await apiRequest('/rentals.php?action=update_rental', {
+          method: 'POST',
+          body: JSON.stringify(updatePayload),
+        });
+        if (!upRes || !upRes.success) {
+          alertDialog({
+            title: 'Não Foi Possível Atualizar',
+            message: upRes?.error || 'Falha ao salvar alterações da reserva/locação.',
+            variant: 'danger',
+          });
+          return;
+        }
+        const editedCode = upRes.code || editingRental.code;
+        await fetchRentalsData();
+        resetRentalFormState();
+        setActiveTab('rentals');
+        alertDialog({
+          title: '✅ Alterações Salvas!',
+          message: `O registro ${editedCode} foi atualizado com sucesso no sistema e no estoque.`,
+          variant: 'success',
+        });
+        return;
+      } catch (err) {
+        alertDialog({
+          title: 'Erro de Conexão',
+          message: 'Falha ao enviar atualização ao servidor: ' + (err.message || 'Erro desconhecido'),
+          variant: 'danger',
+        });
+        return;
+      }
+    }
+
     // Se a data de início for futura, é SEMPRE um Agendamento / Reserva ('reserved'),
     // independentemente do pagamento estar quitado. O item não sai do estoque físico de hoje.
     const statusToApply = isFutureStartDate ? 'reserved' : (intendedStatus || (rentalForm.paymentStatus === 'Pago' ? 'active' : 'reserved'));
@@ -767,28 +974,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
         fetchRentalsData();
 
         // Limpa carrinho e formulário
-        setCartItems([]);
-        setRentalForm({
-          clientName: '',
-          clientDocument: '',
-          clientPhone: '',
-          clientEmail: '',
-          clientAddress: '',
-          startDate: new Date().toISOString().split('T')[0],
-          startTime: '08:00',
-          endDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-          endTime: '18:00',
-          discount: 0,
-          paymentMethod: 'PIX',
-          paymentStatus: 'Pendente',
-          paidAmount: '',
-          remainingDueTerms: 'Na Devolução dos Equipamentos',
-          remainingDueDate: '',
-          securityDeposit: '',
-          paymentReceiptUrl: '',
-          paymentReceiptName: '',
-          notes: '',
-        });
+        resetRentalFormState();
 
         // Abre imediatamente o Termo/Comprovante para impressão/envio
         setSelectedRentalForContract(newRentalObj);
@@ -988,7 +1174,12 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
 
   // Salvar Equipamento (Editar ou Novo)
   const handleSaveEquipment = async (equipData) => {
+    if (isSavingEquipment) return;
+    setIsSavingEquipment(true);
+    const isNewEquip = !equipData.id;
     let finalPhotoUrl = equipData.photoUrl;
+    let savedServerEquip = null;
+    let savedServerId = equipData.id;
 
     try {
       const data = await apiRequest('/rentals.php?action=save_equipment', {
@@ -997,9 +1188,9 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       });
 
       if (data && data.success) {
-        if (data.photoUrl) {
-          finalPhotoUrl = data.photoUrl;
-        }
+        if (data.photoUrl) finalPhotoUrl = data.photoUrl;
+        if (data.id) savedServerId = data.id;
+        if (data.equipment) savedServerEquip = data.equipment;
         await fetchRentalsData();
       } else {
         const errorMsg = data?.error || 'Não foi possível salvar o equipamento no servidor.';
@@ -1018,39 +1209,50 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
         variant: 'danger',
       });
       return;
+    } finally {
+      setIsSavingEquipment(false);
     }
 
-    const payloadWithFinalPhoto = { ...equipData, photoUrl: finalPhotoUrl };
-
-    // Atualização local imediata
-    setEquipmentList((prev) => {
-      const idx = prev.findIndex((e) => e.id === equipData.id);
-      if (idx >= 0) {
-        const updated = [...prev];
-        const diff = (equipData.totalQty || 1) - (prev[idx].totalQty || 1);
-        const newAvail = Math.max(0, (prev[idx].availableQty || 0) + diff);
-        const merged = { ...prev[idx], ...payloadWithFinalPhoto, availableQty: newAvail, status: newAvail > 0 ? 'available' : 'rented' };
-        updated[idx] = merged;
-        if (selectedDetailEquipment && selectedDetailEquipment.id === equipData.id) {
-          setSelectedDetailEquipment(merged);
+    const payloadWithFinalPhoto = savedServerEquip
+      ? {
+          ...savedServerEquip,
+          photoUrl: savedServerEquip.photoUrl || finalPhotoUrl || `/images/equipment/${savedServerEquip.id}.jpg`,
         }
-        return updated;
-      } else {
-        const newObj = {
-          ...payloadWithFinalPhoto,
-          id: equipData.id || 'eq-' + Date.now(),
+      : {
+          ...equipData,
+          id: savedServerId || 'eq-' + Date.now(),
+          photoUrl: finalPhotoUrl,
           availableQty: equipData.totalQty,
           status: 'available',
         };
-        return [newObj, ...prev];
+
+    // Atualização local imediata sem duplicar IDs (e exibindo item novo no topo)
+    setEquipmentList((prev) => {
+      const targetId = payloadWithFinalPhoto.id;
+      const idx = prev.findIndex((e) => e.id === targetId);
+      if (idx >= 0) {
+        const updated = [...prev];
+        const merged = { ...prev[idx], ...payloadWithFinalPhoto };
+        updated[idx] = merged;
+        if (selectedDetailEquipment && selectedDetailEquipment.id === targetId) {
+          setSelectedDetailEquipment(merged);
+        }
+        return updated;
       }
+      return [payloadWithFinalPhoto, ...prev];
     });
+
+    if (isNewEquip) {
+      setSelectedCategory('all');
+      setSearchTerm('');
+      setActiveTab('catalog');
+    }
 
     setEditingEquipment(null);
     setIsNewEquipModalOpen(false);
     alertDialog({
       title: 'Equipamento Salvo!',
-      message: `Equipamento "${equipData.name}" e foto atualizados com sucesso no catálogo.`,
+      message: `Equipamento "${equipData.name}" salvo com sucesso no catálogo.`,
       variant: 'success',
     });
   };
@@ -1720,6 +1922,27 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
         {/* ================================================================== */}
         {activeTab === 'new_rental' && (
           <div className="erm-new-rental-view">
+            {editingRental && (
+              <div className="erm-edit-banner">
+                <div className="erm-edit-banner-left">
+                  <Edit2 size={16} className="text-gold" />
+                  <div>
+                    <strong>Editando {editingRental.status === 'reserved' ? 'Reserva / Orçamento' : 'Locação / Contrato'} #{editingRental.code}</strong>
+                    <span>Cliente: {editingRental.clientName} • Ajuste os dados, datas ou equipamentos e salve abaixo.</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => {
+                    resetRentalFormState();
+                    setActiveTab('rentals');
+                  }}
+                >
+                  <X size={14} /> Cancelar Edição
+                </button>
+              </div>
+            )}
             <form onSubmit={handleCreateRental} className="rental-flow-layout">
               {/* Coluna Esquerda: Dados do Cliente & Prazos */}
               <div className="rental-form-pane">
@@ -1732,7 +1955,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                 </div>
 
                 <div className="form-group-grid">
-                  <div className="form-group span-2">
+                  <div className="form-group span-2 erm-autocomplete-wrap">
                     <label>
                       <User size={13} className="text-gold" />
                       <span>Nome Completo do Cliente / Empresa *</span>
@@ -1740,10 +1963,70 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                     <input
                       type="text"
                       required
-                      placeholder="Ex: João da Silva / Produtora Aurora Ltda"
+                      autoComplete="off"
+                      placeholder="Digite o nome para buscar cliente cadastrado ou cadastrar novo..."
                       value={rentalForm.clientName}
-                      onChange={(e) => setRentalForm({ ...rentalForm, clientName: e.target.value })}
+                      onFocus={() => {
+                        if (savedClientsList.length > 0) setClientSuggestionsOpen(true);
+                      }}
+                      onBlur={() => {
+                        setTimeout(() => setClientSuggestionsOpen(false), 180);
+                      }}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const norm = val.trim().toLowerCase();
+                        const exactMatch = norm
+                          ? savedClientsList.find((c) => c.clientName.trim().toLowerCase() === norm)
+                          : null;
+
+                        if (exactMatch) {
+                          setRentalForm((prev) => ({
+                            ...prev,
+                            clientName: val,
+                            clientDocument: exactMatch.clientDocument || prev.clientDocument,
+                            clientPhone: exactMatch.clientPhone || prev.clientPhone,
+                            clientEmail: exactMatch.clientEmail || prev.clientEmail,
+                            clientAddress: exactMatch.clientAddress || prev.clientAddress,
+                          }));
+                          setClientAutoFilledHint(`Dados de "${exactMatch.clientName}" preenchidos automaticamente.`);
+                        } else {
+                          setRentalForm((prev) => ({ ...prev, clientName: val }));
+                          setClientAutoFilledHint('');
+                        }
+                        setClientSuggestionsOpen(true);
+                      }}
                     />
+
+                    {clientAutoFilledHint && (
+                      <small className="erm-autofill-hint">✨ {clientAutoFilledHint}</small>
+                    )}
+
+                    {clientSuggestionsOpen && matchingClientSuggestions.length > 0 && (
+                      <div className="erm-autocomplete-dropdown">
+                        <div className="erm-ac-header">Clientes cadastrados no banco ({matchingClientSuggestions.length})</div>
+                        {matchingClientSuggestions.map((cli, cIdx) => (
+                          <button
+                            key={`${cli.clientName}-${cIdx}`}
+                            type="button"
+                            className="erm-autocomplete-item"
+                            onMouseDown={(ev) => {
+                              ev.preventDefault();
+                              applySavedClientToForm(cli);
+                            }}
+                          >
+                            <div className="erm-ac-main">
+                              <strong>{cli.clientName}</strong>
+                              {cli.clientDocument && <span className="erm-ac-doc">{cli.clientDocument}</span>}
+                            </div>
+                            <div className="erm-ac-sub">
+                              {cli.clientPhone && <span>📞 {cli.clientPhone}</span>}
+                              {cli.clientEmail && <span>✉️ {cli.clientEmail}</span>}
+                              {cli.clientAddress && <span>📍 {cli.clientAddress}</span>}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="form-group">
@@ -1757,12 +2040,31 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                       placeholder="000.000.000-00 ou 00.000.000/0000-00"
                       maxLength={18}
                       value={rentalForm.clientDocument}
-                      onChange={(e) =>
-                        setRentalForm({
-                          ...rentalForm,
-                          clientDocument: formatCpfCnpj(e.target.value),
-                        })
-                      }
+                      onChange={(e) => {
+                        const formatted = formatCpfCnpj(e.target.value);
+                        const digits = formatted.replace(/\D/g, '');
+                        if (digits.length === 11 || digits.length === 14) {
+                          const byDoc = savedClientsList.find(
+                            (c) => String(c.clientDocument || '').replace(/\D/g, '') === digits
+                          );
+                          if (byDoc) {
+                            setRentalForm((prev) => ({
+                              ...prev,
+                              clientDocument: formatted,
+                              clientName: prev.clientName.trim() || byDoc.clientName,
+                              clientPhone: prev.clientPhone.trim() || byDoc.clientPhone,
+                              clientEmail: prev.clientEmail.trim() || byDoc.clientEmail,
+                              clientAddress: prev.clientAddress.trim() || byDoc.clientAddress,
+                            }));
+                            setClientAutoFilledHint(`Cadastro de "${byDoc.clientName}" localizado pelo documento.`);
+                            return;
+                          }
+                        }
+                        setRentalForm((prev) => ({
+                          ...prev,
+                          clientDocument: formatted,
+                        }));
+                      }}
                     />
                   </div>
 
@@ -2301,33 +2603,110 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                   </div>
                 )}
 
-                {/* Seleção Rápida de Adição de Itens */}
-                <div className="quick-add-section">
+                {/* Seleção Rápida de Adição de Itens (Busca digitável instantânea) */}
+                <div className="quick-add-section erm-quick-add-wrap">
                   <label>
                     <Plus size={13} className="text-gold" />
                     <span>Adicionar Rápido do Estoque:</span>
                   </label>
-                  <select
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      if (!id) return;
-                      const eq = equipmentList.find((x) => x.id === id);
-                      if (eq) handleAddToCart(eq);
-                      e.target.value = '';
-                    }}
-                    defaultValue=""
-                  >
-                    <option value="" disabled>
-                      -- Selecione um equipamento disponível no acervo --
-                    </option>
-                    {equipmentList
-                      .filter((e) => e.availableQty > 0)
-                      .map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.name} ({formatCurrency(e.dailyRate)}/dia) — {e.availableQty} disp.
-                        </option>
-                      ))}
-                  </select>
+                  <div className="erm-quick-search-input-box">
+                    <Search size={14} className="erm-qs-icon" />
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      placeholder="Digite o nome, categoria ou série do equipamento..."
+                      value={quickAddSearch}
+                      onFocus={() => setIsQuickAddOpen(true)}
+                      onBlur={() => {
+                        setTimeout(() => setIsQuickAddOpen(false), 180);
+                      }}
+                      onChange={(e) => {
+                        setQuickAddSearch(e.target.value);
+                        setIsQuickAddOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const q = quickAddSearch.trim().toLowerCase();
+                          const candidates = equipmentList.filter((item) => {
+                            if (item.availableQty <= 0) return false;
+                            if (!q) return true;
+                            const catLbl = (CATEGORY_LABELS[item.category] || '').toLowerCase();
+                            return (
+                              (item.name || '').toLowerCase().includes(q) ||
+                              catLbl.includes(q) ||
+                              (item.serialNumber || '').toLowerCase().includes(q)
+                            );
+                          });
+                          if (candidates.length > 0) {
+                            handleAddToCart(candidates[0]);
+                            setQuickAddSearch('');
+                            setIsQuickAddOpen(false);
+                          }
+                        }
+                      }}
+                    />
+                    {quickAddSearch && (
+                      <button
+                        type="button"
+                        className="erm-qs-clear"
+                        onClick={() => {
+                          setQuickAddSearch('');
+                          setIsQuickAddOpen(true);
+                        }}
+                        title="Limpar busca"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+
+                  {isQuickAddOpen && (() => {
+                    const q = quickAddSearch.trim().toLowerCase();
+                    const matches = equipmentList.filter((item) => {
+                      if (item.availableQty <= 0) return false;
+                      if (!q) return true;
+                      const catLbl = (CATEGORY_LABELS[item.category] || '').toLowerCase();
+                      return (
+                        (item.name || '').toLowerCase().includes(q) ||
+                        catLbl.includes(q) ||
+                        (item.serialNumber || '').toLowerCase().includes(q) ||
+                        (item.description || '').toLowerCase().includes(q)
+                      );
+                    });
+                    return (
+                      <div className="erm-autocomplete-dropdown erm-quick-add-dropdown">
+                        {matches.length === 0 ? (
+                          <div className="erm-ac-empty">
+                            Nenhum equipamento disponível encontrado para "{quickAddSearch}".
+                          </div>
+                        ) : (
+                          matches.slice(0, 12).map((eq) => (
+                            <button
+                              key={eq.id}
+                              type="button"
+                              className="erm-autocomplete-item erm-qa-item"
+                              onMouseDown={(ev) => {
+                                ev.preventDefault();
+                                handleAddToCart(eq);
+                                setQuickAddSearch('');
+                                setIsQuickAddOpen(false);
+                              }}
+                            >
+                              <div className="erm-qa-left">
+                                <strong>{eq.name}</strong>
+                                <span className="erm-qa-cat">{CATEGORY_LABELS[eq.category] || eq.category}</span>
+                              </div>
+                              <div className="erm-qa-right">
+                                <span className="erm-qa-price">{formatCurrency(eq.dailyRate)}/{eq.rateUnit || 'dia'}</span>
+                                <span className="erm-qa-qty">{eq.availableQty} disp.</span>
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Resumo Financeiro & Botão de Criação */}
@@ -2361,7 +2740,30 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                     <span className="cs-total-val">{formatCurrency(cartTotalAmount)}</span>
                   </div>
 
-                  {rentalForm.startDate > new Date().toISOString().split('T')[0] ? (
+                  {editingRental ? (
+                    <div className="reservation-action-group">
+                      <button
+                        type="submit"
+                        className="btn-primary btn-generate-contract"
+                        disabled={cartItems.length === 0}
+                        onClick={(e) => handleCreateRental(e, editingRental.status)}
+                      >
+                        <CheckCircle2 size={18} />
+                        <span>Salvar Alterações ({editingRental.code})</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary btn-direct-rental"
+                        onClick={() => {
+                          resetRentalFormState();
+                          setActiveTab('rentals');
+                        }}
+                      >
+                        <X size={15} />
+                        <span>Cancelar Edição</span>
+                      </button>
+                    </div>
+                  ) : rentalForm.startDate > new Date().toISOString().split('T')[0] ? (
                     <div className="reservation-action-group">
                       <button
                         type="button"
@@ -3036,6 +3438,19 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                           {rental.hasDamage && <span className="erc-damage-badge">🚨 AVARIA</span>}
                         </button>
 
+                        {/* Botão de Editar Reserva / Orçamento / Locação */}
+                        {!isCancelled && (
+                          <button
+                            type="button"
+                            className="btn-secondary btn-sm"
+                            onClick={() => handleStartEditRental(rental)}
+                            title={isReserved ? 'Editar dados, datas ou equipamentos desta reserva/orçamento' : 'Editar dados, datas ou equipamentos desta locação'}
+                            style={{ borderColor: 'rgba(245, 158, 11, 0.45)', color: '#fbbf24' }}
+                          >
+                            <Edit2 size={14} /> Editar {isReserved ? 'Reserva' : 'Locação'}
+                          </button>
+                        )}
+
                         {/* Botão de Prejuízo / Avaria / Financeiro */}
                         <button
                           type="button"
@@ -3182,13 +3597,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       {/* MODAL 2: EDITAR / NOVO EQUIPAMENTO NO ACERVO                        */}
       {/* ==================================================================== */}
       {(editingEquipment || isNewEquipModalOpen) && (
-        <div
-          className="modal-overlay"
-          onClick={() => {
-            setEditingEquipment(null);
-            setIsNewEquipModalOpen(false);
-          }}
-        >
+        <div className="modal-overlay">
           <div className="modal-box equip-edit-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-header-text">
@@ -3474,8 +3883,8 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary">
-                  Salvar Equipamento
+                <button type="submit" className="btn-primary" disabled={isSavingEquipment}>
+                  {isSavingEquipment ? 'Salvando...' : 'Salvar Equipamento'}
                 </button>
               </div>
             </form>
@@ -3487,7 +3896,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       {/* MODAL 3: CHECK-IN / CONFIRMAR DEVOLUÇÃO                             */}
       {/* ==================================================================== */}
       {returningRental && (
-        <div className="modal-overlay" onClick={() => setReturningRental(null)}>
+        <div className="modal-overlay">
           <div className="modal-box checkin-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="modal-header-text">
@@ -3695,7 +4104,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       {/* MODAL 6: VISUALIZAR COMPROVANTE DE PAGAMENTO                        */}
       {/* ==================================================================== */}
       {viewingReceipt && (
-        <div className="modal-overlay" onClick={() => setViewingReceipt(null)} style={{ zIndex: 1200 }}>
+        <div className="modal-overlay" style={{ zIndex: 1200 }}>
           <div
             className="modal-box"
             onClick={(e) => e.stopPropagation()}
@@ -3778,7 +4187,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       {/* MODAL 7: ANEXAR COMPROVANTE A UMA LOCAÇÃO / RESERVA EXISTENTE        */}
       {/* ==================================================================== */}
       {attachingReceiptForRental && (
-        <div className="modal-overlay" onClick={() => setAttachingReceiptForRental(null)} style={{ zIndex: 1200 }}>
+        <div className="modal-overlay" style={{ zIndex: 1200 }}>
           <div
             className="modal-box"
             onClick={(e) => e.stopPropagation()}
@@ -3954,7 +4363,6 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       {financialModalData && (
         <div
           className="modal-overlay"
-          onClick={() => setFinancialModalData(null)}
           style={{ zIndex: 1300 }}
         >
           <div

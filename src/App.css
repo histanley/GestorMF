@@ -70637,3 +70637,249 @@ body.light-theme .tab-btn-meu-espaco.active {
   background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%) !important;
   border-color: #d97706 !important;
 }
+
+
+/* ============================================================================
+   Aluguéis: Banner de Edição, Autocomplete de Cliente & Busca Rápida Estoque
+   ============================================================================ */
+.erm-edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+}
+
+.erm-edit-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.erm-edit-banner-left strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #fde68a;
+}
+
+.erm-edit-banner-left span {
+  display: block;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+}
+
+.erm-autocomplete-wrap,
+.erm-quick-add-wrap {
+  position: relative;
+}
+
+.erm-autofill-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: #34d399;
+  font-weight: 600;
+}
+
+.erm-autocomplete-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 60;
+  max-height: 250px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: #0f172a;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+  padding: 4px;
+}
+
+.erm-quick-add-dropdown {
+  max-height: 260px;
+}
+
+.erm-ac-header {
+  padding: 6px 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.erm-autocomplete-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #f8fafc;
+  transition: background 0.14s ease;
+}
+
+.erm-autocomplete-item:hover {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.erm-ac-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.erm-ac-main strong {
+  font-size: 0.84rem;
+  color: #f8fafc;
+}
+
+.erm-ac-doc {
+  font-size: 0.72rem;
+  color: #fbbf24;
+  font-family: monospace;
+}
+
+.erm-ac-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.erm-qa-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.erm-qa-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.erm-qa-left strong {
+  font-size: 0.83rem;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.erm-qa-cat {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.erm-qa-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.erm-qa-price {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.erm-qa-qty {
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.erm-ac-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.erm-quick-search-input-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.erm-qs-icon {
+  position: absolute;
+  left: 11px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.erm-quick-search-input-box input {
+  width: 100%;
+  padding: 10px 32px 10px 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 0.84rem;
+}
+
+.erm-quick-search-input-box input:focus {
+  outline: none;
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+}
+
+.erm-qs-clear {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.light-theme .erm-edit-banner-left strong {
+  color: #92400e;
+}
+
+body.light-theme .erm-edit-banner-left span {
+  color: #475569;
+}
+
+body.light-theme .erm-autocomplete-dropdown {
+  background: #ffffff;
+  border-color: rgba(217, 119, 6, 0.45);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.14);
+}
+
+body.light-theme .erm-autocomplete-item,
+body.light-theme .erm-ac-main strong,
+body.light-theme .erm-qa-left strong {
+  color: #0f172a;
+}
+
+body.light-theme .erm-quick-search-input-box input {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(148, 163, 184, 0.45);
+}

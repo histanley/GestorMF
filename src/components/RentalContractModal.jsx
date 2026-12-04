@@ -221,7 +221,7 @@ _R. Sardinha, 1061 - Tancredo Neves, Boa Vista - RR_`;
   };
 
   return (
-    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+    <div className="modal-overlay rental-contract-overlay">
       <div className="rental-contract-modal" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior de Ações — Limpa, Moderna e Sem Quebras de Linha */}
         <div className="rc-modal-topbar no-print">

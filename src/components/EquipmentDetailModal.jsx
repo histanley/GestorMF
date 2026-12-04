@@ -166,7 +166,7 @@ export default function EquipmentDetailModal({
   };
 
   return (
-    <div className="modal-overlay edm-overlay" onClick={onClose}>
+    <div className="modal-overlay edm-overlay">
       <div className="modal-box equip-detail-modal" onClick={(e) => e.stopPropagation()}>
         {/* Cabeçalho do Modal (Fixo) */}
         <div className="edm-header">

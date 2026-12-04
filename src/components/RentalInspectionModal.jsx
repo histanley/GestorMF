@@ -229,7 +229,7 @@ export default function RentalInspectionModal({
   const isReturned = rental?.status === 'returned';
 
   return (
-    <div className="modal-overlay rental-inspection-overlay" onClick={onClose}>
+    <div className="modal-overlay rental-inspection-overlay">
       <div
         className="modal-box inspection-modal-box"
         onClick={(e) => e.stopPropagation()}
