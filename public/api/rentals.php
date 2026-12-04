@@ -3,6 +3,7 @@
 // GestorMF API - Sistema de Aluguel e Estoque de Equipamentos (MegaFilmes)
 // ==============================================================================
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/documents.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $db = getDB();
@@ -1035,12 +1036,69 @@ if ($method === 'GET' && $action === 'verify') {
             // Ignora erro se tabela não existir
         }
 
+        // Fallback para documentos oficiais emitidos (EXT-*, FOLHA-*, REL-*)
+        $authParam = trim($_GET['auth'] ?? $sigParam);
+        $issuedDoc = resolveIssuedDocumentForVerification($db, $code, $authParam);
+        if ($issuedDoc && empty($issuedDoc['mismatch'])) {
+            $safeItems = [];
+            if (!empty($issuedDoc['summary']) && is_array($issuedDoc['summary'])) {
+                foreach ($issuedDoc['summary'] as $row) {
+                    if (is_array($row) && !empty($row['label'])) {
+                        $safeItems[] = [
+                            'name' => $row['label'] . ': ' . ($row['value'] ?? '—'),
+                            'quantity' => 1,
+                            'category' => 'Documento Oficial',
+                        ];
+                    }
+                }
+            }
+
+            logAudit('VERIFY_DOCUMENT_SUCCESS', 'DOCUMENTS', $issuedDoc['code'], "Autenticidade do documento {$issuedDoc['code']} verificada publicamente.", 'public', 'Verificador Público');
+
+            jsonResponse([
+                'success' => true,
+                'valid' => true,
+                'document' => [
+                    'code' => $issuedDoc['code'],
+                    'type' => $issuedDoc['title'] ?: 'Documento Oficial Emitido',
+                    'docCategory' => $issuedDoc['doc_type'] ?? 'issued_document',
+                    'brand' => $issuedDoc['brand'] ?? 'megafilmes',
+                    'status' => $issuedDoc['status_label'] ?: 'Emitido Oficialmente',
+                    'clientName' => $issuedDoc['holder_name'] ?: 'Mega Gestão',
+                    'holderRole' => $issuedDoc['holder_role'] ?? '',
+                    'referencePeriod' => $issuedDoc['reference_period'] ?? '',
+                    'totalAmount' => $issuedDoc['total_amount'],
+                    'authorizedBy' => $issuedDoc['authorizer_name'] ?: 'Gestão Oficial',
+                    'authSignature' => $issuedDoc['auth_signature'],
+                    'issuedAt' => $issuedDoc['issued_at_label'] ?: date('d/m/Y H:i'),
+                    'items' => $safeItems,
+                    'summary' => $issuedDoc['summary'] ?? [],
+                    'legalFramework' => 'Lei Federal nº 14.063/2020 (Assinatura Eletrônica e Integridade Documental)',
+                    'issuer' => ($issuedDoc['brand'] ?? '') === 'megaprint'
+                        ? [
+                            'name' => 'Mega Print Comunicação Visual & Gráfica Rápida',
+                            'cnpj' => '54.901.981/0001-77',
+                            'address' => 'Rua Sardinha, 1051 - Santa Tereza, Boa Vista - RR',
+                            'system' => 'GestorMF'
+                        ]
+                        : [
+                            'name' => 'Mega Filmes e Fotografia (RG DA SILVA - ME)',
+                            'cnpj' => '21.973.641/0001-00',
+                            'address' => 'Alameda dos Tatus, 155 - Dr. Silvio Leite, Boa Vista - RR',
+                            'system' => 'GestorMF'
+                        ]
+                ]
+            ]);
+        }
+
         recordRateLimitAttempt($db, 'verify_doc_' . md5($ip), $ip);
         logAudit('VERIFY_DOCUMENT_INVALID', 'RENTALS', $code, "Consulta pública de documento não encontrado ({$code}).", 'public', 'Verificador Público');
         jsonResponse([
             'success' => true,
             'valid' => false,
-            'message' => 'Documento não localizado na base oficial de locações ou orçamentos do sistema.'
+            'message' => !empty($issuedDoc['mismatch'])
+                ? 'A assinatura digital informada não corresponde ao documento oficial registrado.'
+                : 'Documento não localizado na base oficial de registros do sistema.'
         ], 200);
     }
 

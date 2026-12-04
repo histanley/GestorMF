@@ -25,6 +25,7 @@ import {
 import QRCode from 'qrcode';
 import { exportSheetToMultiPagePdf, printOfficialSheet } from '../utils/pdfExport';
 import { alertDialog } from '../utils/dialog';
+import { apiRegisterIssuedDocument } from '../utils/api';
 
 /**
  * Formata valores numéricos para o padrão monetário brasileiro (R$)
@@ -110,6 +111,38 @@ export default function PayrollOfficialStatementModal({
       return 'Dia 05 do próximo mês';
     }
   }, [monthKey]);
+
+  // Registro automático da folha consolidada no acervo de validação (QR Code)
+  useEffect(() => {
+    if (!statementCode || !statementHash) return;
+    const isAllPaid = (summaryTotals?.totalPendentes || 0) === 0 && (summaryTotals?.totalPagos || 0) > 0;
+    const statusLabel = isAllPaid
+      ? 'Folha 100% Quitada'
+      : `Em Andamento (${summaryTotals?.totalPagos || 0} Pagos • ${summaryTotals?.totalPendentes || 0} Pendentes)`;
+
+    apiRegisterIssuedDocument({
+      code: statementCode,
+      docType: 'payroll_statement',
+      brand: 'megafilmes',
+      title: 'Fechamento Geral da Folha Consolidada',
+      holderName: `Equipe MegaFilmes (${(memberPayouts || []).length} colaboradores)`,
+      holderRole: 'Consolidação Financeira Operacional',
+      referencePeriod: monthLabel || monthKey,
+      statusLabel,
+      totalAmount: Number(summaryTotals?.totalFolhaLiquida || 0),
+      authorizerName,
+      authorizerRole,
+      authSignature: statementHash,
+      issuedAtLabel: issueDateFormatted,
+      summaryItems: [
+        { label: 'Competência', value: monthLabel || monthKey },
+        { label: 'Colaboradores na Folha', value: String((memberPayouts || []).length) },
+        { label: 'Subtotal Bruto', value: formatCurrency(summaryTotals?.totalFolha || 0) },
+        { label: 'Total Líquido a Pagar', value: formatCurrency(summaryTotals?.totalFolhaLiquida || 0) },
+        { label: 'Previsão de Quitação', value: nextMonthForecast || 'Dia 05 útil' },
+      ],
+    }).catch(() => {});
+  }, [statementCode, statementHash, monthLabel, monthKey, summaryTotals?.totalPendentes, summaryTotals?.totalPagos, summaryTotals?.totalFolha, summaryTotals?.totalFolhaLiquida, memberPayouts?.length, authorizerName, authorizerRole, issueDateFormatted, nextMonthForecast]);
 
   // Geração do QR Code de validação pública
   useEffect(() => {

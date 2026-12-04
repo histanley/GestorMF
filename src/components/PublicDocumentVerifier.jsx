@@ -88,18 +88,34 @@ export default function PublicDocumentVerifier({ code = '' }) {
                   <span className="pv-val">{docData.clientName}</span>
                 </div>
 
-                <div className="pv-field">
-                  <span className="pv-lbl">CPF / CNPJ (Proteção LGPD)</span>
-                  <span className="pv-val mono">{docData.clientDocumentMasked || 'Não informado'}</span>
-                </div>
+                {docData.docCategory ? (
+                  <>
+                    <div className="pv-field">
+                      <span className="pv-lbl">Função / Escopo</span>
+                      <span className="pv-val">{docData.holderRole || 'Documento Oficial'}</span>
+                    </div>
 
-                <div className="pv-field">
-                  <span className="pv-lbl">Período Autorizado</span>
-                  <span className="pv-val">
-                    {formatDateBR(docData.startDate)} às {docData.startTime}<br />
-                    até {formatDateBR(docData.endDate)} às {docData.endTime} ({docData.totalDays} {docData.totalDays === 1 ? 'diária' : 'diárias'})
-                  </span>
-                </div>
+                    <div className="pv-field">
+                      <span className="pv-lbl">Período / Competência</span>
+                      <span className="pv-val">{docData.referencePeriod || docData.issuedAt || '—'}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="pv-field">
+                      <span className="pv-lbl">CPF / CNPJ (Proteção LGPD)</span>
+                      <span className="pv-val mono">{docData.clientDocumentMasked || 'Não informado'}</span>
+                    </div>
+
+                    <div className="pv-field">
+                      <span className="pv-lbl">Período Autorizado</span>
+                      <span className="pv-val">
+                        {formatDateBR(docData.startDate)} às {docData.startTime}<br />
+                        até {formatDateBR(docData.endDate)} às {docData.endTime} ({docData.totalDays} {docData.totalDays === 1 ? 'diária' : 'diárias'})
+                      </span>
+                    </div>
+                  </>
+                )}
 
                 <div className="pv-field">
                   <span className="pv-lbl">Status da Operação</span>
@@ -123,21 +139,37 @@ export default function PublicDocumentVerifier({ code = '' }) {
                 </div>
               </div>
 
-              {/* Equipamentos */}
-              {docData.items && docData.items.length > 0 && (
+              {/* Equipamentos / Resumo Técnico */}
+              {docData.summary && docData.summary.length > 0 ? (
                 <div className="pv-items-section">
                   <h3 className="pv-items-title">
-                    <Package size={14} /> Equipamentos Constantes no Documento
+                    <Package size={14} /> Resumo Técnico do Documento
                   </h3>
                   <div className="pv-items-list">
-                    {docData.items.map((it, idx) => (
+                    {docData.summary.map((row, idx) => (
                       <div key={idx} className="pv-item-row">
-                        <span className="pv-item-name">{it.name}</span>
-                        <span className="pv-item-qty">{it.quantity} un.</span>
+                        <span className="pv-item-name">{row.label}</span>
+                        <span className="pv-item-qty">{row.value}</span>
                       </div>
                     ))}
                   </div>
                 </div>
+              ) : (
+                docData.items && docData.items.length > 0 && (
+                  <div className="pv-items-section">
+                    <h3 className="pv-items-title">
+                      <Package size={14} /> Equipamentos Constantes no Documento
+                    </h3>
+                    <div className="pv-items-list">
+                      {docData.items.map((it, idx) => (
+                        <div key={idx} className="pv-item-row">
+                          <span className="pv-item-name">{it.name}</span>
+                          <span className="pv-item-qty">{it.quantity} un.</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )
               )}
 
               {/* Selo Jurídico */}

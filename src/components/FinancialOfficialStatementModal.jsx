@@ -24,6 +24,7 @@ import {
 import QRCode from 'qrcode';
 import { exportSheetToMultiPagePdf, printOfficialSheet } from '../utils/pdfExport';
 import { alertDialog } from '../utils/dialog';
+import { apiRegisterIssuedDocument } from '../utils/api';
 
 /**
  * Formata valores numéricos para o padrão monetário brasileiro (R$)
@@ -114,6 +115,34 @@ export default function FinancialOfficialStatementModal({
       return 'Dia 05 do próximo mês';
     }
   }, [monthKey]);
+
+  // Registro automático do documento oficial no acervo de validação (QR Code)
+  useEffect(() => {
+    if (!statementCode || !statementHash) return;
+    const isPaid = Boolean(financialSummary?.isPaid);
+    apiRegisterIssuedDocument({
+      code: statementCode,
+      docType: 'financial_statement',
+      brand: 'megafilmes',
+      title: 'Detalhamento & Fechamento Financeiro (Raio-X)',
+      holderName: collaborator?.name || 'Colaborador',
+      holderRole: collaborator?.role || 'Colaborador Operacional',
+      referencePeriod: monthLabel || monthKey,
+      statusLabel: isPaid ? 'Quitado' : 'Pendente de Quitação',
+      totalAmount: Number(financialSummary?.netTotal || 0),
+      authorizerName,
+      authorizerRole,
+      authSignature: statementHash,
+      issuedAtLabel: issueDateFormatted,
+      summaryItems: [
+        { label: 'Competência', value: monthLabel || monthKey },
+        { label: 'Subtotal Bruto', value: formatCurrency(financialSummary?.grossTotal || 0) },
+        { label: 'Horas Extras Apuradas', value: `${financialSummary?.totalHours || 0}h` },
+        { label: 'Diárias de Campo', value: `${financialSummary?.totalDays || 0}d` },
+        { label: 'Previsão de Quitação', value: nextMonthForecast || 'Dia 05 útil' },
+      ],
+    }).catch(() => {});
+  }, [statementCode, statementHash, monthLabel, monthKey, collaborator?.name, collaborator?.role, financialSummary?.isPaid, financialSummary?.netTotal, financialSummary?.grossTotal, financialSummary?.totalHours, financialSummary?.totalDays, authorizerName, authorizerRole, issueDateFormatted, nextMonthForecast]);
 
   // Geração do QR Code de validação pública
   useEffect(() => {

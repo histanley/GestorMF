@@ -5,6 +5,7 @@
 // Suporta: Contratos de Locação (MegaFilmes) e Propostas Comerciais (Mega Print)
 // ==============================================================================
 require_once __DIR__ . '/api/config.php';
+require_once __DIR__ . '/api/documents.php';
 
 header('Content-Type: text/html; charset=utf-8');
 
@@ -39,13 +40,15 @@ function calculateMegaPrintHash($str)
 }
 
 $code = trim($_GET['code'] ?? $_GET['id'] ?? $_GET['auth'] ?? $_GET['hash'] ?? '');
+$authParam = trim($_GET['auth'] ?? $_GET['sig'] ?? '');
 $type = trim($_GET['type'] ?? '');
 $db = getDB();
 
 $rental = null;
 $quote = null;
 $sale = null;
-$docCategory = 'rental'; // 'rental' | 'megaprint_quote' | 'megaprint_sale'
+$issuedDoc = null;
+$docCategory = 'rental'; // 'rental' | 'megaprint_quote' | 'megaprint_sale' | 'issued_document'
 $isValid = false;
 $errorMessage = '';
 
@@ -96,8 +99,17 @@ if (!empty($code)) {
         }
 
         if (!$isValid) {
-            if (stripos($code, 'MP-') !== false || $type === 'quote') {
-                $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhuma proposta comercial registrada no acervo oficial da Mega Print.';
+            $resolvedIssued = resolveIssuedDocumentForVerification($db, $code, $authParam);
+            if ($resolvedIssued && empty($resolvedIssued['mismatch'])) {
+                $issuedDoc = $resolvedIssued;
+                $isValid = true;
+                $docCategory = 'issued_document';
+            }
+        }
+
+        if (!$isValid) {
+            if (stripos($code, 'MP-') !== false || stripos($code, 'REL-') !== false || $type === 'quote' || $type === 'report') {
+                $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da Mega Print.';
             } else {
                 $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da MegaFilmes.';
             }
@@ -117,7 +129,12 @@ $authHash = 'AUTH-00000000';
 $docTitle = 'Documento Oficial';
 
 if ($isValid) {
-    if ($docCategory === 'megaprint_quote') {
+    if ($docCategory === 'issued_document' && $issuedDoc) {
+        $authorizer = $issuedDoc['authorizer_name'] ?: 'Gestão Oficial';
+        $authHash = $issuedDoc['auth_signature'] ?: $authHash;
+        $docTitle = $issuedDoc['title'] ?: 'Documento Oficial Emitido';
+        $items = is_array($issuedDoc['summary'] ?? null) ? $issuedDoc['summary'] : [];
+    } elseif ($docCategory === 'megaprint_quote') {
         $rawItems = !empty($quote['items_json']) ? json_decode($quote['items_json'], true) : [];
         $items = is_array($rawItems) ? $rawItems : [];
 
@@ -515,7 +532,17 @@ if ($isValid) {
     
     <!-- Cabeçalho com Logo Oficial do Sistema -->
     <header class="verifier-header">
-      <?php if ($docCategory === 'megaprint_quote' || $docCategory === 'megaprint_sale' || stripos($code, 'MP-') !== false): ?>
+      <?php
+        $isMegaPrintBrand = (
+            $docCategory === 'megaprint_quote'
+            || $docCategory === 'megaprint_sale'
+            || ($docCategory === 'issued_document' && (($issuedDoc['brand'] ?? '') === 'megaprint'))
+            || stripos($code, 'MP-') !== false
+            || stripos($code, 'REL-') !== false
+            || $type === 'report'
+        );
+      ?>
+      <?php if ($isMegaPrintBrand): ?>
         <img src="/assets/megaprint-logo-dark.png" alt="Mega Print" class="brand-logo" onerror="this.onerror=null;this.src='/images/logo-megagestao.png';">
         <span class="brand-system" style="color: #ff8533;">Mega Print • Comunicação Visual &amp; Gráfica Rápida</span>
       <?php else: ?>
@@ -524,7 +551,99 @@ if ($isValid) {
       <?php endif; ?>
     </header>
 
-    <?php if ($isValid && $docCategory === 'megaprint_quote'): ?>
+    <?php if ($isValid && $docCategory === 'issued_document' && $issuedDoc): ?>
+      <?php $isMpIssued = (($issuedDoc['brand'] ?? '') === 'megaprint'); ?>
+      <main class="cert-card">
+        <div class="cert-status-hero valid">
+          <div class="status-icon-bubble">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <span class="status-badge-pill" <?= $isMpIssued ? 'style="background: rgba(255, 102, 0, 0.2); color: #ff8533; border: 1px solid rgba(255, 102, 0, 0.4);"' : '' ?>>
+            Autenticidade Confirmada • <?= $isMpIssued ? 'Mega Print' : 'Mega Gestão' ?>
+          </span>
+          <h1 class="cert-title"><?= htmlspecialchars($docTitle) ?></h1>
+          <p class="cert-subtitle">Registro eletrônico validado na base oficial do sistema <?= $isMpIssued ? 'Mega Print Comunicação Visual' : 'MegaFilmes / GestorMF' ?>.</p>
+        </div>
+
+        <div class="cert-body">
+          <div class="cert-grid">
+            <div class="cert-field">
+              <span class="field-lbl">Código do Documento</span>
+              <span class="field-val highlight" <?= $isMpIssued ? 'style="color: #ff8533;"' : '' ?>><?= htmlspecialchars($issuedDoc['code']) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Situação / Status</span>
+              <span class="field-val"><?= htmlspecialchars($issuedDoc['status_label'] ?: 'Emitido Oficialmente') ?></span>
+            </div>
+
+            <?php if (!empty($issuedDoc['holder_name'])): ?>
+            <div class="cert-field">
+              <span class="field-lbl">Titular / Unidade</span>
+              <span class="field-val"><?= htmlspecialchars($issuedDoc['holder_name']) ?></span>
+            </div>
+            <?php endif; ?>
+
+            <?php if (!empty($issuedDoc['holder_role'])): ?>
+            <div class="cert-field">
+              <span class="field-lbl">Função / Escopo</span>
+              <span class="field-val"><?= htmlspecialchars($issuedDoc['holder_role']) ?></span>
+            </div>
+            <?php endif; ?>
+
+            <?php if (!empty($issuedDoc['reference_period'])): ?>
+            <div class="cert-field">
+              <span class="field-lbl">Período / Competência</span>
+              <span class="field-val"><?= htmlspecialchars($issuedDoc['reference_period']) ?></span>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($issuedDoc['total_amount'] !== null): ?>
+            <div class="cert-field">
+              <span class="field-lbl">Valor Consolidado</span>
+              <span class="field-val">R$ <?= number_format((float)$issuedDoc['total_amount'], 2, ',', '.') ?></span>
+            </div>
+            <?php endif; ?>
+
+            <div class="cert-field">
+              <span class="field-lbl">Emitido / Validado em</span>
+              <span class="field-val"><?= htmlspecialchars($issuedDoc['issued_at_label'] ?: date('d/m/Y H:i')) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Responsável / Autorização</span>
+              <span class="field-val"><?= htmlspecialchars($authorizer) ?><?= !empty($issuedDoc['authorizer_role']) ? ' (' . htmlspecialchars($issuedDoc['authorizer_role']) . ')' : '' ?></span>
+            </div>
+          </div>
+
+          <?php if (!empty($items)): ?>
+          <div class="items-card">
+            <div class="items-header">Resumo Técnico do Documento (Proteção LGPD)</div>
+            <?php foreach ($items as $row): ?>
+              <?php if (is_array($row) && !empty($row['label'])): ?>
+              <div class="item-row">
+                <span class="item-name"><?= htmlspecialchars($row['label']) ?></span>
+                <span class="item-qty"><?= htmlspecialchars((string)($row['value'] ?? '—')) ?></span>
+              </div>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+
+          <div class="legal-seal">
+            <div class="legal-seal-title">Selo Criptográfico &amp; Integridade Documental</div>
+            <div class="auth-hash-box"><?= htmlspecialchars($authHash) ?></div>
+            <p class="legal-note">
+              Assinatura eletrônica emitida pelo módulo administrativo do GestorMF com validade comprobatória interna e registro auditável.
+            </p>
+          </div>
+        </div>
+      </main>
+
+    <?php elseif ($isValid && $docCategory === 'megaprint_quote'): ?>
       <!-- Cartão quando é ORÇAMENTO / PROPOSTA COMERCIAL MEGA PRINT -->
       <main class="cert-card">
         <div class="cert-status-hero valid">
@@ -840,7 +959,7 @@ if ($isValid) {
     <?php endif; ?>
 
     <!-- Rodapé Oficial -->
-    <?php if ($docCategory === 'megaprint_quote' || $docCategory === 'megaprint_sale' || stripos($code, 'MP-') !== false): ?>
+    <?php if (!empty($isMegaPrintBrand)): ?>
       <footer class="verifier-footer">
         <strong>MEGA PRINT COMUNICAÇÃO VISUAL (S. O. DO NASCIMENTO)</strong><br>
         CNPJ: 54.901.981/0001-77 • Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR<br>

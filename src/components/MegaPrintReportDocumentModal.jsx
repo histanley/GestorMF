@@ -17,6 +17,7 @@ import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
+import { apiRegisterIssuedDocument } from '../utils/api';
 
 const formatBRL = (val) => {
   const num = Number(val) || 0;
@@ -172,6 +173,47 @@ export default function MegaPrintReportDocumentModal({
       : activeReport === 'materials_roi'
       ? 'RELATÓRIO DE MATERIAIS: VALOR COMPRADO × RECEITA GERADA'
       : 'RELATÓRIO DE CLIENTES (CURVA ABC) & RANKING DE PRODUTOS';
+
+  // Registro automático do relatório gerencial no acervo de validação (QR Code)
+  useEffect(() => {
+    if (!docCode || !docHash) return;
+    apiRegisterIssuedDocument({
+      code: docCode,
+      docType: 'megaprint_report',
+      brand: 'megaprint',
+      title: reportTitle,
+      holderName: 'Mega Print Comunicação Visual',
+      holderRole: docScope === 'full' ? 'Relatório Executivo Completo' : 'Relatório Gerencial Filtrado',
+      referencePeriod: filterSummary?.periodLabel || formatDateBR(issueDateISO),
+      statusLabel: 'Auditado & Emitido Oficialmente',
+      totalAmount: Number(analytics?.netRevenue ?? 0),
+      authorizerName,
+      authorizerRole,
+      authSignature: docHash,
+      issuedAtLabel: formatDateBR(issueDateISO),
+      summaryItems: [
+        { label: 'Período Analisado', value: filterSummary?.periodLabel || 'Geral' },
+        { label: 'Escopo', value: docScope === 'full' ? 'Completo' : activeReport },
+        { label: 'Registros de Vendas / Orçamentos', value: `${analytics?.totalSalesCount || 0} venda(s) • ${analytics?.totalQuotesCount || 0} orçamento(s)` },
+        { label: 'Faturamento Líquido', value: formatBRL(analytics?.netRevenue || 0) },
+        { label: 'Resultado Operacional (CMV)', value: formatBRL(analytics?.operatingProfit || 0) },
+      ],
+    }).catch(() => {});
+  }, [
+    docCode,
+    docHash,
+    docScope,
+    activeReport,
+    reportTitle,
+    filterSummary?.periodLabel,
+    analytics?.netRevenue,
+    analytics?.operatingProfit,
+    analytics?.totalSalesCount,
+    analytics?.totalQuotesCount,
+    authorizerName,
+    authorizerRole,
+    issueDateISO,
+  ]);
 
   return (
     <div className="modal-overlay rental-contract-overlay" onClick={onClose}>

@@ -807,5 +807,13 @@ export async function apiDeleteMegaPrintPurchase(purchaseId) {
   });
 }
 
+// Registro automático de documentos oficiais emitidos (Extratos, Folhas e Relatórios)
+export async function apiRegisterIssuedDocument(documentData) {
+  return await apiRequest('/documents.php?action=register', {
+    method: 'POST',
+    body: JSON.stringify(documentData),
+  });
+}
+
 
 
