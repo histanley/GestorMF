@@ -71875,3 +71875,134 @@ body.light-theme .mega-model-info p,
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   MEGA 2D — MODELO 2 (ILUSTRADO FIEL AOS STICKERS + RASTREAMENTO CONTÍNUO)
+   ========================================================================== */
+.mega-robot-2d {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.mega2d-stage {
+  position: relative;
+  width: 92%;
+  height: 92%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: mega2d-float 3.4s ease-in-out infinite;
+}
+
+.mega-robot-2d.is-excited .mega2d-stage {
+  animation: mega2d-bounce 0.55s ease-in-out infinite;
+}
+
+.mega-robot-2d.is-alert .mega2d-stage {
+  animation: mega2d-alert-shake 0.42s ease-in-out 2, mega2d-float 2.6s ease-in-out infinite;
+}
+
+.mega-robot-2d.is-sleep .mega2d-stage {
+  animation: mega2d-sleep 4.2s ease-in-out infinite;
+}
+
+.mega2d-tilt {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: 50% 44%;
+  will-change: transform;
+}
+
+.mega2d-layer {
+  position: absolute;
+  max-width: 100%;
+  max-height: 100%;
+  height: 100%;
+  width: auto;
+  pointer-events: none;
+}
+
+.mega2d-layer.is-entering {
+  animation: mega2d-fade-in 0.22s ease-out forwards;
+}
+
+.mega2d-layer.is-leaving {
+  animation: mega2d-fade-out 0.22s ease-in forwards;
+}
+
+.mega2d-base {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.mega2d-visor {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 34% / 40%;
+  pointer-events: none;
+}
+
+.mega2d-face-shift {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.mega2d-face {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 3px rgba(76, 201, 255, 0.72));
+  will-change: transform;
+}
+
+@keyframes mega2d-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes mega2d-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-7px) scale(1.03); }
+}
+
+@keyframes mega2d-alert-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px) rotate(-2deg); }
+  75% { transform: translateX(4px) rotate(2deg); }
+}
+
+@keyframes mega2d-sleep {
+  0%, 100% { transform: translateY(1px) scale(0.98); }
+  50% { transform: translateY(4px) scale(0.96); }
+}
+
+@keyframes mega2d-fade-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes mega2d-fade-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.03); }
+}
+
+@media (max-width: 900px) {
+  .mega-fab .mega-robot-2d {
+    width: 120px !important;
+    height: 120px !important;
+  }
+}

@@ -1,4 +1,4 @@
-// Modelos 3D disponíveis para o assistente Mega (definido pelo Administrador)
+// Modelos disponíveis para o assistente Mega (definido pelo Administrador)
 export const MEGA_AVATAR_MODELS = [
   {
     id: 'model1',
@@ -10,13 +10,13 @@ export const MEGA_AVATAR_MODELS = [
   {
     id: 'model2',
     code: 'Modelo 2',
-    name: 'Mega Chibi Cartoon 3D',
-    description: 'Visual estilizado cartoon inspirado nos stickers: capacete arredondado robusto, fones azuis, ombros esportivos, mãozinhas articuladas e contorno nítido.',
-    badge: 'Estilo Sticker 3D',
+    name: 'Mega 2D Ilustrado',
+    description: 'Arte 2D fiel às ilustrações com logo MegaGestão no peito, 16 expressões animadas e olhos e cabeça seguindo o mouse continuamente.',
+    badge: 'Estilo Sticker 2D',
   },
 ];
 
-// Definições das expressões animadas da Mega (3D + visor LED)
+// Definições das expressões animadas da Mega (3D + 2D)
 export const MEGA_EXPRESSIONS = {
   idle: { label: 'Normal', antenna: 0x38bdf8, trackScale: 1.0 },
   hello: { label: 'Olá', antenna: 0x38bdf8, trackScale: 0.9 },

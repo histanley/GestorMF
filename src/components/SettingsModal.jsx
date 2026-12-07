@@ -1557,7 +1557,7 @@ export default function SettingsModal({
               <div className="settings-pane">
                 <SectionTitle icon={Bot} label="Aparência do Assistente de IA (Mega)" />
                 <p className="settings-pane-desc">
-                  Escolha o modelo 3D oficial da <strong>Mega</strong> para todo o sistema. Apenas o administrador pode definir essa aparência — a alteração é sincronizada automaticamente para todos os colaboradores.
+                  Escolha o modelo oficial da <strong>Mega</strong> (3D ou 2D ilustrado) para todo o sistema. Apenas o administrador pode definir essa aparência — a alteração é sincronizada automaticamente para todos os colaboradores.
                 </p>
 
                 <div className="mega-preview-expr-bar">

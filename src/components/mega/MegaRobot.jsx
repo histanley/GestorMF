@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { MEGA_EXPRESSIONS } from './megaExpressions';
+import MegaRobot2D from './MegaRobot2D';
 
 /* ============================================================================
    MEGA 3D — Robô assistente em tempo real (Three.js / WebGL)
@@ -373,121 +374,7 @@ function createArmGeometry() {
   return new THREE.LatheGeometry(pts, 24);
 }
 
-/* ---------- Geometrias do Modelo 2 (Chibi Cartoon 3D) ---------- */
-function createChibiHelmetGeometry() {
-  // Capacete squircle robusto fiel ao estilo cartoon dos stickers
-  const w = 1.56;
-  const h = 1.08;
-  const r = 0.44;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 + r, -h / 2);
-  shape.lineTo(w / 2 - r, -h / 2);
-  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-  shape.lineTo(w / 2, h / 2 - r);
-  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-  shape.lineTo(-w / 2 + r, h / 2);
-  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-  shape.lineTo(-w / 2, -h / 2 + r);
-  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.64,
-    bevelEnabled: true,
-    bevelSegments: 10,
-    steps: 1,
-    bevelSize: 0.32,
-    bevelThickness: 0.32,
-  });
-  geo.center();
-  return geo;
-}
-
-function createChibiVisorBezelGeometry() {
-  // Moldura/tela preta 3D com borda chanfrada que fica à frente do capacete (z > 0.64)
-  const w = 1.56;
-  const h = 1.06;
-  const r = 0.36;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 + r, -h / 2);
-  shape.lineTo(w / 2 - r, -h / 2);
-  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-  shape.lineTo(w / 2, h / 2 - r);
-  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-  shape.lineTo(-w / 2 + r, h / 2);
-  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-  shape.lineTo(-w / 2, -h / 2 + r);
-  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.08,
-    bevelEnabled: true,
-    bevelSegments: 5,
-    steps: 1,
-    bevelSize: 0.05,
-    bevelThickness: 0.05,
-  });
-  geo.center();
-  return geo;
-}
-
-function createChibiVisorGeometry() {
-  // Tela frontal LED perfeitamente posicionada na face dianteira do visor 3D
-  const w = 1.54;
-  const h = 1.04;
-  const r = 0.35;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w / 2 + r, -h / 2);
-  shape.lineTo(w / 2 - r, -h / 2);
-  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-  shape.lineTo(w / 2, h / 2 - r);
-  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-  shape.lineTo(-w / 2 + r, h / 2);
-  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-  shape.lineTo(-w / 2, -h / 2 + r);
-  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-
-  const geo = new THREE.ShapeGeometry(shape, 20);
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    uv.setXY(i, (x + w / 2) / w, (y + h / 2) / h);
-    // Leve curvatura convexa para fora (nunca afunda dentro do capacete)
-    const z = (1 - (x * x) / (w * w * 0.5) - (y * y) / (h * h * 0.5)) * 0.04;
-    pos.setZ(i, Math.max(0, z));
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-function createChibiTorsoGeometry() {
-  // Tronco chibi arredondado e fofo (base larga e macia, como nos stickers)
-  const pts = [];
-  const steps = 26;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const y = -0.66 + t * 1.24;
-    let r;
-    if (t < 0.16) {
-      r = Math.sin((t / 0.16) * (Math.PI * 0.5)) * 0.62;
-    } else if (t < 0.84) {
-      const u = (t - 0.16) / 0.68;
-      r = 0.62 + Math.sin(u * Math.PI) * 0.08 - u * 0.05;
-    } else {
-      const u = (t - 0.84) / 0.16;
-      r = lerp(0.57, 0.42, u * u);
-    }
-    pts.push(new THREE.Vector2(Math.max(0.002, r), y));
-  }
-  return new THREE.LatheGeometry(pts, 40);
-}
-
-export default function MegaRobot({
-  expression = 'idle',
-  model = 'model1',
-  size = 156,
-  track = true,
-  className = '',
-}) {
+function MegaRobot3D({ expression = 'idle', size = 156, track = true, className = '' }) {
   const mountRef = useRef(null);
   const exprRef = useRef(expression);
 
@@ -570,36 +457,11 @@ export default function MegaRobot({
       clearcoat: 1.0,
     });
 
-    const isChibi = model === 'model2';
-
     const darkMetal = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       roughness: 0.35,
       metalness: 0.65,
     });
-
-    const chibiBlue = new THREE.MeshPhysicalMaterial({
-      color: 0x2563eb,
-      emissive: 0x1d4ed8,
-      emissiveIntensity: 0.25,
-      roughness: 0.22,
-      metalness: 0.12,
-      clearcoat: 0.85,
-    });
-
-    const comicOutlineMat = new THREE.MeshBasicMaterial({
-      color: 0x172554,
-      side: THREE.BackSide,
-    });
-
-    const addComicOutline = (mesh, scale = 1.055) => {
-      if (!isChibi) return;
-      const out = new THREE.Mesh(mesh.geometry, comicOutlineMat);
-      out.position.copy(mesh.position);
-      out.rotation.copy(mesh.rotation);
-      out.scale.copy(mesh.scale).multiplyScalar(scale);
-      mesh.parent?.add(out);
-    };
 
     // Hierarquia principal
     const rootGroup = new THREE.Group();
@@ -627,47 +489,29 @@ export default function MegaRobot({
 
     // ==================== CORPO ====================
     const bodyGroup = new THREE.Group();
-    bodyGroup.position.set(0, isChibi ? -0.38 : -0.35, 0);
+    bodyGroup.position.set(0, -0.35, 0);
     rootGroup.add(bodyGroup);
 
-    const torsoMesh = new THREE.Mesh(
-      isChibi ? createChibiTorsoGeometry() : createTorsoGeometry(),
-      whiteCeramic
-    );
-    torsoMesh.scale.set(isChibi ? 1.06 : 1.04, 1.0, isChibi ? 0.88 : 0.94);
+    const torsoMesh = new THREE.Mesh(createTorsoGeometry(), whiteCeramic);
+    torsoMesh.scale.set(1.04, 1.0, 0.94);
     bodyGroup.add(torsoMesh);
-    addComicOutline(torsoMesh, 1.055);
 
     // Anel luminoso no pescoço/colarinho
-    const collarMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(isChibi ? 0.44 : 0.39, isChibi ? 0.055 : 0.042, 16, 40),
-      isChibi ? chibiBlue : blueAccent
-    );
+    const collarMesh = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.042, 16, 40), blueAccent);
     collarMesh.rotation.x = Math.PI / 2;
-    collarMesh.position.set(0, isChibi ? 0.56 : 0.63, 0);
+    collarMesh.position.set(0, 0.63, 0);
     bodyGroup.add(collarMesh);
-
-    // Alças/ombreiras azuis esportivas exclusivas do Modelo 2 (Chibi)
-    if (isChibi) {
-      [-1, 1].forEach((side) => {
-        const strap = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.068, 14, 24, Math.PI * 0.95), chibiBlue);
-        strap.position.set(side * 0.52, 0.32, 0.06);
-        strap.rotation.set(0.18, side * 0.42, side * -0.4);
-        bodyGroup.add(strap);
-      });
-    }
 
     // Logo MegaGestão no peito (emblema curvo que abraça o tronco 3D)
     const texLoader = new THREE.TextureLoader();
     const logoTex = texLoader.load('/favicon.png');
     logoTex.colorSpace = THREE.SRGBColorSpace;
-    const logoSize = isChibi ? 0.5 : 0.46;
-    const logoPatchGeo = new THREE.PlaneGeometry(logoSize, logoSize * 1.05, 8, 8);
+    const logoPatchGeo = new THREE.PlaneGeometry(0.46, 0.48, 8, 8);
     const lPos = logoPatchGeo.attributes.position;
     for (let i = 0; i < lPos.count; i++) {
       const px = lPos.getX(i);
       const py = lPos.getY(i);
-      const pz = -px * px * (isChibi ? 0.45 : 0.65) - py * py * 0.25;
+      const pz = -px * px * 0.65 - py * py * 0.25;
       lPos.setZ(i, pz);
     }
     logoPatchGeo.computeVertexNormals();
@@ -682,78 +526,39 @@ export default function MegaRobot({
         polygonOffsetFactor: -1,
       })
     );
-    chestLogo.position.set(0, isChibi ? -0.02 : 0.09, isChibi ? 0.62 : 0.7);
+    chestLogo.position.set(0, 0.09, 0.7);
     bodyGroup.add(chestLogo);
 
     // ==================== BRAÇOS ARTICULADOS ====================
     const leftArmPivot = new THREE.Group();
-    leftArmPivot.position.set(isChibi ? -0.78 : -0.88, isChibi ? 0.32 : 0.36, 0.04);
+    leftArmPivot.position.set(-0.88, 0.36, 0.04);
     bodyGroup.add(leftArmPivot);
 
     const rightArmPivot = new THREE.Group();
-    rightArmPivot.position.set(isChibi ? 0.78 : 0.88, isChibi ? 0.32 : 0.36, 0.04);
+    rightArmPivot.position.set(0.88, 0.36, 0.04);
     bodyGroup.add(rightArmPivot);
 
-    if (isChibi) {
-      const chibiArmGeo = new THREE.CapsuleGeometry(0.16, 0.34, 12, 20);
-      const chibiHandGeo = new THREE.SphereGeometry(0.19, 20, 18);
-      const chibiThumbGeo = new THREE.SphereGeometry(0.075, 14, 12);
-      const bandGeo = new THREE.TorusGeometry(0.155, 0.024, 10, 24);
+    const armGeo = createArmGeometry();
+    const leftArmMesh = new THREE.Mesh(armGeo, whiteCeramic);
+    leftArmPivot.add(leftArmMesh);
+    const leftShoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), blueAccent);
+    leftShoulderCap.position.set(0.05, -0.05, 0);
+    leftArmPivot.add(leftShoulderCap);
 
-      [
-        [leftArmPivot, -1],
-        [rightArmPivot, 1],
-      ].forEach(([pivot, side]) => {
-        const limb = new THREE.Mesh(chibiArmGeo, whiteCeramic);
-        limb.position.set(0, -0.26, 0);
-        pivot.add(limb);
-        addComicOutline(limb, 1.09);
-
-        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 16), chibiBlue);
-        shoulder.position.set(side * -0.04, -0.02, 0);
-        pivot.add(shoulder);
-
-        const band = new THREE.Mesh(bandGeo, chibiBlue);
-        band.rotation.x = Math.PI / 2;
-        band.position.set(0, -0.34, 0);
-        pivot.add(band);
-
-        const hand = new THREE.Mesh(chibiHandGeo, whiteCeramic);
-        hand.position.set(0, -0.56, 0.02);
-        pivot.add(hand);
-        addComicOutline(hand, 1.1);
-
-        const thumb = new THREE.Mesh(chibiThumbGeo, whiteCeramic);
-        thumb.position.set(side * -0.14, -0.51, 0.1);
-        pivot.add(thumb);
-      });
-    } else {
-      const armGeo = createArmGeometry();
-      const leftArmMesh = new THREE.Mesh(armGeo, whiteCeramic);
-      leftArmPivot.add(leftArmMesh);
-      const leftShoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), blueAccent);
-      leftShoulderCap.position.set(0.05, -0.05, 0);
-      leftArmPivot.add(leftShoulderCap);
-
-      const rightArmMesh = new THREE.Mesh(armGeo, whiteCeramic);
-      rightArmPivot.add(rightArmMesh);
-      const rightShoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), blueAccent);
-      rightShoulderCap.position.set(-0.05, -0.05, 0);
-      rightArmPivot.add(rightShoulderCap);
-    }
+    const rightArmMesh = new THREE.Mesh(armGeo, whiteCeramic);
+    rightArmPivot.add(rightArmMesh);
+    const rightShoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 20, 16), blueAccent);
+    rightShoulderCap.position.set(-0.05, -0.05, 0);
+    rightArmPivot.add(rightShoulderCap);
 
     // ==================== CABEÇA + VISOR CURVO ====================
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, isChibi ? 0.94 : 0.98, 0);
+    headGroup.position.set(0, 0.98, 0);
     rootGroup.add(headGroup);
 
-    const helmet = new THREE.Mesh(
-      isChibi ? createChibiHelmetGeometry() : new THREE.SphereGeometry(0.92, 48, 36),
-      whiteCeramic
-    );
-    if (!isChibi) helmet.scale.set(1.13, 0.88, 0.96);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.92, 48, 36), whiteCeramic);
+    helmet.scale.set(1.13, 0.88, 0.96);
     headGroup.add(helmet);
-    addComicOutline(helmet, 1.048);
 
     // Visor curvo dinâmico (CanvasTexture)
     const faceCanvas = document.createElement('canvas');
@@ -775,60 +580,30 @@ export default function MegaRobot({
       clearcoatRoughness: 0.18,
     });
 
-    if (isChibi) {
-      // Base preta 3D do visor projetada à frente da face do capacete (face está em z = 0.64)
-      const visorBezelMat = new THREE.MeshPhysicalMaterial({
-        color: 0x040814,
-        roughness: 0.12,
-        metalness: 0.12,
-        clearcoat: 0.9,
-      });
-      const visorBezel = new THREE.Mesh(createChibiVisorBezelGeometry(), visorBezelMat);
-      visorBezel.position.set(0, -0.01, 0.63);
-      headGroup.add(visorBezel);
-
-      // Tela LED luminosa perfeitamente visível na frente do bezel preto (z = 0.735)
-      const visorMesh = new THREE.Mesh(createChibiVisorGeometry(), visorMat);
-      visorMesh.position.set(0, -0.01, 0.735);
-      headGroup.add(visorMesh);
-    } else {
-      const visorGeo = new THREE.SphereGeometry(
-        0.935,
-        44,
-        32,
-        Math.PI * 0.5 - 0.72,
-        1.44,
-        Math.PI * 0.5 - 0.56,
-        1.12
-      );
-      const visorMesh = new THREE.Mesh(visorGeo, visorMat);
-      visorMesh.scale.set(1.12, 0.87, 0.975);
-      headGroup.add(visorMesh);
-    }
+    const visorGeo = new THREE.SphereGeometry(
+      0.935,
+      44,
+      32,
+      Math.PI * 0.5 - 0.72,
+      1.44,
+      Math.PI * 0.5 - 0.56,
+      1.12
+    );
+    const visorMesh = new THREE.Mesh(visorGeo, visorMat);
+    visorMesh.scale.set(1.12, 0.87, 0.975);
+    headGroup.add(visorMesh);
 
     // Fones laterais (esquerdo e direito)
     const makeEar = (side) => {
       const ear = new THREE.Group();
-      if (isChibi) {
-        ear.position.set(side * 1.11, -0.03, 0.0);
-        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 28), chibiBlue);
-        cup.rotation.z = Math.PI / 2;
-        ear.add(cup);
-        addComicOutline(cup, 1.1);
-        const innerDome = new THREE.Mesh(new THREE.SphereGeometry(0.24, 22, 18), blueAccent);
-        innerDome.scale.set(0.45, 0.95, 0.95);
-        innerDome.position.set(side * 0.1, 0, 0);
-        ear.add(innerDome);
-      } else {
-        ear.position.set(side * 1.01, -0.02, -0.02);
-        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 28), blueAccent);
-        ring.rotation.z = Math.PI / 2;
-        ear.add(ring);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 20), whiteCeramic);
-        cap.scale.set(0.55, 1.0, 0.96);
-        cap.position.set(side * 0.09, 0, 0);
-        ear.add(cap);
-      }
+      ear.position.set(side * 1.01, -0.02, -0.02);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 28), blueAccent);
+      ring.rotation.z = Math.PI / 2;
+      ear.add(ring);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 20), whiteCeramic);
+      cap.scale.set(0.55, 1.0, 0.96);
+      cap.position.set(side * 0.09, 0, 0);
+      ear.add(cap);
       return ear;
     };
     headGroup.add(makeEar(-1));
@@ -836,28 +611,21 @@ export default function MegaRobot({
 
     // Antena com pivô próprio para balanço elástico
     const antennaPivot = new THREE.Group();
-    antennaPivot.position.set(0, isChibi ? 0.86 : 0.79, 0);
+    antennaPivot.position.set(0, 0.79, 0);
     headGroup.add(antennaPivot);
 
-    const antBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(isChibi ? 0.15 : 0.11, isChibi ? 0.2 : 0.14, isChibi ? 0.1 : 0.08, 22),
-      isChibi ? chibiBlue : blueAccent
-    );
+    const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.08, 20), blueAccent);
     antennaPivot.add(antBase);
-    const antStem = new THREE.Mesh(
-      new THREE.CylinderGeometry(isChibi ? 0.04 : 0.028, isChibi ? 0.05 : 0.036, isChibi ? 0.34 : 0.34, 14),
-      isChibi ? chibiBlue : darkMetal
-    );
+    const antStem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.34, 14), darkMetal);
     antStem.position.set(0, 0.19, 0);
     antennaPivot.add(antStem);
-    const antOrb = new THREE.Mesh(new THREE.SphereGeometry(isChibi ? 0.145 : 0.115, 24, 20), antennaOrbMat);
+    const antOrb = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 20), antennaOrbMat);
     antOrb.position.set(0, 0.4, 0);
     antennaPivot.add(antOrb);
-    addComicOutline(antOrb, 1.14);
 
     // Óculos 3D (usados na expressão "learn")
     const glassesGroup = new THREE.Group();
-    glassesGroup.position.set(0, 0.02, isChibi ? 0.84 : 0.94);
+    glassesGroup.position.set(0, 0.02, 0.94);
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x2563eb,
       emissive: 0x1d4ed8,
@@ -1330,7 +1098,7 @@ export default function MegaRobot({
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
     };
-  }, [model, size, track]);
+  }, [size, track]);
 
   return (
     <div
@@ -1341,4 +1109,17 @@ export default function MegaRobot({
       aria-label="Mega assistente 3D"
     />
   );
+}
+
+export default function MegaRobot({
+  expression = 'idle',
+  model = 'model1',
+  size = 156,
+  track = true,
+  className = '',
+}) {
+  if (model === 'model2') {
+    return <MegaRobot2D expression={expression} size={size} track={track} className={className} />;
+  }
+  return <MegaRobot3D expression={expression} size={size} track={track} className={className} />;
 }
