@@ -4215,6 +4215,7 @@ export default function App() {
             pendingExtraHoursRequests={pendingExtraHoursRequests}
             activeTab={activeTab}
             onNavigateTab={(tab) => setActiveTab(tab)}
+            onNewMission={canManageFleetAndTeams ? () => handleOpenNewMission() : null}
             onOpenDetailMission={(m) => setDetailMissionId(typeof m === 'object' ? m.id : m)}
             isMegaPrintOnly={isMegaPrintOnlyUser}
             megaPrintStats={{
@@ -4813,6 +4814,9 @@ export default function App() {
         currentUser={currentUser}
         placement="floating-mobile"
         avatarModel={settings?.megaAvatarModel || 'model1'}
+        activeTab={activeTab}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        onNewMission={canManageFleetAndTeams ? () => handleOpenNewMission() : null}
       />
       {/* Modal e Diálogo Global de Confirmação & Alertas Modernos */}
       <ConfirmModal dialog={activeDialog} onClose={() => setActiveDialog(null)} />

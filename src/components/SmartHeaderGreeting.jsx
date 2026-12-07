@@ -142,6 +142,7 @@ export default function SmartHeaderGreeting({
   pendingExtraHoursRequests = [],
   activeTab = 'map',
   onNavigateTab = () => { },
+  onNewMission = null,
   onOpenDetailMission = null,
   isMegaPrintOnly = false,
   megaPrintStats = null,
@@ -701,7 +702,14 @@ export default function SmartHeaderGreeting({
 
         {/* EXTREMA DIREITA: ASSISTENTE 3D MEGA */}
         <div className="sh-mega-slot">
-          <MegaAssistant currentUser={currentUser} placement="header" avatarModel={megaAvatarModel} />
+          <MegaAssistant
+            currentUser={currentUser}
+            placement="header"
+            avatarModel={megaAvatarModel}
+            activeTab={activeTab}
+            onNavigateTab={onNavigateTab}
+            onNewMission={onNewMission}
+          />
         </div>
       </div>
     </div>

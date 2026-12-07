@@ -841,5 +841,20 @@ export async function apiRegisterIssuedDocument(documentData) {
   });
 }
 
+// ------------------------------------------------------------------------------
+// ASSISTENTE INTELIGENTE MEGA (GEMINI + DADOS REAIS)
+// ------------------------------------------------------------------------------
+export async function apiGetMegaStatus() {
+  return await apiRequest('/mega_chat.php');
+}
+
+export async function apiSendMegaChat({ message, history = [], context = {} }) {
+  return await apiRequest('/mega_chat.php', {
+    method: 'POST',
+    body: JSON.stringify({ message, history, context }),
+  });
+}
+
+
 
 
