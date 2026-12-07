@@ -175,8 +175,9 @@ if ($errorMsg !== null) {
     jsonResponse([
         'success' => true,
         'configured' => true,
-        'reply' => 'Tive um probleminha para pensar agora. 😕 Tente novamente em alguns segundos.' . ($isAdmin ? "\n\n(Detalhe técnico para o Admin: {$errorMsg})" : ''),
-        'expression' => 'sad',
+        'aiError' => true,
+        'reply' => 'Tive um probleminha para pensar agora. 😴 Tente novamente em alguns segundos.' . ($isAdmin ? "\n\n(Detalhe técnico para o Admin: {$errorMsg})" : ''),
+        'expression' => 'sleep',
         'actions' => [],
     ]);
 }

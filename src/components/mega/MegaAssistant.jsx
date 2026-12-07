@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Sparkles, Send, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { X, Send, ArrowUpRight, RotateCcw } from 'lucide-react';
 import MegaRobot from './MegaRobot';
 import { MEGA_EXPRESSIONS } from './megaExpressions';
 import { apiGetMegaStatus, apiSendMegaChat } from '../../utils/api';
+import systemIcon from '../../assets/favicon.png';
 import './MegaAssistant.css';
 
 const SLEEP_AFTER_MS = 90 * 1000;
@@ -96,7 +97,7 @@ export default function MegaAssistant({
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [status, setStatus] = useState({ loaded: false, configured: true, usedToday: 0, dailyLimit: 0 });
+  const [status, setStatus] = useState({ loaded: false, online: true, configured: true, usedToday: 0, dailyLimit: 0 });
 
   const lastActivity = useRef(0);
   const timers = useRef([]);
@@ -139,11 +140,15 @@ export default function MegaAssistant({
     }
   }, []);
 
-  // Saudação inicial
+  // Saudação inicial (ou dormindo se offline)
   useEffect(() => {
     if (!shouldRender) return undefined;
     const t = setTimeout(() => {
-      showExpression('hello', 5500, userName ? `Oi, ${userName}! Eu sou a Mega.` : 'Oi! Eu sou a Mega.');
+      if (status.loaded && !status.online) {
+        showExpression('sleep', 0);
+      } else {
+        showExpression('hello', 5500, userName ? `Oi, ${userName}! Eu sou a Mega.` : 'Oi! Eu sou a Mega.');
+      }
     }, 150);
     return () => {
       clearTimeout(t);
@@ -151,15 +156,47 @@ export default function MegaAssistant({
     };
   }, [shouldRender, userName, showExpression]);
 
-  // Dorme após inatividade e acorda ao movimentar
+  // Verifica status inicial ao montar e revalida ao abrir quando estiver descansando
+  useEffect(() => {
+    if (!shouldRender) return undefined;
+    if (status.loaded && (!open || status.online)) return undefined;
+    let cancelled = false;
+    apiGetMegaStatus()
+      .then((res) => {
+        if (cancelled) return;
+        const isOnline = Boolean(res && res.success && res.configured);
+        setStatus({
+          loaded: true,
+          online: isOnline,
+          configured: Boolean(res && res.success ? res.configured : false),
+          usedToday: Number(res?.usedToday || 0),
+          dailyLimit: Number(res?.dailyLimit || 0),
+        });
+        if (!isOnline) {
+          showExpression('sleep', 0);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus((prev) => ({ ...prev, loaded: true, online: false }));
+        showExpression('sleep', 0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldRender, open, status.loaded, status.online, showExpression]);
+
+  // Dorme após inatividade e acorda ao movimentar (se estiver descansando/offline, permanece dormindo)
   useEffect(() => {
     if (!shouldRender) return undefined;
     const onActivity = () => {
       lastActivity.current = Date.now();
+      if (!status.online) return;
       setExpression((cur) => (cur === 'sleep' ? 'alert' : cur));
     };
     const wake = setInterval(() => {
       setExpression((cur) => {
+        if (!status.online) return 'sleep';
         if (cur === 'idle' && !open && !isSending && Date.now() - lastActivity.current > SLEEP_AFTER_MS) {
           return 'sleep';
         }
@@ -173,39 +210,18 @@ export default function MegaAssistant({
       window.removeEventListener('pointermove', onActivity);
       window.removeEventListener('keydown', onActivity);
     };
-  }, [open, isSending, shouldRender]);
+  }, [open, isSending, shouldRender, status.online]);
 
   // Volta ao normal depois de acordar
   useEffect(() => {
     if (!shouldRender) return undefined;
+    if (!status.online) return undefined;
     if (expression === 'alert' && !bubble && !open) {
       const t = setTimeout(() => setExpression('idle'), 1800);
       return () => clearTimeout(t);
     }
     return undefined;
-  }, [expression, bubble, open, shouldRender]);
-
-  // Consulta status do backend ao abrir pela primeira vez
-  useEffect(() => {
-    if (!open || !shouldRender || status.loaded) return;
-    let cancelled = false;
-    apiGetMegaStatus().then((res) => {
-      if (cancelled) return;
-      if (res && res.success) {
-        setStatus({
-          loaded: true,
-          configured: Boolean(res.configured),
-          usedToday: Number(res.usedToday || 0),
-          dailyLimit: Number(res.dailyLimit || 0),
-        });
-      } else {
-        setStatus((prev) => ({ ...prev, loaded: true }));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, shouldRender, status.loaded]);
+  }, [expression, bubble, open, shouldRender, status.online]);
 
   // Auto-scroll e foco no input quando abrir ou chegar mensagem
   useEffect(() => {
@@ -246,6 +262,7 @@ export default function MegaAssistant({
         });
 
         if (res && res.success && res.reply) {
+          const isOfflineReply = res.configured === false || Boolean(res.aiError) || Boolean(res.limitReached);
           const megaMsg = {
             id: `m-${Date.now()}`,
             role: 'model',
@@ -253,15 +270,18 @@ export default function MegaAssistant({
             actions: Array.isArray(res.actions) ? res.actions : [],
           };
           setMessages((prev) => [...prev, megaMsg]);
-          showExpression(res.expression || 'ok', 7000);
-          if (typeof res.configured === 'boolean') {
-            setStatus((prev) => ({
-              ...prev,
-              loaded: true,
-              configured: res.configured,
-              usedToday: res.usedToday ?? prev.usedToday,
-              dailyLimit: res.dailyLimit ?? prev.dailyLimit,
-            }));
+          setStatus((prev) => ({
+            ...prev,
+            loaded: true,
+            online: !isOfflineReply,
+            configured: typeof res.configured === 'boolean' ? res.configured : prev.configured,
+            usedToday: res.usedToday ?? prev.usedToday,
+            dailyLimit: res.dailyLimit ?? prev.dailyLimit,
+          }));
+          if (isOfflineReply) {
+            showExpression('sleep', 0);
+          } else {
+            showExpression(res.expression || 'ok', 7000);
           }
         } else {
           setMessages((prev) => [
@@ -273,7 +293,8 @@ export default function MegaAssistant({
               actions: [],
             },
           ]);
-          showExpression('sad', 5000);
+          setStatus((prev) => ({ ...prev, loaded: true, online: false }));
+          showExpression('sleep', 0);
         }
       } catch (err) {
         setMessages((prev) => [
@@ -285,7 +306,8 @@ export default function MegaAssistant({
             actions: [],
           },
         ]);
-        showExpression('sad', 5000);
+        setStatus((prev) => ({ ...prev, loaded: true, online: false }));
+        showExpression('sleep', 0);
       } finally {
         setIsSending(false);
       }
@@ -325,7 +347,8 @@ export default function MegaAssistant({
   const toggle = () => {
     setOpen((v) => {
       const next = !v;
-      if (next) showExpression('hello', 3500);
+      if (!status.online) showExpression('sleep', 0);
+      else if (next) showExpression('hello', 3500);
       else showExpression('ok', 2500);
       return next;
     });
@@ -348,13 +371,13 @@ export default function MegaAssistant({
         <section className={`mega-panel ${isHeader ? 'is-header' : ''}`} role="dialog" aria-label="Assistente Mega">
           <header className="mega-panel-header">
             <div className="mega-panel-title">
-              <Sparkles size={15} />
+              <img src={systemIcon} alt="MegaGestão" className="mega-panel-brand-icon" />
               <div>
                 <strong>Mega</strong>
                 <small>Assistente inteligente do Mega Gestão</small>
                 {status.loaded && (
-                  <span className={`mega-status-dot ${status.configured ? 'is-online' : 'is-offline'}`}>
-                    {status.configured ? 'Conectada • Gemini' : 'Aguardando chave API'}
+                  <span className={`mega-status-dot ${status.online ? 'is-online' : 'is-offline'}`}>
+                    {status.online ? 'Trabalhando' : 'Descansando'}
                   </span>
                 )}
               </div>
