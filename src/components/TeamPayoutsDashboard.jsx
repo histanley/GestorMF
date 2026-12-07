@@ -1405,263 +1405,277 @@ export default function TeamPayoutsDashboard({
           <div className="payouts-cards-list">
             {filteredPayouts.map((member) => {
               const isPaid = member.status === 'Pago';
+              const netVal = member.netAmount !== undefined ? member.netAmount : member.totalAmount;
+              const isNegativeNet = netVal < 0;
 
               return (
                 <div
                   key={member.id}
                   className={`payout-member-card ${isPaid ? 'is-paid' : 'is-pending'}`}
                 >
-                  {/* Avatar e Dados Básicos */}
-                  <div className="pmc-col-profile">
-                    <div className="pmc-avatar">
-                      {member.photoUrl ? (
-                        <img src={member.photoUrl} alt={member.name} />
+                  {/* ZONA 1: CABEÇALHO — PERFIL, TAXAS INDIVIDUAIS & SALDO PRINCIPAL */}
+                  <div className="pmc-card-header">
+                    <div className="pmc-header-left">
+                      <div className="pmc-col-profile">
+                        <div className="pmc-avatar">
+                          {member.photoUrl ? (
+                            <img src={member.photoUrl} alt={member.name} />
+                          ) : (
+                            <div className="pmc-avatar-placeholder">
+                              {member.name.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                        <div className="pmc-profile-text">
+                          <strong className="pmc-name">{member.name}</strong>
+                          <span className="pmc-role">{member.role}</span>
+                          <span className="pmc-company">{member.company}</span>
+                        </div>
+                      </div>
+
+                      <div className="pmc-rates-pill" title="Regra de remuneração cadastrada para este colaborador">
+                        <div className="pmc-rates-pill-info">
+                          <span className="pmc-rate-lbl">Taxa:</span>
+                          <strong className="pmc-rate-val">
+                            {formatBRL(member.hourlyRate || 50)}/h
+                          </strong>
+                          <span className="pmc-rate-sep">•</span>
+                          <small className="pmc-rate-sub" title="Valor padrão da diária de campo">
+                            Diária: {formatBRL(member.dailyRate || 200)}/dia
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-edit-rates"
+                          onClick={() => handleOpenEditRates(member)}
+                          title="Editar valores de remuneração deste colaborador"
+                        >
+                          <Edit2 size={12} /> Editar Taxas
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pmc-header-total">
+                      <div className="pmc-total-meta-row">
+                        <span className="pmc-total-lbl">
+                          {isPaid
+                            ? 'Total Quitado:'
+                            : isNegativeNet
+                            ? 'Saldo Devedor (Vales > Créditos):'
+                            : (member.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar:' : 'Total a Pagar:')}
+                        </span>
+                        {isPaid ? (
+                          <span className="cleared-hours-badge" title={`Horas quitadas em ${formatDateBR(member.clearedAt)}`}>
+                            <Check size={11} /> {member.hoursCleared || member.totalHours}h quitadas
+                          </span>
+                        ) : isNegativeNet ? (
+                          <span className="pmc-pending-tag" style={{ color: '#fb7185', borderColor: 'rgba(244, 63, 94, 0.35)', background: 'rgba(244, 63, 94, 0.1)' }}>
+                            ⚠️ A compensar no próximo mês
+                          </span>
+                        ) : (
+                          <span className="pmc-pending-tag">
+                            ⏳ Saldo Pendente
+                          </span>
+                        )}
+                      </div>
+
+                      <strong className={`pmc-total-val ${isPaid ? 'text-green' : isNegativeNet ? 'text-rose' : 'text-gold'}`}>
+                        {formatBRL(netVal)}
+                      </strong>
+
+                      <div className="pmc-total-sublines">
+                        {member.previousBalanceAmount !== 0 && (
+                          <div className="pmc-carryover-hint" title={member.previousBalanceDetail || 'Saldo do Mês Anterior incorporado'}>
+                            <span>Mês atual: {formatBRL(member.currentMonthGross)}</span>
+                            <span className={member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}>
+                              {member.previousBalanceAmount < 0
+                                ? `Saldo dev. ant.: ${formatBRL(member.previousBalanceAmount)}`
+                                : `+Saldo ant.: ${formatBRL(member.previousBalanceAmount)}`}
+                            </span>
+                          </div>
+                        )}
+                        {member.totalAdvancesAmount > 0 && (
+                          <div
+                            className="pmc-advances-breakdown is-clickable"
+                            onClick={() => {
+                              setAdvancesModalMember(member);
+                              setAdvancesModalOpen(true);
+                            }}
+                            title={`Bruto: ${formatBRL(member.totalAmount)} - Vales: ${formatBRL(member.totalAdvancesAmount)}. Clique para gerenciar.`}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <span className="pmc-gross-hint">Bruto: {formatBRL(member.totalAmount)}</span>
+                            <span className="pmc-adv-hint text-rose">🎟️ Vales: -{formatBRL(member.totalAdvancesAmount)} ({member.advancesCount})</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ZONA 2: PAINÉIS DE PRODUÇÃO E CHAVE PIX */}
+                  <div className="pmc-card-body">
+                    <div className="pmc-production-panel">
+                      <div className="pmc-panel-heading">
+                        <span className="pmc-panel-title">Produção &amp; Lançamentos</span>
+                        <button
+                          type="button"
+                          className="pmc-missions-pill"
+                          onClick={() => handleOpenStatement(member, 'all')}
+                          title="Ver todas as missões deste colaborador no mês"
+                        >
+                          <strong>{member.missionCount}</strong>
+                          <span>Concluídas</span>
+                          {member.scheduledMissionCount > 0 && (
+                            <span className="pmc-scheduled-count">({member.scheduledMissionCount}&nbsp;agend.)</span>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="pmc-metrics-list">
+                        <div
+                          className={`pmc-metric-row pmc-prod-interactive ${member.totalHours > 0 ? 'has-extras-highlight' : ''}`}
+                          onClick={() => handleOpenStatement(member, 'extra_hours')}
+                          title="⚡ Raio-X: Clique para ver todas as missões que geraram hora extra para este colaborador"
+                        >
+                          <div className="pmc-metric-main">
+                            <span className="pmc-prod-val text-amber">{member.totalHours}h</span>
+                            <span className="pmc-prod-lbl">Extras ({formatBRL(member.totalOffHoursAmount)})</span>
+                          </div>
+                          <span className="pmc-xray-chip" title="Abrir Raio-X de Horas Extras">
+                            <Zap size={10} />&nbsp;Raio-X
+                          </span>
+                        </div>
+
+                        <div
+                          className={`pmc-metric-row pmc-prod-interactive ${member.totalTravelDays > 0 ? 'has-daily-highlight' : ''}`}
+                          onClick={() => handleOpenStatement(member, 'daily')}
+                          title="📅 Raio-X: Clique para ver todas as viagens e missões com diária deste colaborador"
+                        >
+                          <div className="pmc-metric-main">
+                            <span className="pmc-prod-val text-cyan">{member.totalTravelDays}d</span>
+                            <span className="pmc-prod-lbl">Diárias ({formatBRL(member.totalDailyAmount)})</span>
+                          </div>
+                          <span className="pmc-xray-chip chip-cyan" title="Abrir Raio-X de Diárias">
+                            <Calendar size={10} />&nbsp;Raio-X
+                          </span>
+                        </div>
+
+                        {member.totalCustomCount > 0 && (
+                          <div
+                            className="pmc-metric-row pmc-prod-interactive has-custom-highlight"
+                            onClick={() => handleOpenStatement(member, 'custom')}
+                            title="🎯 Raio-X: Clique para ver todas as missões com remuneração personalizada/cachê deste colaborador"
+                          >
+                            <div className="pmc-metric-main">
+                              <span className="pmc-prod-val text-purple">{member.totalCustomCount}</span>
+                              <span className="pmc-prod-lbl">Cachês ({formatBRL(member.totalCustomAmount)})</span>
+                            </div>
+                            <span className="pmc-xray-chip chip-purple" title="Abrir Raio-X de Personalizadas">
+                              <Sparkles size={10} />&nbsp;Raio-X
+                            </span>
+                          </div>
+                        )}
+
+                        {member.previousBalanceAmount !== 0 && (
+                          <div
+                            className="pmc-metric-row pmc-prod-interactive has-carryover-highlight"
+                            onClick={() => handleOpenStatement(member, 'all')}
+                            title={member.previousBalanceDetail || `Saldo não quitado do mês anterior (${member.previousBalanceLabel})`}
+                          >
+                            <div className="pmc-metric-main">
+                              <span className={`pmc-prod-val ${member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}`}>
+                                {member.previousBalanceAmount > 0 ? `+${formatBRL(member.previousBalanceAmount)}` : formatBRL(member.previousBalanceAmount)}
+                              </span>
+                              <span className="pmc-prod-lbl">
+                                {member.previousBalanceAmount < 0 ? 'Saldo Dev. Ant.' : 'Saldo Ant.'} ({member.previousBalanceLabel || 'Mês Ant.'})
+                              </span>
+                            </div>
+                            <span className={`pmc-xray-chip ${member.previousBalanceAmount < 0 ? 'chip-rose' : 'chip-orange'}`} title="Saldo acumulado do fechamento dia 05">
+                              <RotateCcw size={10} />&nbsp;Anterior
+                            </span>
+                          </div>
+                        )}
+
+                        {member.totalAdvancesAmount > 0 && (
+                          <div
+                            className="pmc-metric-row pmc-prod-interactive has-advances-highlight"
+                            onClick={() => {
+                              setAdvancesModalMember(member);
+                              setAdvancesModalOpen(true);
+                            }}
+                            title={`🎟️ Vales/Adiantamentos: ${member.advancesCount} vale(s) totalizando ${formatBRL(member.totalAdvancesAmount)}. Clique para gerenciar.`}
+                          >
+                            <div className="pmc-metric-main">
+                              <span className="pmc-prod-val text-rose">-{formatBRL(member.totalAdvancesAmount)}</span>
+                              <span className="pmc-prod-lbl">Vales ({member.advancesCount})</span>
+                            </div>
+                            <span className="pmc-xray-chip chip-rose" title="Gerenciar Vales do Colaborador">
+                              <Receipt size={10} />&nbsp;Vales
+                            </span>
+                          </div>
+                        )}
+
+                        {member.plannedHours > 0 && (
+                          <div
+                            className="pmc-planned-strip pmc-prod-interactive"
+                            onClick={() => handleOpenStatement(member, 'scheduled')}
+                            title="Horas extras previstas em missões agendadas que ainda não aconteceram. Clique para ver."
+                          >
+                            <span>⏳&nbsp;{member.plannedHours}h a cumprir</span>
+                            <small>(Não&nbsp;homologadas)</small>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="pmc-pix-panel">
+                      <span className="pmc-pix-header">
+                        <CreditCard size={13} className="text-cyan" />
+                        <span>CHAVE PIX PARA PAGAMENTO</span>
+                      </span>
+                      {member.pixKey ? (
+                        <div className="pmc-pix-card-vertical" title={`Chave PIX: ${member.pixKey}`}>
+                          <div className="pmc-pix-key-val">
+                            {member.pixKey}
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn-copy-pix-full ${copiedPixMemberId === member.id ? 'is-copied' : ''}`}
+                            onClick={() => handleCopyPix(member.pixKey, member.id)}
+                            title="Copiar Chave PIX para a área de transferência"
+                          >
+                            {copiedPixMemberId === member.id ? (
+                              <>
+                                <Check size={12} />
+                                <span>Chave Copiada!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={12} />
+                                <span>Copiar Chave PIX</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       ) : (
-                        <div className="pmc-avatar-placeholder">
-                          {member.name.slice(0, 2).toUpperCase()}
+                        <div className="pmc-pix-empty-vertical">
+                          <span className="pmc-pix-empty-text">Sem chave cadastrada</span>
+                          <button
+                            type="button"
+                            className="btn-add-pix-full"
+                            onClick={() => handleOpenEditRates(member)}
+                            title="Cadastrar chave PIX deste colaborador"
+                          >
+                            <Plus size={12} /> Cadastrar Chave
+                          </button>
                         </div>
                       )}
                     </div>
-                    <div className="pmc-profile-text">
-                      <strong className="pmc-name">{member.name}</strong>
-                      <span className="pmc-role">{member.role}</span>
-                      <span className="pmc-company">{member.company}</span>
-                    </div>
                   </div>
 
-                  {/* Configuração de Remuneração Atual */}
-                  <div className="pmc-col-rates">
-                    <div className="pmc-rate-box" title="Regra de remuneração cadastrada para este colaborador">
-                      <span className="pmc-rate-lbl">Taxa Individual:</span>
-                      <strong className="pmc-rate-val">
-                        {formatBRL(member.hourlyRate || 50)} / hora
-                      </strong>
-                      <small className="pmc-rate-sub" title="Valor padrão da diária de campo">
-                        Diária: {formatBRL(member.dailyRate || 200)} / dia
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn-edit-rates"
-                      onClick={() => handleOpenEditRates(member)}
-                      title="Editar valores de remuneração deste colaborador"
-                    >
-                      <Edit2 size={12} /> Editar Taxas
-                    </button>
-                  </div>
-
-                  {/* Produção Detalhada no Mês (Missões, Horas Extras e Diárias Homologadas com Acesso ao Raio-X) */}
-                  <div className="pmc-col-production">
-                    <div
-                      className="pmc-prod-metric pmc-prod-interactive"
-                      onClick={() => handleOpenStatement(member, 'all')}
-                      title="Ver todas as missões deste colaborador no mês"
-                    >
-                      <span className="pmc-prod-val">{member.missionCount}</span>
-                      <span className="pmc-prod-lbl">
-                        Concluídas {member.scheduledMissionCount > 0 && <span className="pmc-scheduled-count">({member.scheduledMissionCount}&nbsp;agend.)</span>}
-                      </span>
-                    </div>
-
-                    <div
-                      className={`pmc-prod-metric pmc-prod-interactive ${member.totalHours > 0 ? 'has-extras-highlight' : ''}`}
-                      onClick={() => handleOpenStatement(member, 'extra_hours')}
-                      title="⚡ Raio-X: Clique para ver todas as missões que geraram hora extra para este colaborador"
-                    >
-                      <span className="pmc-prod-val text-amber">{member.totalHours}h</span>
-                      <span className="pmc-prod-lbl">Extras&nbsp;({formatBRL(member.totalOffHoursAmount)})</span>
-                      <span className="pmc-xray-chip" title="Abrir Raio-X de Horas Extras">
-                        <Zap size={10} />&nbsp;Raio-X
-                      </span>
-                    </div>
-
-                    <div
-                      className={`pmc-prod-metric pmc-prod-interactive ${member.totalTravelDays > 0 ? 'has-daily-highlight' : ''}`}
-                      onClick={() => handleOpenStatement(member, 'daily')}
-                      title="📅 Raio-X: Clique para ver todas as viagens e missões com diária deste colaborador"
-                    >
-                      <span className="pmc-prod-val text-cyan">{member.totalTravelDays}d</span>
-                      <span className="pmc-prod-lbl">Diárias&nbsp;({formatBRL(member.totalDailyAmount)})</span>
-                      <span className="pmc-xray-chip chip-cyan" title="Abrir Raio-X de Diárias">
-                        <Calendar size={10} />&nbsp;Raio-X
-                      </span>
-                    </div>
-
-                    {member.totalCustomCount > 0 && (
-                      <div
-                        className="pmc-prod-metric pmc-prod-interactive has-custom-highlight"
-                        onClick={() => handleOpenStatement(member, 'custom')}
-                        title="🎯 Raio-X: Clique para ver todas as missões com remuneração personalizada/cachê deste colaborador"
-                      >
-                        <span className="pmc-prod-val text-purple">{member.totalCustomCount}</span>
-                        <span className="pmc-prod-lbl">Cachês&nbsp;({formatBRL(member.totalCustomAmount)})</span>
-                        <span className="pmc-xray-chip chip-purple" title="Abrir Raio-X de Personalizadas">
-                          <Sparkles size={10} />&nbsp;Raio-X
-                        </span>
-                      </div>
-                    )}
-
-                    {member.previousBalanceAmount !== 0 && (
-                      <div
-                        className="pmc-prod-metric pmc-prod-interactive has-carryover-highlight"
-                        onClick={() => handleOpenStatement(member, 'all')}
-                        title={member.previousBalanceDetail || `Saldo não quitado do mês anterior (${member.previousBalanceLabel})`}
-                      >
-                        <span className={`pmc-prod-val ${member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}`}>
-                          {member.previousBalanceAmount > 0 ? `+${formatBRL(member.previousBalanceAmount)}` : formatBRL(member.previousBalanceAmount)}
-                        </span>
-                        <span className="pmc-prod-lbl">
-                          {member.previousBalanceAmount < 0 ? 'Saldo Dev. Ant.' : 'Saldo Ant.'} ({member.previousBalanceLabel || 'Mês Ant.'})
-                        </span>
-                        <span className={`pmc-xray-chip ${member.previousBalanceAmount < 0 ? 'chip-rose' : 'chip-orange'}`} title="Saldo acumulado do fechamento dia 05">
-                          <RotateCcw size={10} />&nbsp;Anterior
-                        </span>
-                      </div>
-                    )}
-
-                    {member.totalAdvancesAmount > 0 && (
-                      <div
-                        className="pmc-prod-metric pmc-prod-interactive has-advances-highlight"
-                        onClick={() => setAdvancesModalMember(member)}
-                        title={`🎟️ Vales/Adiantamentos: ${member.advancesCount} vale(s) totalizando ${formatBRL(member.totalAdvancesAmount)}. Clique para gerenciar.`}
-                      >
-                        <span className="pmc-prod-val text-rose">-{formatBRL(member.totalAdvancesAmount)}</span>
-                        <span className="pmc-prod-lbl">Vales ({member.advancesCount})</span>
-                        <span className="pmc-xray-chip chip-rose" title="Gerenciar Vales do Colaborador">
-                          <Receipt size={10} />&nbsp;Vales
-                        </span>
-                      </div>
-                    )}
-
-                    {member.plannedHours > 0 && (
-                      <div
-                        className="pmc-planned-strip pmc-prod-interactive"
-                        onClick={() => handleOpenStatement(member, 'scheduled')}
-                        title="Horas extras previstas em missões agendadas que ainda não aconteceram. Clique para ver."
-                      >
-                        <span>⏳&nbsp;{member.plannedHours}h a cumprir</span>
-                        <small>(Não&nbsp;homologadas)</small>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Chave PIX Evidenciada com Botão de Cópia Embaixo */}
-                  <div className="pmc-col-pix">
-                    <span className="pmc-pix-header">
-                      <CreditCard size={12} className="text-cyan" />
-                      <span>CHAVE PIX</span>
-                    </span>
-                    {member.pixKey ? (
-                      <div className="pmc-pix-card-vertical" title={`Chave PIX: ${member.pixKey}`}>
-                        <div className="pmc-pix-key-val">
-                          {member.pixKey}
-                        </div>
-                        <button
-                          type="button"
-                          className={`btn-copy-pix-full ${copiedPixMemberId === member.id ? 'is-copied' : ''}`}
-                          onClick={() => handleCopyPix(member.pixKey, member.id)}
-                          title="Copiar Chave PIX para a área de transferência"
-                        >
-                          {copiedPixMemberId === member.id ? (
-                            <>
-                              <Check size={12} />
-                              <span>Chave Copiada!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={12} />
-                              <span>Copiar Chave PIX</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="pmc-pix-empty-vertical">
-                        <span className="pmc-pix-empty-text">Sem chave cadastrada</span>
-                        <button
-                          type="button"
-                          className="btn-add-pix-full"
-                          onClick={() => handleOpenEditRates(member)}
-                          title="Cadastrar chave PIX deste colaborador"
-                        >
-                          <Plus size={12} /> Cadastrar Chave
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Valor Total a Pagar / Quitado (com abatimento de Vales em tempo real) */}
-                  <div className="pmc-col-total">
-                    {(() => {
-                      const netVal = member.netAmount !== undefined ? member.netAmount : member.totalAmount;
-                      const isNegativeNet = netVal < 0;
-                      return (
-                        <>
-                          <span className="pmc-total-lbl">
-                            {isPaid
-                              ? 'Total Quitado:'
-                              : isNegativeNet
-                              ? 'Saldo Devedor (Vales > Créditos):'
-                              : (member.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar:' : 'Total a Pagar:')}
-                          </span>
-                          <strong className={`pmc-total-val ${isPaid ? 'text-green' : isNegativeNet ? 'text-rose' : 'text-gold'}`}>
-                            {formatBRL(netVal)}
-                          </strong>
-                          {member.previousBalanceAmount !== 0 && (
-                            <div className="pmc-carryover-hint" title={member.previousBalanceDetail || 'Saldo do Mês Anterior incorporado'}>
-                              <span>Mês atual: {formatBRL(member.currentMonthGross)}</span>
-                              <span className={member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}>
-                                {member.previousBalanceAmount < 0
-                                  ? `Saldo dev. ant.: ${formatBRL(member.previousBalanceAmount)}`
-                                  : `+Saldo ant.: ${formatBRL(member.previousBalanceAmount)}`}
-                              </span>
-                            </div>
-                          )}
-                          {member.totalAdvancesAmount > 0 && (
-                            <div
-                              className="pmc-advances-breakdown is-clickable"
-                              onClick={() => {
-                                setAdvancesModalMember(member);
-                                setAdvancesModalOpen(true);
-                              }}
-                              title={`Bruto: ${formatBRL(member.totalAmount)} - Vales: ${formatBRL(member.totalAdvancesAmount)}. Clique para gerenciar.`}
-                              style={{ cursor: 'pointer' }}
-                            >
-                              <span className="pmc-gross-hint">Bruto: {formatBRL(member.totalAmount)}</span>
-                              <span className="pmc-adv-hint text-rose">🎟️ Vales: -{formatBRL(member.totalAdvancesAmount)} ({member.advancesCount})</span>
-                            </div>
-                          )}
-                          {isPaid ? (
-                            <span className="cleared-hours-badge" title={`Horas quitadas em ${formatDateBR(member.clearedAt)}`}>
-                              <Check size={11} /> {member.hoursCleared || member.totalHours}h quitadas
-                            </span>
-                          ) : isNegativeNet ? (
-                            <span className="pmc-pending-tag" style={{ color: '#fb7185', borderColor: 'rgba(244, 63, 94, 0.35)', background: 'rgba(244, 63, 94, 0.1)' }}>
-                              ⚠️ A compensar no próximo mês
-                            </span>
-                          ) : (
-                            <span className="pmc-pending-tag">
-                              ⏳ Saldo Pendente
-                            </span>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Status de Pagamento & Ações com Botão Zerar Horas */}
-                  <div className="pmc-col-actions">
-                    <button
-                      type="button"
-                      className={`btn-clear-hours ${isPaid ? 'is-cleared' : ''}`}
-                      onClick={() => handleClearMemberHours(member)}
-                      title={isPaid ? 'Horas quitadas e zeradas. Clique para reabrir saldo se necessário.' : 'Pagar e zerar o saldo de horas deste colaborador'}
-                    >
-                      {isPaid ? <CheckCircle2 size={14} /> : <RotateCcw size={14} />}
-                      <span>{isPaid ? 'Horas Zeradas' : 'Zerar Horas'}</span>
-                    </button>
-
-                    <div className="pmc-quick-action-buttons">
+                  {/* ZONA 3: BARRA DE AÇÕES RÁPIDAS & QUITAÇÃO */}
+                  <div className="pmc-card-footer">
+                    <div className="pmc-footer-quick">
                       <button
                         type="button"
                         className="pmc-action-btn btn-advances"
@@ -1691,6 +1705,18 @@ export default function TeamPayoutsDashboard({
                         title="Enviar demonstrativo no WhatsApp do colaborador"
                       >
                         <MessageCircle size={14} /> <span>WhatsApp</span>
+                      </button>
+                    </div>
+
+                    <div className="pmc-footer-primary">
+                      <button
+                        type="button"
+                        className={`btn-clear-hours ${isPaid ? 'is-cleared' : ''}`}
+                        onClick={() => handleClearMemberHours(member)}
+                        title={isPaid ? 'Horas quitadas e zeradas. Clique para reabrir saldo se necessário.' : 'Pagar e zerar o saldo de horas deste colaborador'}
+                      >
+                        {isPaid ? <CheckCircle2 size={14} /> : <RotateCcw size={14} />}
+                        <span>{isPaid ? 'Horas Zeradas' : 'Zerar Horas'}</span>
                       </button>
                     </div>
                   </div>

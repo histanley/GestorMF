@@ -3612,10 +3612,12 @@ export default function App() {
                     <ShieldCheck size={15} />
                   </span>
                   <span className="tab-label">Central ADM</span>
-                  {pendingExtraHoursRequests.length > 0 && (
+                  {pendingExtraHoursRequests.length > 0 ? (
                     <span className="tab-badge badge-danger-pulse">
                       ⏱️ {pendingExtraHoursRequests.length}
                     </span>
+                  ) : (
+                    <span className="tab-badge tab-badge-admin">Gestão</span>
                   )}
                 </button>
               ) : (
