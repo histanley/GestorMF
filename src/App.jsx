@@ -66,6 +66,7 @@ import ConfirmModal from './components/ConfirmModal';
 import NotificationsCenter, { isMegaPrintNotification, isNotificationVisibleForUser } from './components/NotificationsCenter';
 import SendMessageModal from './components/SendMessageModal';
 import MegaAssistant from './components/mega/MegaAssistant';
+import './components/MapViewportFix.css';
 import { registerDialogListener, confirmDialog, alertDialog } from './utils/dialog';
 import { normalizeMissionMultiEditors } from './utils/postProduction';
 import { MP_COMPANY_ROLES } from './utils/megaPrintGamification';
@@ -3379,7 +3380,7 @@ export default function App() {
   const hasFuelAlert = reserveAlertVehicles.length > 0 && activeTab !== 'vehicles' && canManageFleetAndTeams;
 
   return (
-    <div className={`app-container ${compactMode ? 'compact-mode' : ''} ${hasFuelAlert ? 'has-fuel-alert' : ''} device-${deviceInfo.type}`}>
+    <div className={`app-container ${compactMode ? 'compact-mode' : ''} ${hasFuelAlert ? 'has-fuel-alert' : ''} ${!isMegaPrintOnlyUser && activeTab === 'map' ? 'is-map-tab' : ''} device-${deviceInfo.type}`}>
       {/* Barra de Navegação Superior Principal */}
       <header className="app-header">
         <div className="header-left">

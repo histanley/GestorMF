@@ -1,0 +1,42 @@
+/* ==========================================================================
+   MAPA & FROTAS — ALTURA TOTAL NATURAL NA VIEWPORT (SEM SCROLL EXTERNO)
+   ========================================================================== */
+@media (min-width: 901px) {
+  .app-container.is-map-tab {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-container.is-map-tab .app-header,
+  .app-container.is-map-tab .global-fuel-reserve-banner,
+  .app-container.is-map-tab .smart-header-sticky-wrapper,
+  .app-container.is-map-tab .ehr-pending-admin-alert {
+    flex-shrink: 0;
+  }
+
+  .app-container.is-map-tab .app-main-content {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app-container.is-map-tab .map-view-layout,
+  .app-container.is-map-tab.has-fuel-alert .map-view-layout {
+    flex: 1 1 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    overflow: hidden;
+  }
+
+  .app-container.is-map-tab .map-missions-sidebar,
+  .app-container.is-map-tab .map-canvas-section,
+  .app-container.is-map-tab .map-view-wrapper,
+  .app-container.is-map-tab .leaflet-map-canvas {
+    height: 100%;
+    min-height: 0;
+  }
+}
