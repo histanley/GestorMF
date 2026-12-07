@@ -17,6 +17,13 @@
     flex-shrink: 0;
   }
 
+  /* Como a aba Mapa já trava a altura em 100dvh sem scroll externo,
+     remove o deslocamento sticky (top: 68px) dentro de .app-main-content */
+  .app-container.is-map-tab .smart-header-sticky-wrapper {
+    position: relative;
+    top: 0;
+  }
+
   .app-container.is-map-tab .app-main-content {
     flex: 1 1 0;
     min-height: 0;
