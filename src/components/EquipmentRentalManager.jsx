@@ -1680,7 +1680,7 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
 
           <button
             type="button"
-            className={`erm-tab-btn ${activeTab === 'new_rental' ? 'is-active' : ''}`}
+            className={`erm-tab-btn erm-tab-btn-new-rental ${activeTab === 'new_rental' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('new_rental')}
           >
             <Plus size={16} />

@@ -72647,3 +72647,46 @@ body.light-theme .equip-card-actions,
     padding: 0 5px !important;
   }
 }
+
+/* ==========================================================================
+   ALUGUÉIS — DESTAQUE NO BOTÃO "+ NOVA LOCAÇÃO"
+   ========================================================================== */
+.erm-tab-btn.erm-tab-btn-new-rental {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  border: 1.5px solid #34d399 !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental svg {
+  color: #ffffff !important;
+  stroke-width: 2.6;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental:hover {
+  transform: translateY(-1px) !important;
+  filter: brightness(1.08);
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.5) !important;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental.is-active {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  border-color: #a7f3d0 !important;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35), 0 6px 24px rgba(16, 185, 129, 0.55) !important;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental .cart-badge {
+  background: #064e3b !important;
+  color: #a7f3d0 !important;
+  font-weight: 800 !important;
+}
+
+body.light-theme .erm-tab-btn.erm-tab-btn-new-rental,
+[data-theme="light"] .erm-tab-btn.erm-tab-btn-new-rental {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  border: 1.5px solid #047857 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.3) !important;
+}
