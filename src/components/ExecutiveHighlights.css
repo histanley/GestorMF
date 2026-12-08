@@ -239,3 +239,254 @@
     flex: 1 1 100% !important;
   }
 }
+
+
+/* 5. SELETOR "COMERCIAL" NO HEADER (ADMIN: MEGA PRINT / MEGAFILMES) + ALTERNADOR INTERNO */
+.commercial-nav-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.commercial-nav-chevron {
+  color: #cbd5e1;
+  transition: transform 0.18s ease;
+  margin-left: 2px;
+}
+
+.commercial-nav-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.commercial-chooser-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 295px;
+  padding: 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(16, 24, 44, 0.98) 0%, rgba(10, 15, 30, 0.99) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.62);
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  backdrop-filter: blur(18px);
+}
+
+.ccm-header {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  padding: 2px 6px 4px 6px;
+}
+
+.ccm-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ccm-option.is-print:hover,
+.ccm-option.is-print.is-selected {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.18), rgba(236, 72, 153, 0.14));
+  border-color: rgba(34, 211, 238, 0.55);
+}
+
+.ccm-option.is-filmes:hover,
+.ccm-option.is-filmes.is-selected {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(217, 119, 6, 0.12));
+  border-color: rgba(251, 191, 36, 0.58);
+}
+
+.ccm-opt-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ccm-opt-icon.is-print {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(236, 72, 153, 0.22));
+  color: #67e8f9;
+  border: 1px solid rgba(34, 211, 238, 0.4);
+}
+
+.ccm-opt-icon.is-filmes {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(234, 88, 12, 0.18));
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.ccm-opt-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ccm-opt-info strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ccm-opt-info span {
+  font-size: 0.71rem;
+  color: #94a3b8;
+}
+
+.ccm-active-pill {
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.25);
+  color: #67e8f9;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  flex-shrink: 0;
+}
+
+.ccm-active-pill.is-filmes {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+/* Alternador de empresa dentro do cabeçalho da Central Comercial (Admin) */
+.mp-company-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mp-cs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.mp-cs-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mp-cs-btn.is-print.is-active {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.24), rgba(236, 72, 153, 0.2));
+  border-color: rgba(34, 211, 238, 0.55);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(6, 182, 212, 0.22);
+}
+
+.mp-cs-btn.is-filmes.is-active {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(234, 88, 12, 0.2));
+  border-color: rgba(251, 191, 36, 0.62);
+  color: #fef3c7;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.25);
+}
+
+/* Tema Dourado MegaFilmes na Central Comercial */
+.megaprint-container.is-megafilmes-mode .megaprint-header {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+  background: linear-gradient(135deg, rgba(30, 24, 16, 0.92) 0%, rgba(15, 23, 42, 0.96) 55%, rgba(11, 17, 30, 0.98) 100%) !important;
+}
+
+.megaprint-container.is-megafilmes-mode .megaprint-header::before {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 50%, #ea580c 100%) !important;
+}
+
+.megaprint-container.is-megafilmes-mode .mp-tag {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fde68a !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+}
+
+.mf-logo-badge {
+  width: 118px;
+  height: 54px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%);
+  border: 1.5px solid rgba(251, 191, 36, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #fde68a;
+  box-shadow: 0 4px 18px rgba(245, 158, 11, 0.2);
+}
+
+.mf-logo-badge strong {
+  font-size: 0.84rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+}
+
+.mf-logo-badge span {
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+}
+
+body.light-theme .commercial-chooser-menu,
+[data-theme="light"] .commercial-chooser-menu {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+}
+
+body.light-theme .ccm-option,
+[data-theme="light"] .ccm-option {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .ccm-opt-info strong,
+[data-theme="light"] .ccm-opt-info strong {
+  color: #0f172a;
+}
+
+body.light-theme .mp-company-switcher,
+[data-theme="light"] .mp-company-switcher {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+body.light-theme .mp-cs-btn,
+[data-theme="light"] .mp-cs-btn {
+  color: #475569;
+}

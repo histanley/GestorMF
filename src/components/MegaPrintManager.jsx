@@ -65,7 +65,8 @@ import {
   List,
   ArrowUpDown,
   SlidersHorizontal,
-  BarChart3
+  BarChart3,
+  Film
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -141,11 +142,15 @@ export default function MegaPrintManager({
   userRole: propUserRole,
   isAdminUser: propIsAdmin,
   isMegaPrintMember: propIsMegaPrintMember,
+  company = 'megaprint',
+  onChangeCompany = null,
   controlledSubTab = null,
   onChangeSubTab = null,
   hideSubNavTabs = false,
   onDataSync = null
 }) {
+  const activeCompany = company === 'megafilmes' ? 'megafilmes' : 'megaprint';
+  const isMegaFilmes = activeCompany === 'megafilmes';
   // Identifica se o colaborador pertence à equipe Mega Print
   const isMegaPrintStaff = useMemo(() => {
     if (propIsMegaPrintMember) return true;
@@ -225,6 +230,7 @@ export default function MegaPrintManager({
   const [sales, setSales] = useState([]);
   const [items, setItems] = useState([]);
   const [clients, setClients] = useState([]);
+  const [purchases, setPurchases] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Fila de Produção para Colaboradores e Gestão
@@ -342,19 +348,20 @@ export default function MegaPrintManager({
     stock_qty: 0
   });
 
-  // Carrega dados iniciais
-  const loadData = async () => {
+  // Carrega dados iniciais (recarrega ao alternar entre Mega Print e MegaFilmes)
+  const loadData = async (companyOverride = activeCompany) => {
     setIsLoading(true);
     try {
-      const res = await apiGetMegaPrintData();
+      const res = await apiGetMegaPrintData(companyOverride);
       if (res && res.success) {
         setQuotes(res.quotes || []);
         setSales(res.sales || []);
         setItems(res.items || []);
         setClients(res.clients || []);
+        setPurchases(res.purchases || []);
       }
     } catch (err) {
-      console.warn('Erro ao carregar dados Mega Print:', err);
+      console.warn('Erro ao carregar dados comerciais:', err);
     } finally {
       setIsLoading(false);
     }
@@ -363,8 +370,9 @@ export default function MegaPrintManager({
   const handleSeedDefaultCatalog = async () => {
     const ok = await confirmDialog({
       title: 'Gravar Catálogo no Banco de Dados',
-      message:
-        'Deseja inserir o catálogo completo com mais de 30 produtos e serviços gráficos típicos (Lonas, Adesivos, Fachadas, Placas, Papelaria, Brindes e Serviços) diretamente no banco de dados da Mega Print?',
+      message: isMegaFilmes
+        ? 'Deseja inserir o catálogo padrão de serviços audiovisuais (Cobertura Fotográfica, Filmagem 4K, Drone, Transmissão Ao Vivo, Institucional, Reels, Totem e Pós-Produção) na Central Comercial da MegaFilmes?'
+        : 'Deseja inserir o catálogo completo com mais de 30 produtos e serviços gráficos típicos (Lonas, Adesivos, Fachadas, Placas, Papelaria, Brindes e Serviços) diretamente no banco de dados da Mega Print?',
       confirmText: 'Gravar no Banco',
       variant: 'primary'
     });
@@ -372,15 +380,15 @@ export default function MegaPrintManager({
 
     setIsSeedingItems(true);
     try {
-      const res = await apiSeedMegaPrintDefaultItems();
+      const res = await apiSeedMegaPrintDefaultItems(activeCompany);
       if (res && res.success) {
         if (res.items) setItems(res.items);
         await alertDialog({
           title: 'Catálogo Gravado com Sucesso!',
-          message: `Foram gravados ${res.count || (res.items && res.items.length) || 33} produtos e serviços gráficos definitivos no banco de dados da Mega Print.`,
+          message: `Foram gravados ${res.count || (res.items && res.items.length) || 10} produtos e serviços no catálogo de ${isMegaFilmes ? 'MegaFilmes' : 'Mega Print'}.`,
           variant: 'success'
         });
-        loadData();
+        loadData(activeCompany);
       } else {
         await alertDialog({
           title: 'Erro ao Gravar',
@@ -421,8 +429,14 @@ export default function MegaPrintManager({
   }, [items]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    setQuotes([]);
+    setSales([]);
+    setItems([]);
+    setClients([]);
+    setPurchases([]);
+    setItemCategoryFilter('ALL');
+    loadData(activeCompany);
+  }, [activeCompany]);
 
   // Sincroniza contagem e dados da Mega Print com o menu principal e Meu Espaço Mega Print
   useEffect(() => {
@@ -712,7 +726,7 @@ export default function MegaPrintManager({
       const res = await apiUpdateSaleStatus(sale.id, {
         production_status: nextStatus,
         stage_event: stageEvent,
-      });
+      }, activeCompany);
       if (res && res.success) {
         setSales(prev =>
           prev.map(s =>
@@ -778,7 +792,7 @@ export default function MegaPrintManager({
         art_url: artModalData.art_url,
         production_notes: artModalData.production_notes,
         ...(stageEvent ? { stage_event: stageEvent } : {}),
-      });
+      }, activeCompany);
 
       if (res && res.success) {
         setSales(prev => prev.map(s => s.id === selectedSaleForArt.id ? {
@@ -835,7 +849,7 @@ export default function MegaPrintManager({
     if (!confirmed) return;
 
     try {
-      const res = await apiDeleteMegaPrintClient(client.id);
+      const res = await apiDeleteMegaPrintClient(client.id, activeCompany);
       if (res && res.success) {
         setClients(prev => prev.filter(c => c.id !== client.id));
         alertDialog(`Cliente "${client.name}" excluído com sucesso!`);
@@ -1202,7 +1216,7 @@ export default function MegaPrintManager({
         active: 1
       };
 
-      const res = await apiSaveMegaPrintItem(payload);
+      const res = await apiSaveMegaPrintItem(payload, activeCompany);
       if (res && res.success) {
         const createdId = res.id || `mpi-${Date.now()}`;
         const createdItem = { ...payload, id: createdId };
@@ -1358,7 +1372,7 @@ export default function MegaPrintManager({
           stock_qty: 0,
           active: 1
         };
-        const res = await apiSaveMegaPrintItem(autoPayload);
+        const res = await apiSaveMegaPrintItem(autoPayload, activeCompany);
         if (res && res.success) {
           resolvedItemId = res.id || `mpi-${Date.now()}`;
           setItems((prev) => [{ ...autoPayload, id: resolvedItemId }, ...prev]);
@@ -1455,7 +1469,7 @@ export default function MegaPrintManager({
         subtotal: quoteSubtotal,
         total: quoteTotal
       };
-      const res = await apiSaveMegaPrintQuote(payload);
+      const res = await apiSaveMegaPrintQuote(payload, activeCompany);
       if (res && res.success) {
         setIsQuoteModalOpen(false);
         loadData();
@@ -1479,7 +1493,7 @@ export default function MegaPrintManager({
     if (!ok) return;
 
     try {
-      const res = await apiDeleteMegaPrintQuote(quote.id);
+      const res = await apiDeleteMegaPrintQuote(quote.id, activeCompany);
       if (res && res.success) {
         loadData();
       }
@@ -1501,7 +1515,7 @@ export default function MegaPrintManager({
     if (!ok) return;
 
     try {
-      const res = await apiDeleteMegaPrintSale(order.id);
+      const res = await apiDeleteMegaPrintSale(order.id, activeCompany);
       if (res && res.success) {
         loadData();
       } else {
@@ -1535,7 +1549,7 @@ export default function MegaPrintManager({
       const res = await apiConvertQuoteToSale(quote.id, {
         delivery_date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         paid_amount: quote.total
-      });
+      }, activeCompany);
       if (res && res.success) {
         if (previewQuote) setPreviewQuote(null);
         await alertDialog({
@@ -1618,41 +1632,89 @@ export default function MegaPrintManager({
   };
 
   return (
-    <div className="megaprint-container">
-      {/* CABEÇALHO DO MÓDULO COMERCIAL MEGA PRINT */}
+    <div className={`megaprint-container ${isMegaFilmes ? 'is-megafilmes-mode' : 'is-megaprint-mode'}`}>
+      {/* CABEÇALHO DO MÓDULO COMERCIAL */}
       <div className="megaprint-header">
         <div className="mp-header-left">
-          <div className="mp-logo-showcase">
-            <div className="mp-logo-glow" aria-hidden="true" />
-            <div className="mp-logo-frame">
-              <img
-                src="/assets/megaprint-logo-dark.png"
-                alt="Mega Print — Sua Gráfica Rápida"
-                className="mp-logo-img mp-logo-dark"
-              />
-              <img
-                src="/assets/megaprint-logo-light.png?v=20261130_2"
-                alt="Mega Print — Sua Gráfica Rápida"
-                className="mp-logo-img mp-logo-light"
-              />
+          {isMegaFilmes ? (
+            <div className="mf-logo-badge">
+              <Film size={18} />
+              <strong>MegaFilmes</strong>
+              <span>Audiovisual</span>
             </div>
-          </div>
+          ) : (
+            <div className="mp-logo-showcase">
+              <div className="mp-logo-glow" aria-hidden="true" />
+              <div className="mp-logo-frame">
+                <img
+                  src="/assets/megaprint-logo-dark.png"
+                  alt="Mega Print — Sua Gráfica Rápida"
+                  className="mp-logo-img mp-logo-dark"
+                />
+                <img
+                  src="/assets/megaprint-logo-light.png?v=20261130_2"
+                  alt="Mega Print — Sua Gráfica Rápida"
+                  className="mp-logo-img mp-logo-light"
+                />
+              </div>
+            </div>
+          )}
           <div className="mp-brand-titles">
             <div className="mp-brand-main">
               <strong>Central Comercial</strong>
-              <span className="mp-tag">Comunicação Visual &amp; Gráfica</span>
+              <span className="mp-tag">
+                {isMegaFilmes ? 'Audiovisual & Produção' : 'Comunicação Visual & Gráfica'}
+              </span>
             </div>
-            <span className="mp-sub">Módulo Integrado de Vendas, Orçamentos e Pedidos</span>
+            <span className="mp-sub">
+              {isMegaFilmes
+                ? 'Módulo Integrado de Vendas, Orçamentos e Projetos — MegaFilmes'
+                : 'Módulo Integrado de Vendas, Orçamentos e Pedidos'}
+            </span>
             <div className="mp-cmyk-bar" aria-hidden="true">
-              <i style={{ background: '#00b4ff' }} />
-              <i style={{ background: '#ec1c8c' }} />
-              <i style={{ background: '#ffc61a' }} />
-              <i style={{ background: '#e2e8f0' }} />
+              {isMegaFilmes ? (
+                <>
+                  <i style={{ background: '#fbbf24' }} />
+                  <i style={{ background: '#f59e0b' }} />
+                  <i style={{ background: '#ea580c' }} />
+                  <i style={{ background: '#fef3c7' }} />
+                </>
+              ) : (
+                <>
+                  <i style={{ background: '#00b4ff' }} />
+                  <i style={{ background: '#ec1c8c' }} />
+                  <i style={{ background: '#ffc61a' }} />
+                  <i style={{ background: '#e2e8f0' }} />
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        <div className="mp-header-right">
+        <div className="mp-header-right" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {isStrictAdmin && typeof onChangeCompany === 'function' && (
+            <div className="mp-company-switcher" role="group" aria-label="Alternar empresa da Central Comercial">
+              <button
+                type="button"
+                className={`mp-cs-btn is-print ${!isMegaFilmes ? 'is-active' : ''}`}
+                onClick={() => onChangeCompany('megaprint')}
+                title="Alternar para Central Comercial da Mega Print"
+              >
+                <Printer size={14} />
+                <span>Mega Print</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-cs-btn is-filmes ${isMegaFilmes ? 'is-active' : ''}`}
+                onClick={() => onChangeCompany('megafilmes')}
+                title="Alternar para Central Comercial da MegaFilmes"
+              >
+                <Film size={14} />
+                <span>MegaFilmes</span>
+              </button>
+            </div>
+          )}
+
           {isManagerOrAdmin ? (
             <button
               type="button"
@@ -3272,7 +3334,7 @@ export default function MegaPrintManager({
                             value={s.production_status || 'Em Produção'}
                             onChange={async (e) => {
                               const newStatus = e.target.value;
-                              await apiUpdateSaleStatus(s.id, { production_status: newStatus });
+                              await apiUpdateSaleStatus(s.id, { production_status: newStatus }, activeCompany);
                               loadData();
                             }}
                           >
@@ -3306,7 +3368,7 @@ export default function MegaPrintManager({
                                 variant: 'danger'
                               });
                               if (ok) {
-                                await apiDeleteMegaPrintSale(s.id);
+                                await apiDeleteMegaPrintSale(s.id, activeCompany);
                                 loadData();
                               }
                             }}
@@ -3519,7 +3581,7 @@ export default function MegaPrintManager({
                                     variant: 'danger'
                                   });
                                   if (ok) {
-                                    await apiDeleteMegaPrintItem(it.id);
+                                    await apiDeleteMegaPrintItem(it.id, activeCompany);
                                     loadData();
                                   }
                                 }}
@@ -3645,10 +3707,14 @@ export default function MegaPrintManager({
       {/* ============================================================== */}
       {activeSubTab === 'reports' && isManagerOrAdmin && canViewReports && (
         <MegaPrintReports
+          company={activeCompany}
           quotes={quotes}
           sales={sales}
           items={items}
           clients={clients}
+          purchases={purchases}
+          currentUser={currentUser}
+          onRefreshData={() => loadData(activeCompany)}
         />
       )}
 
@@ -4497,6 +4563,7 @@ export default function MegaPrintManager({
       {/* ============================================================== */}
       {previewQuote && (
         <MegaPrintProposalModal
+          company={activeCompany}
           quote={previewQuote}
           currentUser={currentUser}
           onClose={() => setPreviewQuote(null)}
@@ -4555,7 +4622,7 @@ export default function MegaPrintManager({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                const res = await apiSaveMegaPrintItem(itemForm);
+                const res = await apiSaveMegaPrintItem(itemForm, activeCompany);
                 if (res && res.success) {
                   setIsItemModalOpen(false);
                   loadData();

@@ -42,6 +42,8 @@ import {
   BarChart3,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  Briefcase,
 } from 'lucide-react';
 
 import MapView from './components/MapView';
@@ -232,6 +234,34 @@ export default function App() {
 
   // Estado de Navegação de Abas: 'map' (Mapa), 'board' (Tabela de Serviço), 'vehicles' (Viaturas), 'teams' (Equipes), 'rentals' (Aluguéis), 'megaprint' (Mega Print Comercial)
   const [activeTab, setActiveTab] = useState('map');
+  // Empresa selecionada na Central Comercial (apenas Admin pode alternar entre Mega Print e MegaFilmes)
+  const [commercialCompany, setCommercialCompany] = useState('megaprint');
+  const [isCommercialMenuOpen, setIsCommercialMenuOpen] = useState(false);
+  const commercialMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isCommercialMenuOpen) return undefined;
+    const onDocClick = (e) => {
+      if (commercialMenuRef.current && !commercialMenuRef.current.contains(e.target)) {
+        setIsCommercialMenuOpen(false);
+      }
+    };
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setIsCommercialMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [isCommercialMenuOpen]);
+
+  const handleOpenCommercialCompany = (companyKey) => {
+    setCommercialCompany(companyKey === 'megafilmes' ? 'megafilmes' : 'megaprint');
+    setActiveTab('megaprint');
+    setIsCommercialMenuOpen(false);
+  };
   // Posição da Assistente Mega no desktop: 'floating' (canto inferior direito ao iniciar) | 'header' (standby na barra de boas-vindas)
   const [megaDockMode, setMegaDockMode] = useState('floating');
   const [megaChatOpen, setMegaChatOpen] = useState(false);
@@ -3602,19 +3632,79 @@ export default function App() {
                 </button>
               )}
 
-              {/* Módulo Comercial Mega Print: Apenas Colaboradores Mega Print e Administradores */}
+              {/* Módulo Comercial: Para Admin exibe "Comercial" com seletor Mega Print / MegaFilmes; para equipe Mega Print abre direto */}
               {canAccessMegaPrint && (
-                <button
-                  className={`tab-btn tab-btn-megaprint ${activeTab === 'megaprint' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('megaprint')}
-                  title="Mega Print Comercial: Orçamentos, Vendas e Pedidos"
-                >
-                  <span className="tab-icon-box">
-                    <Printer size={15} />
-                  </span>
-                  <span className="tab-label">Mega Print</span>
-                  <span className="tab-badge tab-badge-orange">Vendas</span>
-                </button>
+                isAdminUser ? (
+                  <div className="commercial-nav-dropdown-wrap" ref={commercialMenuRef}>
+                    <button
+                      type="button"
+                      className={`tab-btn tab-btn-megaprint ${activeTab === 'megaprint' ? 'active' : ''} ${activeTab === 'megaprint' && commercialCompany === 'megafilmes' ? 'is-megafilmes-active' : ''}`}
+                      onClick={() => setIsCommercialMenuOpen((v) => !v)}
+                      title="Central Comercial: Escolha entre Mega Print ou MegaFilmes"
+                      aria-expanded={isCommercialMenuOpen}
+                    >
+                      <span className="tab-icon-box">
+                        <Briefcase size={15} />
+                      </span>
+                      <span className="tab-label">Comercial</span>
+                      <span className="tab-badge tab-badge-orange">Vendas</span>
+                      <ChevronDown size={13} className={`commercial-nav-chevron ${isCommercialMenuOpen ? 'is-open' : ''}`} />
+                    </button>
+
+                    {isCommercialMenuOpen && (
+                      <div className="commercial-chooser-menu" role="menu">
+                        <div className="ccm-header">
+                          <span>Escolha o Sistema Comercial</span>
+                        </div>
+                        <button
+                          type="button"
+                          className={`ccm-option is-print ${activeTab === 'megaprint' && commercialCompany === 'megaprint' ? 'is-selected' : ''}`}
+                          onClick={() => handleOpenCommercialCompany('megaprint')}
+                        >
+                          <div className="ccm-opt-icon is-print">
+                            <Printer size={17} />
+                          </div>
+                          <div className="ccm-opt-info">
+                            <strong>Mega Print</strong>
+                            <span>Comunicação Visual &amp; Gráfica</span>
+                          </div>
+                          {activeTab === 'megaprint' && commercialCompany === 'megaprint' && (
+                            <span className="ccm-active-pill">Ativo</span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`ccm-option is-filmes ${activeTab === 'megaprint' && commercialCompany === 'megafilmes' ? 'is-selected' : ''}`}
+                          onClick={() => handleOpenCommercialCompany('megafilmes')}
+                        >
+                          <div className="ccm-opt-icon is-filmes">
+                            <Film size={17} />
+                          </div>
+                          <div className="ccm-opt-info">
+                            <strong>MegaFilmes</strong>
+                            <span>Audiovisual &amp; Produção</span>
+                          </div>
+                          {activeTab === 'megaprint' && commercialCompany === 'megafilmes' && (
+                            <span className="ccm-active-pill is-filmes">Ativo</span>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    className={`tab-btn tab-btn-megaprint ${activeTab === 'megaprint' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('megaprint')}
+                    title="Mega Print Comercial: Orçamentos, Vendas e Pedidos"
+                  >
+                    <span className="tab-icon-box">
+                      <Printer size={15} />
+                    </span>
+                    <span className="tab-label">Mega Print</span>
+                    <span className="tab-badge tab-badge-orange">Vendas</span>
+                  </button>
+                )
               )}
 
               {/* Se for ADMINISTRADOR: Exibe a Central ADM e NÃO exibe Meu Espaço */}
@@ -3928,13 +4018,32 @@ export default function App() {
                   )}
 
                   {canAccessMegaPrint && (
-                    <button
-                      className={`md-nav-item ${activeTab === 'megaprint' ? 'active' : ''}`}
-                      onClick={() => { setActiveTab('megaprint'); setIsMobileDrawerOpen(false); }}
-                    >
-                      <Printer size={18} />
-                      <span>Mega Print (Vendas)</span>
-                    </button>
+                    isAdminUser ? (
+                      <>
+                        <button
+                          className={`md-nav-item ${activeTab === 'megaprint' && commercialCompany === 'megaprint' ? 'active' : ''}`}
+                          onClick={() => { handleOpenCommercialCompany('megaprint'); setIsMobileDrawerOpen(false); }}
+                        >
+                          <Printer size={18} />
+                          <span>Comercial • Mega Print</span>
+                        </button>
+                        <button
+                          className={`md-nav-item ${activeTab === 'megaprint' && commercialCompany === 'megafilmes' ? 'active' : ''}`}
+                          onClick={() => { handleOpenCommercialCompany('megafilmes'); setIsMobileDrawerOpen(false); }}
+                        >
+                          <Film size={18} />
+                          <span>Comercial • MegaFilmes</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className={`md-nav-item ${activeTab === 'megaprint' ? 'active' : ''}`}
+                        onClick={() => { setActiveTab('megaprint'); setIsMobileDrawerOpen(false); }}
+                      >
+                        <Printer size={18} />
+                        <span>Mega Print (Vendas)</span>
+                      </button>
+                    )
                   )}
 
                   {isAdminUser ? (
@@ -4606,7 +4715,7 @@ export default function App() {
           <EquipmentRentalManager currentUser={currentUser} />
         )}
 
-        {/* ABA 8: MEGA PRINT COMERCIAL (VENDAS, ORÇAMENTOS E PRODUÇÃO) */}
+        {/* ABA 8: CENTRAL COMERCIAL (MEGA PRINT + MEGAFILMES PARA ADMIN) */}
         {activeTab === 'megaprint' && canAccessMegaPrint && (
           <MegaPrintManager
             currentUser={currentUser}
@@ -4614,6 +4723,8 @@ export default function App() {
             userRole={userRole}
             isAdminUser={isAdminUser}
             isMegaPrintMember={isMegaPrintMember}
+            company={isAdminUser ? commercialCompany : 'megaprint'}
+            onChangeCompany={isAdminUser ? setCommercialCompany : null}
             controlledSubTab={isMegaPrintOnlyUser ? megaPrintSubTab : null}
             onChangeSubTab={isMegaPrintOnlyUser ? setMegaPrintSubTab : null}
             hideSubNavTabs={isMegaPrintOnlyUser}

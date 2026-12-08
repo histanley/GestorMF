@@ -745,91 +745,104 @@ export async function apiDismissAllMessages() {
 // ==============================================================================
 // 13. SISTEMA COMERCIAL MEGA PRINT (ORÇAMENTOS, VENDAS, PRODUTOS & CLIENTES)
 // ==============================================================================
-export async function apiGetMegaPrintData() {
-  return await apiRequest('/megaprint.php?action=bootstrap');
+export async function apiGetMegaPrintData(company = 'megaprint') {
+  const c = encodeURIComponent(company || 'megaprint');
+  return await apiRequest(`/megaprint.php?action=bootstrap&company=${c}`);
 }
 
-export async function apiSaveMegaPrintQuote(quoteData) {
-  return await apiRequest('/megaprint.php?action=save_quote', {
+export async function apiSaveMegaPrintQuote(quoteData, company = 'megaprint') {
+  const target = quoteData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=save_quote&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify(quoteData),
+    body: JSON.stringify({ ...quoteData, company: target }),
   });
 }
 
-export async function apiDeleteMegaPrintQuote(quoteId) {
-  return await apiRequest('/megaprint.php?action=delete_quote', {
+export async function apiDeleteMegaPrintQuote(quoteId, company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=delete_quote&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ id: quoteId }),
+    body: JSON.stringify({ id: quoteId, company: target }),
   });
 }
 
-export async function apiConvertQuoteToSale(quoteId, extraData = {}) {
-  return await apiRequest('/megaprint.php?action=convert_to_sale', {
+export async function apiConvertQuoteToSale(quoteId, extraData = {}, company = 'megaprint') {
+  const target = extraData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=convert_to_sale&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ quote_id: quoteId, ...extraData }),
+    body: JSON.stringify({ quote_id: quoteId, ...extraData, company: target }),
   });
 }
 
-export async function apiUpdateSaleStatus(saleId, statusData = {}) {
-  return await apiRequest('/megaprint.php?action=update_sale_status', {
+export async function apiUpdateSaleStatus(saleId, statusData = {}, company = 'megaprint') {
+  const target = statusData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=update_sale_status&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ id: saleId, ...statusData }),
+    body: JSON.stringify({ id: saleId, ...statusData, company: target }),
   });
 }
 
-export async function apiDeleteMegaPrintSale(saleId) {
-  return await apiRequest('/megaprint.php?action=delete_sale', {
+export async function apiDeleteMegaPrintSale(saleId, company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=delete_sale&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ id: saleId }),
+    body: JSON.stringify({ id: saleId, company: target }),
   });
 }
 
-export async function apiSaveMegaPrintItem(itemData) {
-  return await apiRequest('/megaprint.php?action=save_item', {
+export async function apiSaveMegaPrintItem(itemData, company = 'megaprint') {
+  const target = itemData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=save_item&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify(itemData),
+    body: JSON.stringify({ ...itemData, company: target }),
   });
 }
 
-export async function apiDeleteMegaPrintItem(itemId) {
-  return await apiRequest('/megaprint.php?action=delete_item', {
+export async function apiDeleteMegaPrintItem(itemId, company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=delete_item&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ id: itemId }),
+    body: JSON.stringify({ id: itemId, company: target }),
   });
 }
 
-export async function apiSaveMegaPrintClient(clientData) {
-  return await apiRequest('/megaprint.php?action=save_client', {
+export async function apiSaveMegaPrintClient(clientData, company = 'megaprint') {
+  const target = clientData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=save_client&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify(clientData),
+    body: JSON.stringify({ ...clientData, company: target }),
   });
 }
 
-export async function apiDeleteMegaPrintClient(clientId) {
-  return await apiRequest('/megaprint.php?action=delete_client', {
+export async function apiDeleteMegaPrintClient(clientId, company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=delete_client&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ id: clientId }),
+    body: JSON.stringify({ id: clientId, company: target }),
   });
 }
 
-export async function apiSeedMegaPrintDefaultItems() {
-  return await apiRequest('/megaprint.php?action=seed_default_items', {
+export async function apiSeedMegaPrintDefaultItems(company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=seed_default_items&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify({ company: target }),
   });
 }
 
-export async function apiSaveMegaPrintPurchase(purchaseData) {
-  return await apiRequest('/megaprint.php?action=save_purchase', {
+export async function apiSaveMegaPrintPurchase(purchaseData, company = 'megaprint') {
+  const target = purchaseData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=save_purchase&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify(purchaseData),
+    body: JSON.stringify({ ...purchaseData, company: target }),
   });
 }
 
-export async function apiDeleteMegaPrintPurchase(purchaseId) {
-  return await apiRequest('/megaprint.php?action=delete_purchase', {
+export async function apiDeleteMegaPrintPurchase(purchaseId, company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=delete_purchase&company=${encodeURIComponent(target)}`, {
     method: 'POST',
-    body: JSON.stringify({ id: purchaseId }),
+    body: JSON.stringify({ id: purchaseId, company: target }),
   });
 }
 

@@ -38,7 +38,10 @@ function formatCurrency(val) {
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-export default function MegaPrintProposalModal({ quote, currentUser, onClose }) {
+export default function MegaPrintProposalModal({ company = 'megaprint', quote, currentUser, onClose }) {
+  const isMegaFilmes = company === 'megafilmes' || String(quote?.company || '').toLowerCase() === 'megafilmes' || String(quote?.code || '').toUpperCase().startsWith('MF-');
+  const brandTitle = isMegaFilmes ? 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS' : 'MEGA PRINT COMUNICAÇÃO VISUAL';
+  const brandShort = isMegaFilmes ? 'MegaFilmes' : 'Mega Print';
   if (!quote) return null;
 
   const authorizerName = currentUser?.name || quote.seller_name || 'Rodrigo Guedes';
@@ -172,7 +175,7 @@ export default function MegaPrintProposalModal({ quote, currentUser, onClose }) 
       })
       .join('\n');
 
-    let text = `🖨️ *MEGA PRINT COMUNICAÇÃO VISUAL — PROPOSTA COMERCIAL*
+    let text = `${isMegaFilmes ? '🎬' : '🖨️'} *${brandTitle} — PROPOSTA COMERCIAL*
 📄 *Orçamento Nº:* #${quote.code}
 👤 *Cliente:* ${quote.client_name}
 📞 *Telefone:* ${quote.client_phone || 'Não informado'}
@@ -200,7 +203,7 @@ ${quote.notes ? `\n📝 *Observações:* ${quote.notes}` : ''}
 • *Selo Digital:* ${quoteHash}
 • *QR Code:* Integrado ao documento PDF
 
-_Mega Print Comunicação Visual & Gráfica Rápida_
+_${isMegaFilmes ? 'MegaFilmes — Audiovisual & Produção Executiva' : 'Mega Print Comunicação Visual & Gráfica Rápida'}_
 _Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR_
 _WhatsApp Comercial: (95) 98121-3537_`;
 
@@ -302,19 +305,19 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           <div className="rc-doc-header-official rc-doc-header-megaprint">
             <div className="rc-header-logo-col rc-header-logo-col-megaprint">
               <img
-                src="/assets/megaprint-logo-light.png?v=20261130_4"
-                alt="Mega Print Comunicação Visual"
+                src={isMegaFilmes ? '/logo-light.png' : '/assets/megaprint-logo-light.png?v=20261130_4'}
+                alt={brandTitle}
                 className="rc-header-logo-img rc-header-logo-img-megaprint"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
-                  e.currentTarget.src = '/assets/megaprint-logo.jpg';
+                  e.currentTarget.src = isMegaFilmes ? '/logo.png' : '/assets/megaprint-logo.jpg';
                 }}
               />
             </div>
 
             <div className="rc-header-center-info">
               <div className="rc-header-company-text">
-                <div className="rc-ci-row rc-ci-main">MEGA PRINT COMUNICAÇÃO VISUAL</div>
+                <div className="rc-ci-row rc-ci-main">{brandTitle}</div>
                 <div className="rc-ci-row">S. O. DO NASCIMENTO: CNPJ: 54.901.981/0001-77</div>
                 <div className="rc-ci-row">Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR</div>
                 <div className="rc-ci-row">Fone / Whatsapp: (95) 98121-3537</div>
@@ -338,7 +341,11 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           </div>
 
           <div className="rc-title-bar">
-            <h2>PROPOSTA COMERCIAL DE FORNECIMENTO &amp; SERVIÇOS GRÁFICOS</h2>
+            <h2>
+              {isMegaFilmes
+                ? 'PROPOSTA COMERCIAL DE SERVIÇOS AUDIOVISUAIS & PRODUÇÃO'
+                : 'PROPOSTA COMERCIAL DE FORNECIMENTO & SERVIÇOS GRÁFICOS'}
+            </h2>
           </div>
 
           {/* Dados das Partes (2 Colunas Compactas e Elegantes) */}
@@ -347,7 +354,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
               <h3 className="rc-card-title">
                 <Building size={13} /> EMPRESA FORNECEDORA
               </h3>
-              <p><strong>Razão:</strong> S. O. DO NASCIMENTO (Mega Print Comunicação Visual)</p>
+              <p><strong>Razão:</strong> S. O. DO NASCIMENTO ({brandTitle})</p>
               <p><strong>Sede:</strong> Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR</p>
               <p><strong>Vendedor / Consultor:</strong> {authorizerName} ({authorizerRole})</p>
             </div>
@@ -464,7 +471,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
             <div style={{ fontSize: '0.76rem', color: '#334155' }}>
               <strong style={{ color: '#0f172a' }}>Dados para Pagamento / Sinal via Pix:</strong>
               <div>Chave Pix: <strong>95998151738</strong> (Telefone) ou <strong>54.901.981/0001-77</strong> (CNPJ)</div>
-              <div>Beneficiário: S. O. DO NASCIMENTO (Mega Print)</div>
+              <div>Beneficiário: S. O. DO NASCIMENTO ({brandShort})</div>
             </div>
 
             <div style={{ textAlign: 'right', minWidth: '220px' }}>
@@ -516,7 +523,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
                   <ShieldCheck size={11} /> AUTENTICAÇÃO DIGITAL SISTÊMICA
                 </span>
                 <strong className="rc-systemic-authorizer">{authorizerName}</strong>
-                <span className="rc-systemic-role">{authorizerRole} • Mega Print</span>
+                <span className="rc-systemic-role">{authorizerRole} • {brandShort}</span>
                 <span className="rc-systemic-hash">Registro: <code>{quoteHash}</code></span>
                 <span className="rc-systemic-validity">Válido eletronicamente conforme Lei 14.063/20</span>
               </div>

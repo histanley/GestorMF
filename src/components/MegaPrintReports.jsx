@@ -257,6 +257,7 @@ function ProfitTrendChart({ data = [] }) {
 // COMPONENTE PRINCIPAL: RELATÓRIOS ENXUTOS & PRECISOS MEGA PRINT
 // ============================================================================
 export default function MegaPrintReports({
+  company = 'megaprint',
   quotes = [],
   sales = [],
   items = [],
@@ -940,7 +941,7 @@ export default function MegaPrintReports({
 
     setIsSavingPurchase(true);
     try {
-      const res = await apiSaveMegaPrintPurchase(purchaseForm);
+      const res = await apiSaveMegaPrintPurchase(purchaseForm, company);
       if (res && res.success) {
         setIsPurchaseModalOpen(false);
         if (onRefreshData) await onRefreshData();
@@ -971,7 +972,7 @@ export default function MegaPrintReports({
     });
     if (!ok) return;
     try {
-      const res = await apiDeleteMegaPrintPurchase(p.id);
+      const res = await apiDeleteMegaPrintPurchase(p.id, company);
       if (res && res.success && onRefreshData) {
         await onRefreshData();
       }

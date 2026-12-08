@@ -162,6 +162,214 @@ function ensureMegaPrintTables($db)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         ");
     });
+
+    // Migração V6: Suporte Multi-Empresa na Central Comercial (Mega Print + MegaFilmes)
+    runVersionedMigration($db, 'schema_megaprint_v6_company_split', function ($db) {
+        $tables = [
+            'megaprint_clients',
+            'megaprint_items',
+            'megaprint_quotes',
+            'megaprint_sales',
+            'megaprint_purchases',
+        ];
+        foreach ($tables as $tbl) {
+            try {
+                $db->exec("ALTER TABLE {$tbl} ADD COLUMN company VARCHAR(32) NOT NULL DEFAULT 'megaprint'");
+            } catch (Exception $e) {}
+            try {
+                $db->exec("ALTER TABLE {$tbl} ADD INDEX idx_{$tbl}_company (company)");
+            } catch (Exception $e) {}
+        }
+    });
+}
+
+function resolveCommercialCompany($user, $data = null)
+{
+    $raw = '';
+    if (is_array($data) && !empty($data['company'])) {
+        $raw = (string)$data['company'];
+    } elseif (!empty($_GET['company'])) {
+        $raw = (string)$_GET['company'];
+    }
+    $clean = strtolower(trim($raw));
+    $company = ($clean === 'megafilmes' || $clean === 'mega_filmes' || $clean === 'filmes')
+        ? 'megafilmes'
+        : 'megaprint';
+
+    if ($company === 'megafilmes') {
+        $role = strtoupper(trim((string)($user['role'] ?? 'USER')));
+        if ($role !== 'ADMIN') {
+            jsonError('Acesso restrito: a Central Comercial da MegaFilmes é exclusiva para Administradores.', 403);
+        }
+    }
+    return $company;
+}
+
+function getMegaFilmesDefaultItems()
+{
+    return [
+        [
+            'id' => 'mf-item-cobertura-foto',
+            'name' => 'Cobertura Fotográfica de Evento (Até 4h)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Fotografia',
+            'price' => 1200.00,
+            'cost' => 350.00,
+            'unit_label' => 'serviço',
+            'min_m2' => 0,
+            'description' => 'Cobertura fotográfica profissional em alta resolução com tratamento e entrega digital.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-filmagem-4k',
+            'name' => 'Filmagem 4K & Aftermovie de Evento',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Filmagem & Vídeo',
+            'price' => 2400.00,
+            'cost' => 650.00,
+            'unit_label' => 'serviço',
+            'min_m2' => 0,
+            'description' => 'Captação cinematográfica 4K com estabilizador, edição completa, color grading e trilha sonora.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-drone-4k',
+            'name' => 'Captação Aérea com Drone 4K',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Drone & Aéreo',
+            'price' => 950.00,
+            'cost' => 250.00,
+            'unit_label' => 'diária',
+            'min_m2' => 0,
+            'description' => 'Imagens aéreas estabilizadas em 4K com piloto habilitado para eventos, obras e institucionais.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-live-streaming',
+            'name' => 'Transmissão Ao Vivo (Live Multi-Câmera)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Transmissão Ao Vivo',
+            'price' => 3200.00,
+            'cost' => 900.00,
+            'unit_label' => 'evento',
+            'min_m2' => 0,
+            'description' => 'Estrutura completa de switcher, múltiplas câmeras, áudio direto e transmissão YouTube/Instagram.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-video-institucional',
+            'name' => 'Vídeo Institucional / Comercial Corporativo',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Institucional & Publicidade',
+            'price' => 3800.00,
+            'cost' => 950.00,
+            'unit_label' => 'projeto',
+            'min_m2' => 0,
+            'description' => 'Roteiro, captação com iluminação cênica, locução/entrevistas, motion graphics e finalização.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-pacote-reels',
+            'name' => 'Pacote de Reels / Conteúdo Vertical (4 vídeos)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Social Media',
+            'price' => 1400.00,
+            'cost' => 350.00,
+            'unit_label' => 'pacote',
+            'min_m2' => 0,
+            'description' => 'Captação e edição dinâmica de 4 vídeos verticais otimizados para Instagram, TikTok e Reels.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-totem-evento',
+            'name' => 'Totem Fotográfico Interativo em Evento (4h)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Totem Fotográfico',
+            'price' => 1500.00,
+            'cost' => 380.00,
+            'unit_label' => 'evento',
+            'min_m2' => 0,
+            'description' => 'Totem fotográfico com moldura personalizada, impressões ilimitadas e operador dedicado no local.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-formatura-completa',
+            'name' => 'Cobertura Completa de Formatura (Foto + Vídeo)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Eventos & Formaturas',
+            'price' => 4500.00,
+            'cost' => 1300.00,
+            'unit_label' => 'evento',
+            'min_m2' => 0,
+            'description' => 'Equipe completa de fotógrafos e cinegrafistas para colação e baile com entrega editada.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-ensaio-corporativo',
+            'name' => 'Ensaio Fotográfico Corporativo / Retratos',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Fotografia',
+            'price' => 850.00,
+            'cost' => 200.00,
+            'unit_label' => 'sessão',
+            'min_m2' => 0,
+            'description' => 'Sessão de retratos profissionais com iluminação de estúdio portátil e tratamento fino.',
+            'stock_qty' => 0,
+        ],
+        [
+            'id' => 'mf-item-edicao-avulsa',
+            'name' => 'Edição & Pós-Produção de Vídeo (Avulso)',
+            'type' => 'service',
+            'calc_type' => 'unit',
+            'category' => 'Pós-Produção',
+            'price' => 450.00,
+            'cost' => 120.00,
+            'unit_label' => 'vídeo',
+            'min_m2' => 0,
+            'description' => 'Montagem, cortes, legendas, correção de cor e finalização em alta definição.',
+            'stock_qty' => 0,
+        ],
+    ];
+}
+
+function seedDefaultMegaFilmesItems($db, $force = false)
+{
+    $items = getMegaFilmesDefaultItems();
+    $stmt = $db->prepare("
+        INSERT INTO megaprint_items (id, company, name, type, calc_type, category, price, cost, unit_label, min_m2, description, stock_qty, active)
+        VALUES (:id, 'megafilmes', :name, :type, :calc_type, :category, :price, :cost, :unit_label, :min_m2, :description, :stock_qty, 1)
+        ON DUPLICATE KEY UPDATE
+            company = 'megafilmes',
+            name = VALUES(name),
+            category = VALUES(category),
+            unit_label = VALUES(unit_label),
+            description = VALUES(description),
+            active = 1
+    ");
+    foreach ($items as $it) {
+        $stmt->execute([
+            ':id' => $it['id'],
+            ':name' => $it['name'],
+            ':type' => $it['type'],
+            ':calc_type' => $it['calc_type'],
+            ':category' => $it['category'],
+            ':price' => $it['price'],
+            ':cost' => $it['cost'],
+            ':unit_label' => $it['unit_label'],
+            ':min_m2' => $it['min_m2'],
+            ':description' => $it['description'],
+            ':stock_qty' => $it['stock_qty'],
+        ]);
+    }
 }
 
 // Catálogo padrão profissional de produtos e serviços gráficos da Mega Print
@@ -699,9 +907,11 @@ $action = $_GET['action'] ?? '';
 // 2. BOOTSTRAP / LISTAR DADOS GERAIS
 if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     $user = requireAuth();
+    $company = resolveCommercialCompany($user);
 
     // Orçamentos
-    $stmtQ = $db->query("SELECT * FROM megaprint_quotes ORDER BY issue_date DESC, created_at DESC LIMIT 500");
+    $stmtQ = $db->prepare("SELECT * FROM megaprint_quotes WHERE company = ? ORDER BY issue_date DESC, created_at DESC LIMIT 500");
+    $stmtQ->execute([$company]);
     $quotes = $stmtQ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($quotes as &$q) {
         $q['items'] = json_decode($q['items_json'] ?? '[]', true) ?: [];
@@ -711,7 +921,8 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     }
 
     // Vendas
-    $stmtS = $db->query("SELECT * FROM megaprint_sales ORDER BY sale_date DESC, created_at DESC LIMIT 500");
+    $stmtS = $db->prepare("SELECT * FROM megaprint_sales WHERE company = ? ORDER BY sale_date DESC, created_at DESC LIMIT 500");
+    $stmtS->execute([$company]);
     $sales = $stmtS->fetchAll(PDO::FETCH_ASSOC);
     foreach ($sales as &$s) {
         $s['items'] = json_decode($s['items_json'] ?? '[]', true) ?: [];
@@ -721,13 +932,19 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     }
 
     // Itens (Produtos & Serviços)
-    $stmtI = $db->query("SELECT * FROM megaprint_items WHERE active = 1 ORDER BY category ASC, name ASC");
+    $stmtI = $db->prepare("SELECT * FROM megaprint_items WHERE active = 1 AND company = ? ORDER BY category ASC, name ASC");
+    $stmtI->execute([$company]);
     $items = $stmtI->fetchAll(PDO::FETCH_ASSOC);
 
-    // Se o catálogo estiver vazio no banco de dados, efetua a carga definitiva automática
+    // Se o catálogo estiver vazio no banco de dados, efetua a carga padrão da empresa selecionada
     if (empty($items)) {
-        seedDefaultMegaPrintItems($db, true);
-        $stmtI = $db->query("SELECT * FROM megaprint_items WHERE active = 1 ORDER BY category ASC, name ASC");
+        if ($company === 'megafilmes') {
+            seedDefaultMegaFilmesItems($db, true);
+        } else {
+            seedDefaultMegaPrintItems($db, true);
+        }
+        $stmtI = $db->prepare("SELECT * FROM megaprint_items WHERE active = 1 AND company = ? ORDER BY category ASC, name ASC");
+        $stmtI->execute([$company]);
         $items = $stmtI->fetchAll(PDO::FETCH_ASSOC);
     }
     foreach ($items as &$it) {
@@ -739,13 +956,15 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     }
 
     // Clientes
-    $stmtC = $db->query("SELECT * FROM megaprint_clients ORDER BY name ASC LIMIT 1000");
+    $stmtC = $db->prepare("SELECT * FROM megaprint_clients WHERE company = ? ORDER BY name ASC LIMIT 1000");
+    $stmtC->execute([$company]);
     $clients = $stmtC->fetchAll(PDO::FETCH_ASSOC);
 
     // Compras de Materiais / Insumos
     $purchases = [];
     try {
-        $stmtP = $db->query("SELECT * FROM megaprint_purchases ORDER BY purchase_date DESC, created_at DESC LIMIT 1000");
+        $stmtP = $db->prepare("SELECT * FROM megaprint_purchases WHERE company = ? ORDER BY purchase_date DESC, created_at DESC LIMIT 1000");
+        $stmtP->execute([$company]);
         $purchases = $stmtP->fetchAll(PDO::FETCH_ASSOC);
         foreach ($purchases as &$p) {
             $p['quantity_bought'] = (float)$p['quantity_bought'];
@@ -757,6 +976,7 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
 
     jsonResponse([
         'success' => true,
+        'company' => $company,
         'quotes' => $quotes,
         'sales' => $sales,
         'items' => $items,
@@ -769,12 +989,14 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
 if ($method === 'POST' && $action === 'save_quote') {
     $user = requireAuth();
     $data = json_decode(file_get_contents('php://input'), true);
+    $company = resolveCommercialCompany($user, $data);
 
     if (!$data || empty($data['client_name'])) {
         jsonError('Nome do cliente é obrigatório.', 422);
     }
 
-    $id = !empty($data['id']) ? $data['id'] : 'mpq-' . round(microtime(true) * 1000);
+    $idPrefix = $company === 'megafilmes' ? 'mfq-' : 'mpq-';
+    $id = !empty($data['id']) ? $data['id'] : $idPrefix . round(microtime(true) * 1000);
     $items = is_array($data['items'] ?? null) ? $data['items'] : [];
     $itemsJson = json_encode($items, JSON_UNESCAPED_UNICODE);
 
@@ -791,7 +1013,8 @@ if ($method === 'POST' && $action === 'save_quote') {
     // Gerar código único se não existir
     $code = !empty($data['code']) ? $data['code'] : null;
     if (!$code) {
-        $prefix = 'MP-' . date('Ym', strtotime($issueDate));
+        $codeTag = $company === 'megafilmes' ? 'MF-' : 'MP-';
+        $prefix = $codeTag . date('Ym', strtotime($issueDate));
         $stmtSeq = $db->prepare("SELECT COUNT(*) FROM megaprint_quotes WHERE code LIKE ?");
         $stmtSeq->execute(["{$prefix}%"]);
         $seq = (int)$stmtSeq->fetchColumn() + 1;
@@ -801,15 +1024,16 @@ if ($method === 'POST' && $action === 'save_quote') {
     // Upsert
     $stmt = $db->prepare("
         INSERT INTO megaprint_quotes (
-            id, code, client_id, client_name, client_phone, client_email, client_document,
+            id, company, code, client_id, client_name, client_phone, client_email, client_document,
             seller_id, seller_name, issue_date, expiry_date, items_json,
             subtotal, discount, total, status, payment_method, delivery_deadline, notes, created_by
         ) VALUES (
-            :id, :code, :client_id, :client_name, :client_phone, :client_email, :client_document,
+            :id, :company, :code, :client_id, :client_name, :client_phone, :client_email, :client_document,
             :seller_id, :seller_name, :issue_date, :expiry_date, :items_json,
             :subtotal, :discount, :total, :status, :payment_method, :delivery_deadline, :notes, :created_by
         )
         ON DUPLICATE KEY UPDATE
+            company = VALUES(company),
             client_id = VALUES(client_id),
             client_name = VALUES(client_name),
             client_phone = VALUES(client_phone),
@@ -829,8 +1053,10 @@ if ($method === 'POST' && $action === 'save_quote') {
             notes = VALUES(notes)
     ");
 
+    $defaultSeller = $company === 'megafilmes' ? 'MegaFilmes' : 'Mega Print';
     $stmt->execute([
         ':id' => $id,
+        ':company' => $company,
         ':code' => $code,
         ':client_id' => $data['client_id'] ?? null,
         ':client_name' => trim($data['client_name']),
@@ -838,7 +1064,7 @@ if ($method === 'POST' && $action === 'save_quote') {
         ':client_email' => $data['client_email'] ?? null,
         ':client_document' => $data['client_document'] ?? null,
         ':seller_id' => $data['seller_id'] ?? $user['id'] ?? null,
-        ':seller_name' => $data['seller_name'] ?? $user['name'] ?? 'Mega Print',
+        ':seller_name' => $data['seller_name'] ?? $user['name'] ?? $defaultSeller,
         ':issue_date' => $issueDate,
         ':expiry_date' => $expiryDate,
         ':items_json' => $itemsJson,
@@ -847,20 +1073,22 @@ if ($method === 'POST' && $action === 'save_quote') {
         ':total' => $total,
         ':status' => $data['status'] ?? 'Pendente',
         ':payment_method' => $data['payment_method'] ?? 'À Vista / Pix',
-        ':delivery_deadline' => $data['delivery_deadline'] ?? '2 a 3 dias úteis',
+        ':delivery_deadline' => $data['delivery_deadline'] ?? ($company === 'megafilmes' ? '5 a 7 dias úteis' : '2 a 3 dias úteis'),
         ':notes' => $data['notes'] ?? '',
         ':created_by' => $user['id'] ?? null,
     ]);
 
-    // Se cliente tiver nome e ainda não existir no cadastro, salvar automaticamente
+    // Se cliente tiver nome e ainda não existir no cadastro desta empresa, salvar automaticamente
     if (!empty($data['client_name'])) {
-        $stmtChkCl = $db->prepare("SELECT id FROM megaprint_clients WHERE LOWER(name) = ? LIMIT 1");
-        $stmtChkCl->execute([strtolower(trim($data['client_name']))]);
+        $stmtChkCl = $db->prepare("SELECT id FROM megaprint_clients WHERE LOWER(name) = ? AND company = ? LIMIT 1");
+        $stmtChkCl->execute([strtolower(trim($data['client_name'])), $company]);
         if (!$stmtChkCl->fetchColumn()) {
-            $clId = 'mpc-' . round(microtime(true) * 1000);
-            $stmtNewCl = $db->prepare("INSERT INTO megaprint_clients (id, name, cpf_cnpj, phone, email) VALUES (?, ?, ?, ?, ?)");
+            $clPrefix = $company === 'megafilmes' ? 'mfc-' : 'mpc-';
+            $clId = $clPrefix . round(microtime(true) * 1000);
+            $stmtNewCl = $db->prepare("INSERT INTO megaprint_clients (id, company, name, cpf_cnpj, phone, email) VALUES (?, ?, ?, ?, ?, ?)");
             $stmtNewCl->execute([
                 $clId,
+                $company,
                 trim($data['client_name']),
                 $data['client_document'] ?? null,
                 $data['client_phone'] ?? null,
@@ -873,6 +1101,7 @@ if ($method === 'POST' && $action === 'save_quote') {
         'success' => true,
         'id' => $id,
         'code' => $code,
+        'company' => $company,
         'message' => 'Orçamento salvo com sucesso!'
     ]);
 }
@@ -895,9 +1124,11 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
         jsonError('Orçamento não encontrado.', 404);
     }
 
+    $company = resolveCommercialCompany($user, ['company' => $quote['company'] ?? ($data['company'] ?? 'megaprint')]);
+
     // Criar Venda vinculada
-    $saleId = 'mps-' . round(microtime(true) * 1000);
-    $prefix = 'VND-' . date('Ym');
+    $saleId = ($company === 'megafilmes' ? 'mfs-' : 'mps-') . round(microtime(true) * 1000);
+    $prefix = ($company === 'megafilmes' ? 'MFV-' : 'VND-') . date('Ym');
     $stmtSeq = $db->prepare("SELECT COUNT(*) FROM megaprint_sales WHERE code LIKE ?");
     $stmtSeq->execute(["{$prefix}%"]);
     $seq = (int)$stmtSeq->fetchColumn() + 1;
@@ -905,11 +1136,11 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
 
     $stmtInsS = $db->prepare("
         INSERT INTO megaprint_sales (
-            id, code, quote_id, client_id, client_name, client_phone, seller_name,
+            id, company, code, quote_id, client_id, client_name, client_phone, seller_name,
             sale_date, delivery_date, items_json, total, paid_amount, payment_status,
             production_status, sale_type, notes, art_url
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     ");
 
@@ -921,6 +1152,7 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
 
     $stmtInsS->execute([
         $saleId,
+        $company,
         $saleCode,
         $quoteId,
         $quote['client_id'],
@@ -1060,17 +1292,20 @@ if ($method === 'POST' && $action === 'delete_sale') {
 if ($method === 'POST' && $action === 'save_item') {
     $user = requireAuth();
     $data = json_decode(file_get_contents('php://input'), true);
+    $company = resolveCommercialCompany($user, $data);
     if (!$data || empty($data['name'])) jsonError('Nome do item é obrigatório.', 422);
 
-    $id = !empty($data['id']) ? $data['id'] : 'mpi-' . round(microtime(true) * 1000);
+    $idPrefix = $company === 'megafilmes' ? 'mfi-' : 'mpi-';
+    $id = !empty($data['id']) ? $data['id'] : $idPrefix . round(microtime(true) * 1000);
 
     $stmt = $db->prepare("
         INSERT INTO megaprint_items (
-            id, name, type, calc_type, category, price, cost, unit_label, min_m2, description, stock_qty, active
+            id, company, name, type, calc_type, category, price, cost, unit_label, min_m2, description, stock_qty, active
         ) VALUES (
-            :id, :name, :type, :calc_type, :category, :price, :cost, :unit_label, :min_m2, :description, :stock_qty, :active
+            :id, :company, :name, :type, :calc_type, :category, :price, :cost, :unit_label, :min_m2, :description, :stock_qty, :active
         )
         ON DUPLICATE KEY UPDATE
+            company = VALUES(company),
             name = VALUES(name),
             type = VALUES(type),
             calc_type = VALUES(calc_type),
@@ -1086,20 +1321,21 @@ if ($method === 'POST' && $action === 'save_item') {
 
     $stmt->execute([
         ':id' => $id,
+        ':company' => $company,
         ':name' => trim($data['name']),
-        ':type' => $data['type'] ?? 'product',
+        ':type' => $data['type'] ?? ($company === 'megafilmes' ? 'service' : 'product'),
         ':calc_type' => $data['calc_type'] ?? 'unit',
-        ':category' => $data['category'] ?? 'Impressão',
+        ':category' => $data['category'] ?? ($company === 'megafilmes' ? 'Filmagem & Vídeo' : 'Impressão'),
         ':price' => (float)($data['price'] ?? 0),
         ':cost' => (float)($data['cost'] ?? 0),
-        ':unit_label' => $data['unit_label'] ?? 'un',
+        ':unit_label' => $data['unit_label'] ?? ($company === 'megafilmes' ? 'serviço' : 'un'),
         ':min_m2' => (float)($data['min_m2'] ?? 0),
         ':description' => $data['description'] ?? '',
         ':stock_qty' => (int)($data['stock_qty'] ?? 0),
         ':active' => isset($data['active']) ? (int)$data['active'] : 1
     ]);
 
-    jsonResponse(['success' => true, 'id' => $id, 'message' => 'Item salvo com sucesso!']);
+    jsonResponse(['success' => true, 'id' => $id, 'company' => $company, 'message' => 'Item salvo com sucesso!']);
 }
 
 // 9. EXCLUIR ITEM (POST ?action=delete_item)
@@ -1119,14 +1355,17 @@ if ($method === 'POST' && $action === 'delete_item') {
 if ($method === 'POST' && $action === 'save_client') {
     $user = requireAuth();
     $data = json_decode(file_get_contents('php://input'), true);
+    $company = resolveCommercialCompany($user, $data);
     if (!$data || empty($data['name'])) jsonError('Nome do cliente é obrigatório.', 422);
 
-    $id = !empty($data['id']) ? $data['id'] : 'mpc-' . round(microtime(true) * 1000);
+    $idPrefix = $company === 'megafilmes' ? 'mfc-' : 'mpc-';
+    $id = !empty($data['id']) ? $data['id'] : $idPrefix . round(microtime(true) * 1000);
 
     $stmt = $db->prepare("
-        INSERT INTO megaprint_clients (id, name, cpf_cnpj, phone, email, address, notes)
-        VALUES (:id, :name, :cpf_cnpj, :phone, :email, :address, :notes)
+        INSERT INTO megaprint_clients (id, company, name, cpf_cnpj, phone, email, address, notes)
+        VALUES (:id, :company, :name, :cpf_cnpj, :phone, :email, :address, :notes)
         ON DUPLICATE KEY UPDATE
+            company = VALUES(company),
             name = VALUES(name),
             cpf_cnpj = VALUES(cpf_cnpj),
             phone = VALUES(phone),
@@ -1137,6 +1376,7 @@ if ($method === 'POST' && $action === 'save_client') {
 
     $stmt->execute([
         ':id' => $id,
+        ':company' => $company,
         ':name' => trim($data['name']),
         ':cpf_cnpj' => $data['cpf_cnpj'] ?? null,
         ':phone' => $data['phone'] ?? null,
@@ -1145,7 +1385,7 @@ if ($method === 'POST' && $action === 'save_client') {
         ':notes' => $data['notes'] ?? null
     ]);
 
-    jsonResponse(['success' => true, 'id' => $id, 'message' => 'Cliente salvo com sucesso!']);
+    jsonResponse(['success' => true, 'id' => $id, 'company' => $company, 'message' => 'Cliente salvo com sucesso!']);
 }
 
 // 12. EXCLUIR CLIENTE (POST ?action=delete_client) - Administradores, Gestores e Colaboradores Mega Print
@@ -1185,9 +1425,17 @@ if ($method === 'POST' && $action === 'delete_client') {
 // 11. CARGA / RESTAURAÇÃO DO CATÁLOGO PADRÃO (POST ?action=seed_default_items)
 if ($method === 'POST' && $action === 'seed_default_items') {
     $user = requireAuth();
-    seedDefaultMegaPrintItems($db, true);
+    $data = json_decode(file_get_contents('php://input'), true) ?: [];
+    $company = resolveCommercialCompany($user, $data);
 
-    $stmtI = $db->query("SELECT * FROM megaprint_items WHERE active = 1 ORDER BY category ASC, name ASC");
+    if ($company === 'megafilmes') {
+        seedDefaultMegaFilmesItems($db, true);
+    } else {
+        seedDefaultMegaPrintItems($db, true);
+    }
+
+    $stmtI = $db->prepare("SELECT * FROM megaprint_items WHERE active = 1 AND company = ? ORDER BY category ASC, name ASC");
+    $stmtI->execute([$company]);
     $items = $stmtI->fetchAll(PDO::FETCH_ASSOC);
     foreach ($items as &$it) {
         $it['price'] = (float)$it['price'];
@@ -1199,6 +1447,7 @@ if ($method === 'POST' && $action === 'seed_default_items') {
 
     jsonResponse([
         'success' => true,
+        'company' => $company,
         'message' => 'Catálogo oficial de produtos e serviços inserido com sucesso no banco de dados!',
         'count' => count($items),
         'items' => $items
@@ -1209,24 +1458,26 @@ if ($method === 'POST' && $action === 'seed_default_items') {
 if ($method === 'POST' && $action === 'save_purchase') {
     $user = requireAuth();
     $data = json_decode(file_get_contents('php://input'), true);
+    $company = resolveCommercialCompany($user, $data);
     if (!$data || empty($data['material_name'])) {
         jsonError('Nome do material comprado é obrigatório.', 422);
     }
 
-    $id = !empty($data['id']) ? $data['id'] : 'mpp-' . round(microtime(true) * 1000);
+    $id = !empty($data['id']) ? $data['id'] : ($company === 'megafilmes' ? 'mfp-' : 'mpp-') . round(microtime(true) * 1000);
     $purchaseDate = !empty($data['purchase_date']) ? $data['purchase_date'] : date('Y-m-d');
     $qty = (float)($data['quantity_bought'] ?? 0);
     $totalCost = (float)($data['total_cost'] ?? 0);
 
     $stmt = $db->prepare("
         INSERT INTO megaprint_purchases (
-            id, item_id, material_name, category, supplier, purchase_date,
+            id, company, item_id, material_name, category, supplier, purchase_date,
             unit_type, quantity_bought, total_cost, invoice_code, notes, created_by
         ) VALUES (
-            :id, :item_id, :material_name, :category, :supplier, :purchase_date,
+            :id, :company, :item_id, :material_name, :category, :supplier, :purchase_date,
             :unit_type, :quantity_bought, :total_cost, :invoice_code, :notes, :created_by
         )
         ON DUPLICATE KEY UPDATE
+            company = VALUES(company),
             item_id = VALUES(item_id),
             material_name = VALUES(material_name),
             category = VALUES(category),
@@ -1241,6 +1492,7 @@ if ($method === 'POST' && $action === 'save_purchase') {
 
     $stmt->execute([
         ':id' => $id,
+        ':company' => $company,
         ':item_id' => !empty($data['item_id']) ? $data['item_id'] : null,
         ':material_name' => trim($data['material_name']),
         ':category' => !empty($data['category']) ? trim($data['category']) : 'Outros Serviços',
@@ -1254,7 +1506,7 @@ if ($method === 'POST' && $action === 'save_purchase') {
         ':created_by' => $user['name'] ?? ($user['username'] ?? 'Gestor'),
     ]);
 
-    jsonResponse(['success' => true, 'id' => $id, 'message' => 'Compra de material registrada com sucesso!']);
+    jsonResponse(['success' => true, 'id' => $id, 'company' => $company, 'message' => 'Compra de material registrada com sucesso!']);
 }
 
 // 14. EXCLUIR COMPRA DE MATERIAL (POST ?action=delete_purchase)
