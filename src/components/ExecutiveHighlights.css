@@ -1,0 +1,241 @@
+/* ==========================================================================
+   ESTILOS EXECUTIVOS BLINDADOS (MODULARES — INDEPENDENTES DE App.css)
+   1. Destaques permanentes dos 3 botões do Header (Aluguéis, Mega Print, Central ADM)
+   2. Destaque no botão "+ Nova Locação"
+   3. Alinhamento uniforme dos botões nos cards de Equipamento
+   4. Quebra de linha e contenção dos botões nos cards de Locações & Reservas
+   ========================================================================== */
+
+/* 1. HEADER — ALUGUÉIS [ACERVO] */
+.tab-btn-rentals {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24) 0%, rgba(180, 83, 9, 0.16) 100%) !important;
+  border: 1.5px solid rgba(245, 158, 11, 0.75) !important;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.24), inset 0 1px 0 rgba(254, 243, 199, 0.2) !important;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+
+.tab-btn-rentals .tab-label {
+  color: #fef3c7 !important;
+  font-weight: 800 !important;
+}
+
+.tab-btn-rentals .tab-icon-box {
+  background: rgba(245, 158, 11, 0.28) !important;
+  color: #fde68a !important;
+  border: 1px solid rgba(251, 191, 36, 0.5) !important;
+}
+
+.tab-badge-rentals {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  color: #0f172a !important;
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.4) !important;
+}
+
+.tab-btn-rentals:hover {
+  transform: translateY(-1px) !important;
+  border-color: #fbbf24 !important;
+  box-shadow: 0 4px 22px rgba(245, 158, 11, 0.42) !important;
+}
+
+.tab-btn-rentals.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%) !important;
+  border-color: #fde68a !important;
+  box-shadow: 0 4px 24px rgba(245, 158, 11, 0.52) !important;
+}
+
+.tab-btn-rentals.active .tab-label {
+  color: #0f172a !important;
+  font-weight: 900 !important;
+}
+
+.tab-btn-rentals.active .tab-icon-box {
+  background: rgba(15, 23, 42, 0.22) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.3) !important;
+}
+
+.tab-btn-rentals.active .tab-badge-rentals {
+  background: #0f172a !important;
+  color: #fbbf24 !important;
+}
+
+/* HEADER — MEGA PRINT [VENDAS] */
+.tab-btn-megaprint {
+  box-shadow: 0 0 18px rgba(0, 174, 239, 0.26), 0 0 12px rgba(236, 0, 140, 0.2) !important;
+  border: 1.5px solid rgba(56, 189, 248, 0.65) !important;
+}
+
+.tab-btn-megaprint::before {
+  opacity: 0.26;
+  filter: blur(7px);
+}
+
+.tab-btn-megaprint .tab-label {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+/* HEADER — CENTRAL ADM [GESTÃO] */
+.tab-btn-admin {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22) 0%, rgba(5, 150, 105, 0.14) 100%) !important;
+  border: 1.5px solid rgba(52, 211, 153, 0.7) !important;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.22), inset 0 1px 0 rgba(167, 243, 208, 0.18) !important;
+  transition: transform 0.18s ease, box-shadow 0.2s ease !important;
+}
+
+.tab-btn-admin .tab-label {
+  color: #d1fae5 !important;
+  font-weight: 800 !important;
+}
+
+.tab-btn-admin .tab-icon-box {
+  background: rgba(16, 185, 129, 0.25) !important;
+  color: #6ee7b7 !important;
+  border: 1px solid rgba(52, 211, 153, 0.45) !important;
+}
+
+.tab-badge-admin {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  color: #022c22 !important;
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+}
+
+.tab-btn-admin:hover {
+  transform: translateY(-1px) !important;
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 4px 22px rgba(16, 185, 129, 0.4) !important;
+}
+
+.tab-btn-admin.active {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+  border-color: #fde68a !important;
+  box-shadow: 0 4px 22px rgba(245, 158, 11, 0.48) !important;
+}
+
+.tab-btn-admin.active .tab-label {
+  color: #0f172a !important;
+  font-weight: 900 !important;
+}
+
+.tab-btn-admin.active .tab-badge-admin {
+  background: #0f172a !important;
+  color: #fbbf24 !important;
+}
+
+/* 2. ALUGUÉIS — DESTAQUE NO BOTÃO "+ NOVA LOCAÇÃO" */
+.erm-tab-btn.erm-tab-btn-new-rental {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  border: 1.5px solid #34d399 !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease !important;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental svg {
+  color: #ffffff !important;
+  stroke-width: 2.6;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental:hover {
+  transform: translateY(-1px) !important;
+  filter: brightness(1.08);
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.52) !important;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental.is-active {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+  border-color: #a7f3d0 !important;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35), 0 6px 24px rgba(16, 185, 129, 0.55) !important;
+}
+
+.erm-tab-btn.erm-tab-btn-new-rental .cart-badge {
+  background: #064e3b !important;
+  color: #a7f3d0 !important;
+  font-weight: 800 !important;
+}
+
+/* 3. CARDS DE EQUIPAMENTO — BOTÕES UNIFORMES NA BASE */
+.equip-card-actions {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin-top: auto !important;
+  padding-top: 8px !important;
+  align-items: stretch !important;
+}
+
+.equip-card-actions button {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  padding: 0 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  font-size: 0.78rem !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+
+/* 4. CARDS DE LOCAÇÕES & RESERVAS — BOTÕES SEMPRE DENTRO DO CARD */
+.erm-rental-card {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+.erc-actions-bar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.erc-actions-bar > button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  flex: 0 1 auto !important;
+  max-width: 100% !important;
+  min-height: 34px !important;
+  padding: 6px 11px !important;
+  font-size: 0.78rem !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+
+.erc-actions-bar > .erc-btn-delete {
+  margin-left: 0 !important;
+}
+
+@media (max-width: 768px) {
+  .erc-actions-bar > button {
+    flex: 1 1 calc(50% - 8px) !important;
+    white-space: normal !important;
+    text-align: center !important;
+  }
+
+  .erc-actions-bar > .btn-activate-reservation,
+  .erc-actions-bar > .btn-checkin {
+    flex: 1 1 100% !important;
+  }
+}

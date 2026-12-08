@@ -67,6 +67,7 @@ import NotificationsCenter, { isMegaPrintNotification, isNotificationVisibleForU
 import SendMessageModal from './components/SendMessageModal';
 import MegaAssistant from './components/mega/MegaAssistant';
 import './components/MapViewportFix.css';
+import './components/ExecutiveHighlights.css';
 import { registerDialogListener, confirmDialog, alertDialog } from './utils/dialog';
 import { normalizeMissionMultiEditors } from './utils/postProduction';
 import { MP_COMPANY_ROLES } from './utils/megaPrintGamification';
