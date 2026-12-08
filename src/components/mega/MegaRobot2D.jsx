@@ -131,9 +131,16 @@ export default function MegaRobot2D({ expression = 'idle', size = 156, track = t
       typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const target = { x: 0, y: 0 };
     const cur = { x: 0, y: 0 };
+    let lastPointerTime = performance.now();
+    let idleAct = null;
+    let lastIdleActType = '';
+    let nextIdleActIn = 4.2 + Math.random() * 2.5;
 
     const onPointer = (e) => {
       if (!track) return;
+      lastPointerTime = performance.now();
+      idleAct = null;
+      nextIdleActIn = 4.0 + Math.random() * 3.5;
       const el = rootRef.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
@@ -157,10 +164,79 @@ export default function MegaRobot2D({ expression = 'idle', size = 156, track = t
       const s = stateRef.current;
       const root = rootRef.current;
 
+      const idleSec = (now - lastPointerTime) / 1000;
+      let effX = target.x;
+      let effY = target.y;
+      let extraTiltZ = 0;
+      let drowsySquint = 0;
+
+      if (s.expr === 'idle' && !reduce && idleSec > 3.5) {
+        if (!idleAct) {
+          nextIdleActIn -= dt;
+          if (nextIdleActIn <= 0) {
+            const pool =
+              idleSec > 75
+                ? ['drowsy_nod', 'drowsy_nod', 'look_front', 'look_left_arm', 'look_right_arm', 'wink']
+                : ['look_left_arm', 'look_right_arm', 'wink', 'look_front', 'drowsy_nod', 'curious_glance'];
+            const filtered = pool.filter((p) => p !== lastIdleActType);
+            const pick = filtered[Math.floor(Math.random() * filtered.length)] || 'look_front';
+            lastIdleActType = pick;
+            const durs = { look_left_arm: 2.6, look_right_arm: 2.6, wink: 1.5, look_front: 2.4, curious_glance: 2.2, drowsy_nod: 3.3 };
+            idleAct = { type: pick, elapsed: 0, duration: durs[pick] || 2.4, dir: Math.random() > 0.5 ? 1 : -1 };
+          }
+        } else {
+          idleAct.elapsed += dt;
+          const p = idleAct.elapsed / idleAct.duration;
+          if (p >= 1) {
+            idleAct = null;
+            nextIdleActIn = 3.5 + Math.random() * 4.2;
+          } else if (idleAct.type === 'look_left_arm') {
+            effX = -0.82;
+            effY = 0.72;
+            extraTiltZ = -5;
+          } else if (idleAct.type === 'look_right_arm') {
+            effX = 0.82;
+            effY = 0.72;
+            extraTiltZ = 5;
+          } else if (idleAct.type === 'wink') {
+            effX = 0;
+            effY = -0.05;
+            extraTiltZ = 6 * idleAct.dir;
+            if (p > 0.2 && p < 0.65) drowsySquint = 0.68;
+          } else if (idleAct.type === 'look_front') {
+            effX = 0;
+            effY = 0;
+            extraTiltZ = Math.sin(p * Math.PI) * 4 * idleAct.dir;
+          } else if (idleAct.type === 'curious_glance') {
+            effX = 0.68 * idleAct.dir;
+            effY = -0.45;
+            extraTiltZ = 4.5 * idleAct.dir;
+          } else if (idleAct.type === 'drowsy_nod') {
+            if (p < 0.64) {
+              const k = Math.sin((p / 0.64) * (Math.PI * 0.5));
+              effX = 0;
+              effY = 0.55 * k;
+              drowsySquint = k * 0.72;
+              extraTiltZ = -6 * k;
+            } else if (p < 0.82) {
+              const k = 1 - (p - 0.64) / 0.18;
+              effX = 0;
+              effY = -0.2 * k;
+              extraTiltZ = 4 * k;
+            } else {
+              effX = 0;
+              effY = 0;
+            }
+          }
+        }
+      } else if (s.expr !== 'idle') {
+        idleAct = null;
+      }
+
       const scale = (track ? s.trackScale : 0) * (reduce ? 0.35 : 1);
-      const followRate = 1 - Math.exp(-9 * dt);
-      cur.x = lerp(cur.x, target.x * scale, followRate);
-      cur.y = lerp(cur.y, target.y * scale, followRate);
+      const followRate = 1 - Math.exp(-(idleAct ? 6.5 : 9) * dt);
+      cur.x = lerp(cur.x, effX * scale, followRate);
+      cur.y = lerp(cur.y, effY * scale, followRate);
 
       const widthPx = root?.clientWidth || size;
       const k = widthPx / s.baseW;
@@ -169,7 +245,7 @@ export default function MegaRobot2D({ expression = 'idle', size = 156, track = t
         tiltRef.current.style.transform =
           `perspective(720px) rotateY(${(cur.x * 15).toFixed(2)}deg) ` +
           `rotateX(${(-cur.y * 10).toFixed(2)}deg) ` +
-          `rotateZ(${(cur.x * 3.5).toFixed(2)}deg) ` +
+          `rotateZ(${(cur.x * 3.5 + extraTiltZ).toFixed(2)}deg) ` +
           `translate(${(cur.x * 4 * k).toFixed(2)}px, ${(cur.y * 2.5 * k).toFixed(2)}px)`;
       }
 
@@ -187,7 +263,8 @@ export default function MegaRobot2D({ expression = 'idle', size = 156, track = t
           blinkTimer = 2.8 + Math.random() * 2.6;
         }
       }
-      const scaleY = s.expr === 'sleep' ? 1 : Math.max(0.1, 1 - Math.sin(blinkProgress) * 0.9);
+      const blinkSquint = Math.sin(blinkProgress) * 0.9;
+      const scaleY = s.expr === 'sleep' ? 1 : Math.max(0.1, 1 - Math.max(blinkSquint, drowsySquint));
       const blinkTransform = `scaleY(${scaleY.toFixed(3)})`;
       blinkNodesRef.current.forEach((node) => {
         if (node) node.style.transform = blinkTransform;

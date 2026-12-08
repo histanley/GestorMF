@@ -16,7 +16,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /* ---------- Desenha o rosto LED no canvas do visor curvo (512x320) ---------- */
-function drawVisorFace(ctx, expr, lookX, lookY, blinkAmt, time) {
+function drawVisorFace(ctx, expr, lookX, lookY, blinkAmt, time, idleState = null) {
   const W = 512;
   const H = 320;
 
@@ -266,11 +266,36 @@ function drawVisorFace(ctx, expr, lookX, lookY, blinkAmt, time) {
       break;
 
     case 'idle':
-    default:
-      drawOvalEye(lx, ey, 26, 33);
-      drawOvalEye(rx, ey, 26, 33);
-      drawSmile(false);
+    default: {
+      const winkSide = idleState?.winkSide || null;
+      const drowsyAmt = idleState?.drowsyAmt || 0;
+      if (winkSide === 'left') {
+        drawHappyArc(lx, ey + 2, 26, 16);
+        drawOvalEye(rx, ey, 26, 33);
+        drawSmile(true);
+      } else if (winkSide === 'right') {
+        drawOvalEye(lx, ey, 26, 33);
+        drawHappyArc(rx, ey + 2, 26, 16);
+        drawSmile(true);
+      } else if (drowsyAmt > 0.05) {
+        // Olhos ficando pesados / quase pegando no sono
+        const h = Math.max(5, 33 * (1 - drowsyAmt * 0.78));
+        ctx.beginPath();
+        ctx.ellipse(lx, ey + drowsyAmt * 10, 26, h, 0, 0, Math.PI * 2);
+        ctx.ellipse(rx, ey + drowsyAmt * 10, 26, h, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.lineWidth = 7.5;
+        ctx.moveTo(cx - 14, cy + 44);
+        ctx.quadraticCurveTo(cx, cy + 48 - drowsyAmt * 4, cx + 14, cy + 44);
+        ctx.stroke();
+      } else {
+        drawOvalEye(lx, ey, 26, 33);
+        drawOvalEye(rx, ey, 26, 33);
+        drawSmile(false);
+      }
       break;
+    }
   }
 
   ctx.restore();
@@ -838,9 +863,18 @@ function MegaRobot3D({ expression = 'idle', size = 156, track = true, className 
       typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const targetLook = { x: 0, y: 0 };
     const curLook = { x: 0, y: 0 };
+    let lastPointerTime = performance.now();
+
+    // Motor de micro-animações espontâneas quando o mouse fica parado
+    let idleAct = null; // { type, elapsed, duration, dir }
+    let lastIdleActType = '';
+    let nextIdleActIn = 4.2 + Math.random() * 2.5;
 
     const onPointer = (e) => {
       if (!track) return;
+      lastPointerTime = performance.now();
+      idleAct = null;
+      nextIdleActIn = 4.0 + Math.random() * 3.5;
       const rect = container.getBoundingClientRect();
       const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.42;
@@ -874,11 +908,111 @@ function MegaRobot3D({ expression = 'idle', size = 156, track = true, className 
       const expr = exprRef.current || 'idle';
       const meta = MEGA_EXPRESSIONS[expr] || MEGA_EXPRESSIONS.idle;
 
+      // ==================== MOVIMENTOS ESPONTÂNEOS EM INATIVIDADE ====================
+      const idleSec = (performance.now() - lastPointerTime) / 1000;
+      let effTargetX = targetLook.x;
+      let effTargetY = targetLook.y;
+      let idleHeadBiasX = 0;
+      let idleHeadBiasZ = 0;
+      let idleWinkSide = null;
+      let idleDrowsyAmt = 0;
+      let idleArmPose = null;
+
+      if (expr === 'idle' && !reduceMotion && idleSec > 3.5) {
+        if (!idleAct) {
+          nextIdleActIn -= dt;
+          if (nextIdleActIn <= 0) {
+            // Conforme se aproxima dos 3 minutos, "quase pegar no sono" fica mais frequente
+            const pool =
+              idleSec > 75
+                ? ['drowsy_nod', 'drowsy_nod', 'look_front', 'look_left_arm', 'look_right_arm', 'wink_left', 'wink_right']
+                : ['look_left_arm', 'look_right_arm', 'wink_left', 'wink_right', 'look_front', 'drowsy_nod', 'curious_glance'];
+            const filtered = pool.filter((p) => p !== lastIdleActType);
+            const pick = filtered[Math.floor(Math.random() * filtered.length)] || 'look_front';
+            lastIdleActType = pick;
+            const durations = {
+              look_left_arm: 2.7,
+              look_right_arm: 2.7,
+              wink_left: 1.55,
+              wink_right: 1.55,
+              look_front: 2.4,
+              curious_glance: 2.3,
+              drowsy_nod: 3.4,
+            };
+            idleAct = {
+              type: pick,
+              elapsed: 0,
+              duration: durations[pick] || 2.4,
+              dir: Math.random() > 0.5 ? 1 : -1,
+            };
+          }
+        } else {
+          idleAct.elapsed += dt;
+          const p = idleAct.elapsed / idleAct.duration;
+          if (p >= 1) {
+            idleAct = null;
+            nextIdleActIn = 3.5 + Math.random() * 4.2;
+          } else if (idleAct.type === 'look_left_arm') {
+            // Olha para o próprio braço esquerdo e mexe a mãozinha
+            effTargetX = -0.82;
+            effTargetY = 0.72;
+            idleHeadBiasZ = 0.14;
+            idleArmPose = { side: 'left', phase: p };
+          } else if (idleAct.type === 'look_right_arm') {
+            // Olha para o próprio braço direito e mexe a mãozinha
+            effTargetX = 0.82;
+            effTargetY = 0.72;
+            idleHeadBiasZ = -0.14;
+            idleArmPose = { side: 'right', phase: p };
+          } else if (idleAct.type === 'wink_left' || idleAct.type === 'wink_right') {
+            // Olha direto para o usuário e dá uma piscadinha simpática com um olho só
+            effTargetX = 0;
+            effTargetY = -0.05;
+            idleHeadBiasZ = idleAct.type === 'wink_left' ? -0.13 : 0.13;
+            if (p > 0.16 && p < 0.78) {
+              idleWinkSide = idleAct.type === 'wink_left' ? 'left' : 'right';
+            }
+          } else if (idleAct.type === 'look_front') {
+            // Olha direto para frente conferindo o usuário
+            effTargetX = 0;
+            effTargetY = 0;
+            idleHeadBiasZ = Math.sin(p * Math.PI) * 0.09 * idleAct.dir;
+          } else if (idleAct.type === 'curious_glance') {
+            // Olhadinha curiosa para o alto/lado
+            effTargetX = 0.65 * idleAct.dir;
+            effTargetY = -0.45;
+            idleHeadBiasZ = -0.1 * idleAct.dir;
+          } else if (idleAct.type === 'drowsy_nod') {
+            // Quase pega no sono (cabeça caindo e olhos fechando) e depois dá um sustinho acordando!
+            if (p < 0.64) {
+              const k = Math.sin((p / 0.64) * (Math.PI * 0.5));
+              effTargetX = 0;
+              effTargetY = 0.35 * k;
+              idleDrowsyAmt = k * 0.92;
+              idleHeadBiasX = 0.34 * k;
+              idleHeadBiasZ = -0.14 * k;
+            } else if (p < 0.82) {
+              // Susto leve acordando!
+              const k = 1 - (p - 0.64) / 0.18;
+              effTargetX = 0;
+              effTargetY = -0.12 * k;
+              idleHeadBiasX = -0.12 * k;
+              idleHeadBiasZ = 0.08 * k;
+            } else {
+              effTargetX = 0;
+              effTargetY = 0;
+            }
+          }
+        }
+      } else if (expr !== 'idle') {
+        idleAct = null;
+      }
+
       // Suavização do olhar
       const scale = (meta.trackScale ?? 1) * (reduceMotion ? 0.35 : 1);
-      const followRate = 1 - Math.exp(-8.5 * dt);
-      curLook.x = lerp(curLook.x, targetLook.x * scale, followRate);
-      curLook.y = lerp(curLook.y, targetLook.y * scale, followRate);
+      const followRate = 1 - Math.exp(-(idleAct ? 6.5 : 8.5) * dt);
+      curLook.x = lerp(curLook.x, effTargetX * scale, followRate);
+      curLook.y = lerp(curLook.y, effTargetY * scale, followRate);
 
       // Piscada natural
       blinkTimer -= dt;
@@ -889,10 +1023,13 @@ function MegaRobot3D({ expression = 'idle', size = 156, track = true, className 
           blinkTimer = 2.8 + Math.random() * 2.8;
         }
       }
-      const blinkAmt = expr === 'sleep' ? 1 : Math.sin(blinkProgress);
+      const blinkAmt = expr === 'sleep' ? 1 : idleWinkSide || idleDrowsyAmt > 0.2 ? 0 : Math.sin(blinkProgress);
 
       // Atualiza textura LED do visor
-      drawVisorFace(faceCtx, expr, curLook.x, curLook.y, blinkAmt, t);
+      drawVisorFace(faceCtx, expr, curLook.x, curLook.y, blinkAmt, t, {
+        winkSide: idleWinkSide,
+        drowsyAmt: idleDrowsyAmt,
+      });
       faceTex.needsUpdate = true;
 
       // Cor da antena
@@ -943,8 +1080,8 @@ function MegaRobot3D({ expression = 'idle', size = 156, track = true, className 
       }
 
       const targetHeadY = curLook.x * 0.56;
-      const targetHeadX = curLook.y * 0.36 + headBiasX;
-      const targetHeadZ = -curLook.x * 0.12 + headBiasZ;
+      const targetHeadX = curLook.y * 0.36 + headBiasX + idleHeadBiasX;
+      const targetHeadZ = -curLook.x * 0.12 + headBiasZ + idleHeadBiasZ;
 
       headGroup.rotation.y = lerp(headGroup.rotation.y, targetHeadY, 0.18);
       headGroup.rotation.x = lerp(headGroup.rotation.x, targetHeadX, 0.18);
@@ -1024,6 +1161,23 @@ function MegaRobot3D({ expression = 'idle', size = 156, track = true, className 
         lRz = 0.4;
         rRx = -1.05;
         rRz = 0.95;
+      } else if (idleArmPose) {
+        const w = Math.sin(idleArmPose.phase * Math.PI * 3) * 0.22;
+        if (idleArmPose.side === 'left') {
+          lRx = -1.05 + w * 0.5;
+          lRz = -0.68 + w;
+        } else {
+          rRx = -1.05 + w * 0.5;
+          rRz = 0.68 - w;
+        }
+      } else if (idleWinkSide) {
+        if (idleWinkSide === 'left') {
+          lRx = -0.6;
+          lRz = -0.85;
+        } else {
+          rRx = -0.6;
+          rRz = 0.85;
+        }
       }
 
       leftArmPivot.rotation.x = lerp(leftArmPivot.rotation.x, lRx, 0.16);
