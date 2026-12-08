@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Send, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { X, Send, ArrowUpRight, RotateCcw, Moon } from 'lucide-react';
 import MegaRobot from './MegaRobot';
 import { MEGA_EXPRESSIONS } from './megaExpressions';
 import { apiGetMegaStatus, apiSendMegaChat } from '../../utils/api';
@@ -83,18 +83,44 @@ function getContextualSuggestions(activeTab, role) {
 
 export default function MegaAssistant({
   currentUser,
-  placement = 'header',
+  placement = 'floating',
   avatarModel = 'model1',
   activeTab = 'map',
   onNavigateTab = null,
   onNewMission = null,
+  open: controlledOpen,
+  onOpenChange = null,
+  messages: controlledMessages,
+  onMessagesChange = null,
+  standbyMode = false,
+  onRestInHeader = null,
+  onWakeFromStandby = null,
 }) {
-  const [open, setOpen] = useState(false);
-  const [expression, setExpression] = useState('hello');
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = useCallback(
+    (next) => {
+      const val = typeof next === 'function' ? next(open) : next;
+      if (onOpenChange) onOpenChange(val);
+      else setInternalOpen(val);
+    },
+    [open, onOpenChange]
+  );
+
+  const [expression, setExpression] = useState(standbyMode ? 'sleep' : 'hello');
   const [bubble, setBubble] = useState('');
   const [isCompactMobile, setIsCompactMobile] = useState(detectCompactMobile);
 
-  const [messages, setMessages] = useState([]);
+  const [internalMessages, setInternalMessages] = useState([]);
+  const messages = controlledMessages !== undefined ? controlledMessages : internalMessages;
+  const setMessages = useCallback(
+    (updater) => {
+      if (onMessagesChange) onMessagesChange(updater);
+      else setInternalMessages(updater);
+    },
+    [onMessagesChange]
+  );
+
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [status, setStatus] = useState({ loaded: false, online: true, configured: true, usedToday: 0, dailyLimit: 0 });
@@ -115,10 +141,10 @@ export default function MegaAssistant({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Garante apenas 1 instância ativa: header no desktop, floating no mobile/APK
+  // Garante apenas 1 instância ativa: header apenas no desktop; floating funciona no desktop e mobile/APK
   const shouldRender =
     Boolean(currentUser) &&
-    (placement === 'floating-mobile' ? isCompactMobile : placement === 'header' ? !isCompactMobile : true);
+    (placement === 'header' ? !isCompactMobile : placement === 'floating-mobile' ? isCompactMobile : true);
 
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
@@ -140,9 +166,17 @@ export default function MegaAssistant({
     }
   }, []);
 
-  // Saudação inicial (ou dormindo se offline)
+  // Saudação inicial (ou dormindo se standby/offline)
   useEffect(() => {
     if (!shouldRender) return undefined;
+    if (standbyMode) {
+      showExpression('sleep', 0, 'Estou descansando aqui em cima. Clique quando precisar!');
+      const tHide = setTimeout(() => setBubble(''), 4200);
+      return () => {
+        clearTimeout(tHide);
+        clearTimers();
+      };
+    }
     const t = setTimeout(() => {
       if (status.loaded && !status.online) {
         showExpression('sleep', 0);
@@ -154,11 +188,11 @@ export default function MegaAssistant({
       clearTimeout(t);
       clearTimers();
     };
-  }, [shouldRender, userName, showExpression]);
+  }, [shouldRender, standbyMode, userName, showExpression]);
 
   // Verifica status inicial ao montar e revalida ao abrir quando estiver descansando
   useEffect(() => {
-    if (!shouldRender) return undefined;
+    if (!shouldRender || standbyMode) return undefined;
     if (status.loaded && (!open || status.online)) return undefined;
     let cancelled = false;
     apiGetMegaStatus()
@@ -184,11 +218,11 @@ export default function MegaAssistant({
     return () => {
       cancelled = true;
     };
-  }, [shouldRender, open, status.loaded, status.online, showExpression]);
+  }, [shouldRender, standbyMode, open, status.loaded, status.online, showExpression]);
 
-  // Dorme após inatividade e acorda ao movimentar (se estiver descansando/offline, permanece dormindo)
+  // Dorme após inatividade e acorda ao movimentar (em standby ou offline, permanece dormindo)
   useEffect(() => {
-    if (!shouldRender) return undefined;
+    if (!shouldRender || standbyMode) return undefined;
     const onActivity = () => {
       lastActivity.current = Date.now();
       if (!status.online) return;
@@ -210,18 +244,18 @@ export default function MegaAssistant({
       window.removeEventListener('pointermove', onActivity);
       window.removeEventListener('keydown', onActivity);
     };
-  }, [open, isSending, shouldRender, status.online]);
+  }, [open, isSending, shouldRender, standbyMode, status.online]);
 
   // Volta ao normal depois de acordar
   useEffect(() => {
-    if (!shouldRender) return undefined;
+    if (!shouldRender || standbyMode) return undefined;
     if (!status.online) return undefined;
     if (expression === 'alert' && !bubble && !open) {
       const t = setTimeout(() => setExpression('idle'), 1800);
       return () => clearTimeout(t);
     }
     return undefined;
-  }, [expression, bubble, open, shouldRender, status.online]);
+  }, [expression, bubble, open, shouldRender, standbyMode, status.online]);
 
   // Auto-scroll e foco no input quando abrir ou chegar mensagem
   useEffect(() => {
@@ -345,6 +379,10 @@ export default function MegaAssistant({
   const isHeader = placement === 'header';
 
   const toggle = () => {
+    if (standbyMode && typeof onWakeFromStandby === 'function') {
+      onWakeFromStandby();
+      return;
+    }
     setOpen((v) => {
       const next = !v;
       if (!status.online) showExpression('sleep', 0);
@@ -355,19 +393,20 @@ export default function MegaAssistant({
   };
 
   return (
-    <div className={`mega-assistant ${isHeader ? 'is-header' : 'is-floating'} ${open ? 'is-open' : ''}`}>
+    <div className={`mega-assistant ${isHeader ? 'is-header' : 'is-floating'} ${standbyMode ? 'is-standby' : ''} ${open ? 'is-open' : ''}`}>
       <button
         type="button"
         className={`mega-fab ${isHeader ? 'is-header' : ''}`}
         onClick={toggle}
-        aria-label="Abrir assistente Mega"
+        title={standbyMode ? 'Mega em standby • Clique para chamar' : 'Conversar com a Mega'}
+        aria-label={standbyMode ? 'Chamar assistente Mega' : 'Abrir assistente Mega'}
       >
-        <MegaRobot model={avatarModel} expression={expression} size={isHeader ? 88 : 138} />
+        <MegaRobot model={avatarModel} expression={standbyMode ? 'sleep' : expression} size={isHeader ? 88 : 138} />
       </button>
 
       {!open && bubble && <div className={`mega-tooltip ${isHeader ? 'is-header' : ''}`}>{bubble}</div>}
 
-      {open && (
+      {open && !standbyMode && (
         <section className={`mega-panel ${isHeader ? 'is-header' : ''}`} role="dialog" aria-label="Assistente Mega">
           <header className="mega-panel-header">
             <div className="mega-panel-title">
@@ -472,6 +511,20 @@ export default function MegaAssistant({
               </div>
             )}
           </div>
+
+          {!isCompactMobile && typeof onRestInHeader === 'function' && (
+            <div className="mega-rest-bar">
+              <button
+                type="button"
+                className="mega-rest-btn"
+                onClick={onRestInHeader}
+                title="Enviar a Mega para descansar em standby na barra superior"
+              >
+                <Moon size={13} />
+                <span>Está tudo bem, pode descansar</span>
+              </button>
+            </div>
+          )}
 
           <form className="mega-panel-footer" onSubmit={handleFormSubmit}>
             <input

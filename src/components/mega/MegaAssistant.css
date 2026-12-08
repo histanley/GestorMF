@@ -287,6 +287,66 @@
   line-height: 1.4;
 }
 
+.mega-rest-bar {
+  padding: 7px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  justify-content: center;
+}
+
+.mega-rest-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.65);
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.mega-rest-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  transform: translateY(-1px);
+}
+
+.mega-assistant.is-standby .mega-fab.is-header {
+  opacity: 0.92;
+}
+
+.mega-assistant.is-standby .mega-fab.is-header:hover {
+  opacity: 1;
+}
+
+body.light-theme .mega-rest-bar,
+[data-theme="light"] .mega-rest-bar {
+  background: #f8fafc;
+  border-top-color: #e2e8f0;
+}
+
+body.light-theme .mega-rest-btn,
+[data-theme="light"] .mega-rest-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+body.light-theme .mega-rest-btn:hover,
+[data-theme="light"] .mega-rest-btn:hover {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
 body.light-theme .mega-msg.is-mega,
 [data-theme="light"] .mega-msg.is-mega {
   background: #eff6ff;

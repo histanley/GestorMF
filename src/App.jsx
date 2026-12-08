@@ -231,6 +231,20 @@ export default function App() {
 
   // Estado de Navegação de Abas: 'map' (Mapa), 'board' (Tabela de Serviço), 'vehicles' (Viaturas), 'teams' (Equipes), 'rentals' (Aluguéis), 'megaprint' (Mega Print Comercial)
   const [activeTab, setActiveTab] = useState('map');
+  // Posição da Assistente Mega no desktop: 'floating' (canto inferior direito ao iniciar) | 'header' (standby na barra de boas-vindas)
+  const [megaDockMode, setMegaDockMode] = useState('floating');
+  const [megaChatOpen, setMegaChatOpen] = useState(false);
+  const [megaMessages, setMegaMessages] = useState([]);
+
+  const handleSendMegaToStandby = () => {
+    setMegaChatOpen(false);
+    setMegaDockMode('header');
+  };
+
+  const handleWakeMegaFromHeader = () => {
+    setMegaDockMode('floating');
+    setMegaChatOpen(true);
+  };
 
   // Estado do Tema (Modo Escuro / Modo Claro) persistente no LocalStorage
   const [theme, setTheme] = useState(() => {
@@ -4208,6 +4222,8 @@ export default function App() {
             currentUser={currentUser}
             userRole={userRole}
             megaAvatarModel={settings?.megaAvatarModel || 'model1'}
+            megaDockMode={megaDockMode}
+            onWakeMegaFromHeader={handleWakeMegaFromHeader}
             missions={missions}
             members={members}
             vehicles={vehicles}
@@ -4810,15 +4826,22 @@ export default function App() {
           )}
         </nav>
       )}
-      {/* Mega: assistente 3D (no mobile/APK onde a barra de boas-vindas fica oculta) */}
-      <MegaAssistant
-        currentUser={currentUser}
-        placement="floating-mobile"
-        avatarModel={settings?.megaAvatarModel || 'model1'}
-        activeTab={activeTab}
-        onNavigateTab={(tab) => setActiveTab(tab)}
-        onNewMission={canManageFleetAndTeams ? () => handleOpenNewMission() : null}
-      />
+      {/* Mega: assistente flutuante no canto inferior direito (desktop quando ativa + sempre no mobile/APK) */}
+      {(megaDockMode === 'floating' || deviceInfo.type !== 'desktop') && (
+        <MegaAssistant
+          currentUser={currentUser}
+          placement={megaDockMode === 'floating' ? 'floating' : 'floating-mobile'}
+          avatarModel={settings?.megaAvatarModel || 'model1'}
+          activeTab={activeTab}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+          onNewMission={canManageFleetAndTeams ? () => handleOpenNewMission() : null}
+          open={megaChatOpen}
+          onOpenChange={setMegaChatOpen}
+          messages={megaMessages}
+          onMessagesChange={setMegaMessages}
+          onRestInHeader={handleSendMegaToStandby}
+        />
+      )}
       {/* Modal e Diálogo Global de Confirmação & Alertas Modernos */}
       <ConfirmModal dialog={activeDialog} onClose={() => setActiveDialog(null)} />
     </div>

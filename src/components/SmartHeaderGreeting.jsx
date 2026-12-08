@@ -147,6 +147,8 @@ export default function SmartHeaderGreeting({
   isMegaPrintOnly = false,
   megaPrintStats = null,
   megaAvatarModel = 'model1',
+  megaDockMode = 'floating',
+  onWakeMegaFromHeader = null,
 }) {
   // Ocultar em celulares (iOS e Android / Telas Mobile)
   const [isMobileDevice, setIsMobileDevice] = useState(() => {
@@ -700,17 +702,21 @@ export default function SmartHeaderGreeting({
           )}
         </div>
 
-        {/* EXTREMA DIREITA: ASSISTENTE 3D MEGA */}
-        <div className="sh-mega-slot">
-          <MegaAssistant
-            currentUser={currentUser}
-            placement="header"
-            avatarModel={megaAvatarModel}
-            activeTab={activeTab}
-            onNavigateTab={onNavigateTab}
-            onNewMission={onNewMission}
-          />
-        </div>
+        {/* EXTREMA DIREITA: ASSISTENTE MEGA EM STANDBY (QUANDO ENVIADA PARA DESCANSAR) */}
+        {megaDockMode === 'header' && (
+          <div className="sh-mega-slot">
+            <MegaAssistant
+              currentUser={currentUser}
+              placement="header"
+              avatarModel={megaAvatarModel}
+              activeTab={activeTab}
+              onNavigateTab={onNavigateTab}
+              onNewMission={onNewMission}
+              standbyMode
+              onWakeFromStandby={onWakeMegaFromHeader}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
