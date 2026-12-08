@@ -6,7 +6,7 @@ import { apiGetMegaStatus, apiSendMegaChat } from '../../utils/api';
 import systemIcon from '../../assets/favicon.png';
 import './MegaAssistant.css';
 
-const SLEEP_AFTER_MS = 90 * 1000;
+const SLEEP_AFTER_MS = 3 * 60 * 1000; // 3 minutos sem atividade do mouse/teclado
 
 function firstName(user) {
   const n = String(user?.name || '').trim();
@@ -107,7 +107,7 @@ export default function MegaAssistant({
     [open, onOpenChange]
   );
 
-  const [expression, setExpression] = useState(standbyMode ? 'sleep' : 'hello');
+  const [expression, setExpression] = useState(standbyMode ? 'ok' : 'hello');
   const [bubble, setBubble] = useState('');
   const [isCompactMobile, setIsCompactMobile] = useState(detectCompactMobile);
 
@@ -166,14 +166,12 @@ export default function MegaAssistant({
     }
   }, []);
 
-  // Saudação inicial (ou dormindo se standby/offline)
+  // Saudação inicial (acordada em ambas as posições; só dorme se offline ou após 3 min de inatividade)
   useEffect(() => {
     if (!shouldRender) return undefined;
     if (standbyMode) {
-      showExpression('sleep', 0, 'Estou descansando aqui em cima. Clique quando precisar!');
-      const tHide = setTimeout(() => setBubble(''), 4200);
+      showExpression('ok', 4200, 'Fico por aqui em cima! Clique quando precisar.');
       return () => {
-        clearTimeout(tHide);
         clearTimers();
       };
     }
@@ -192,7 +190,7 @@ export default function MegaAssistant({
 
   // Verifica status inicial ao montar e revalida ao abrir quando estiver descansando
   useEffect(() => {
-    if (!shouldRender || standbyMode) return undefined;
+    if (!shouldRender) return undefined;
     if (status.loaded && (!open || status.online)) return undefined;
     let cancelled = false;
     apiGetMegaStatus()
@@ -218,11 +216,11 @@ export default function MegaAssistant({
     return () => {
       cancelled = true;
     };
-  }, [shouldRender, standbyMode, open, status.loaded, status.online, showExpression]);
+  }, [shouldRender, open, status.loaded, status.online, showExpression]);
 
-  // Dorme após inatividade e acorda ao movimentar (em standby ou offline, permanece dormindo)
+  // Dorme após 3 minutos sem atividade do mouse/teclado (em qualquer posição) e acorda ao movimentar
   useEffect(() => {
-    if (!shouldRender || standbyMode) return undefined;
+    if (!shouldRender) return undefined;
     const onActivity = () => {
       lastActivity.current = Date.now();
       if (!status.online) return;
@@ -244,18 +242,18 @@ export default function MegaAssistant({
       window.removeEventListener('pointermove', onActivity);
       window.removeEventListener('keydown', onActivity);
     };
-  }, [open, isSending, shouldRender, standbyMode, status.online]);
+  }, [open, isSending, shouldRender, status.online]);
 
   // Volta ao normal depois de acordar
   useEffect(() => {
-    if (!shouldRender || standbyMode) return undefined;
+    if (!shouldRender) return undefined;
     if (!status.online) return undefined;
     if (expression === 'alert' && !bubble && !open) {
       const t = setTimeout(() => setExpression('idle'), 1800);
       return () => clearTimeout(t);
     }
     return undefined;
-  }, [expression, bubble, open, shouldRender, standbyMode, status.online]);
+  }, [expression, bubble, open, shouldRender, status.online]);
 
   // Auto-scroll e foco no input quando abrir ou chegar mensagem
   useEffect(() => {
@@ -398,10 +396,10 @@ export default function MegaAssistant({
         type="button"
         className={`mega-fab ${isHeader ? 'is-header' : ''}`}
         onClick={toggle}
-        title={standbyMode ? 'Mega em standby • Clique para chamar' : 'Conversar com a Mega'}
+        title={standbyMode ? 'Clique para chamar a Mega' : 'Conversar com a Mega'}
         aria-label={standbyMode ? 'Chamar assistente Mega' : 'Abrir assistente Mega'}
       >
-        <MegaRobot model={avatarModel} expression={standbyMode ? 'sleep' : expression} size={isHeader ? 88 : 138} />
+        <MegaRobot model={avatarModel} expression={expression} size={isHeader ? 88 : 138} />
       </button>
 
       {!open && bubble && <div className={`mega-tooltip ${isHeader ? 'is-header' : ''}`}>{bubble}</div>}
