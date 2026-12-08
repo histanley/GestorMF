@@ -305,12 +305,12 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           <div className="rc-doc-header-official rc-doc-header-megaprint">
             <div className="rc-header-logo-col rc-header-logo-col-megaprint">
               <img
-                src={isMegaFilmes ? '/logo-light.png' : '/assets/megaprint-logo-light.png?v=20261130_4'}
+                src={isMegaFilmes ? '/assets/megafilmes-logo-light.png' : '/assets/megaprint-logo-light.png?v=20261130_4'}
                 alt={brandTitle}
                 className="rc-header-logo-img rc-header-logo-img-megaprint"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
-                  e.currentTarget.src = isMegaFilmes ? '/logo.png' : '/assets/megaprint-logo.jpg';
+                  e.currentTarget.src = isMegaFilmes ? '/logo-light.png' : '/assets/megaprint-logo.jpg';
                 }}
               />
             </div>

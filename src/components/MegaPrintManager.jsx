@@ -1637,10 +1637,20 @@ export default function MegaPrintManager({
       <div className="megaprint-header">
         <div className="mp-header-left">
           {isMegaFilmes ? (
-            <div className="mf-logo-badge">
-              <Film size={18} />
-              <strong>MegaFilmes</strong>
-              <span>Audiovisual</span>
+            <div className="mp-logo-showcase is-megafilmes">
+              <div className="mp-logo-glow is-megafilmes" aria-hidden="true" />
+              <div className="mp-logo-frame is-megafilmes">
+                <img
+                  src="/assets/megafilmes-logo-dark.png"
+                  alt="Mega Filmes e Fotografia"
+                  className="mp-logo-img mp-logo-dark"
+                />
+                <img
+                  src="/assets/megafilmes-logo-light.png"
+                  alt="Mega Filmes e Fotografia"
+                  className="mp-logo-img mp-logo-light"
+                />
+              </div>
             </div>
           ) : (
             <div className="mp-logo-showcase">
