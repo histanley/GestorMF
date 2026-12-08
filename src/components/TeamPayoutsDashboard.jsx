@@ -1449,6 +1449,17 @@ export default function TeamPayoutsDashboard({
                   key={member.id}
                   className={`payout-member-card pmc-v2 ${memberIsPrint ? 'card-company-print' : 'card-company-filmes'} ${isPaid ? 'is-paid' : 'is-pending'} ${isExpanded ? 'is-expanded' : ''}`}
                 >
+                  {/* BOTÃO EXPANDIR / RECOLHER — FIXO NO TOPO DIREITO DO CARD */}
+                  <button
+                    type="button"
+                    className={`pmc-v2-expand-btn ${isExpanded ? 'is-open' : ''}`}
+                    onClick={() => toggleCardExpanded(member.id)}
+                    title={isExpanded ? 'Recolher detalhes' : 'Expandir detalhes do colaborador'}
+                    aria-expanded={isExpanded}
+                  >
+                    {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  </button>
+
                   {/* LINHA HORIZONTAL COMPACTA */}
                   <div className="pmc-compact-row" onClick={() => toggleCardExpanded(member.id)}>
                     {/* 1. Perfil + Distinção MegaFilmes / Mega Print */}
@@ -1464,15 +1475,16 @@ export default function TeamPayoutsDashboard({
                       </div>
                       <div className="pmc-v2-ident">
                         <div className="pmc-v2-name-line">
-                          <strong className="pmc-v2-name">{member.name}</strong>
+                          <strong className="pmc-v2-name" title={member.name}>{member.name}</strong>
+                        </div>
+                        <div className="pmc-v2-subline">
                           <span className={`pmc-company-pill ${memberIsPrint ? 'is-print' : 'is-filmes'}`}>
-                            {memberIsPrint ? <Printer size={10} /> : <Film size={10} />}
+                            {memberIsPrint ? <Printer size={9} /> : <Film size={9} />}
                             <span>{memberIsPrint ? 'Mega Print' : 'MegaFilmes'}</span>
                           </span>
-                        </div>
-                        <div className="pmc-v2-role-line">
-                          <span>{member.role}</span>
-                          <span className="pmc-v2-rate-mini">• {formatBRL(member.hourlyRate || 50)}/h</span>
+                          <span className="pmc-v2-role-text" title={`${member.role} • ${formatBRL(member.hourlyRate || 50)}/h`}>
+                            {member.role}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -1591,16 +1603,6 @@ export default function TeamPayoutsDashboard({
                       >
                         {isPaid ? <CheckCircle2 size={13} /> : <RotateCcw size={13} />}
                         <span>{isPaid ? 'Zeradas' : 'Zerar'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        className={`pmc-v2-expand-btn ${isExpanded ? 'is-open' : ''}`}
-                        onClick={() => toggleCardExpanded(member.id)}
-                        title={isExpanded ? 'Recolher detalhes' : 'Expandir detalhes do colaborador'}
-                        aria-expanded={isExpanded}
-                      >
-                        {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                       </button>
                     </div>
                   </div>
