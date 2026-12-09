@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import ConcludePostProductionModal from './ConcludePostProductionModal';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
+import MissionExpensesModal from './MissionExpensesModal';
 import {
   resolveMissionEditors,
   getMissionEditionDeliverySummary,
@@ -294,6 +295,8 @@ export default function CollaboratorSpace({
   // Check-in / Check-out em campo por missão (GPS obrigatório)
   const [checkpointBusyKey, setCheckpointBusyKey] = useState(null);
   const [localCheckpointsByMission, setLocalCheckpointsByMission] = useState({});
+  // Modal de Despesas & Imprevistos de Campo
+  const [expensesModalMission, setExpensesModalMission] = useState(null);
 
   // Captura GPS fresca automática sempre que abrir o modal de Solicitar Hora Extra
   useEffect(() => {
@@ -2396,6 +2399,23 @@ export default function CollaboratorSpace({
                         )}
                       </div>
 
+                      {/* Ação: Registrar Despesas / Gastos Imprevistos em Campo (Combustível, Alimentação, Medicamentos, etc.) */}
+                      {m.missionStatus !== 'Cancelada' && (
+                        <button
+                          type="button"
+                          className="cs-btn-expenses"
+                          onClick={() => setExpensesModalMission(m)}
+                          title="Informar gastos imprevistos na missão (combustível, alimentação, medicamentos, manutenção, etc.)"
+                        >
+                          <span>🧾 Despesas / Imprevistos</span>
+                          {m.expensesSummary?.count > 0 && (
+                            <span style={{ opacity: 0.92 }}>
+                              • {m.expensesSummary.count} ({formatBRL(m.expensesSummary.totalAmount)})
+                            </span>
+                          )}
+                        </button>
+                      )}
+
                       {/* Ação: Solicitar Horas Extras ou Prorrogar Retorno
                         Regra Oficial: Exclusivo para equipe em campo e SOMENTE quando a missão estiver acontecendo
                         e prestes a finalizar (15 min antes de finalizar).
@@ -3662,6 +3682,20 @@ export default function CollaboratorSpace({
             </div>
           </div>
         </div>
+      )}
+      {/* Modal de Despesas & Imprevistos de Campo */}
+      {expensesModalMission && (
+        <MissionExpensesModal
+          isOpen={Boolean(expensesModalMission)}
+          mission={expensesModalMission}
+          currentUser={currentUser}
+          myMember={myMember}
+          isAdminOrManager={false}
+          onClose={() => setExpensesModalMission(null)}
+          onExpensesChanged={() => {
+            if (onReloadMissions) onReloadMissions();
+          }}
+        />
       )}
     </div>
   );

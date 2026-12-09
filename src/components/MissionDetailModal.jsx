@@ -33,6 +33,7 @@ import {
   Trash2,
   ShieldCheck,
   Radio,
+  DollarSign,
 } from 'lucide-react';
 import {
   getMissionTotalKm,
@@ -54,6 +55,7 @@ import { normalizeRole } from '../utils/auth';
 import { apiGetMissionPresenceAudit, apiUpdateMissionPresenceRadius, apiHomologateMissionEndTime } from '../utils/api';
 import MissionHistoryModal from './MissionHistoryModal';
 import MissionWhatsAppShareModal from './MissionWhatsAppShareModal';
+import MissionExpensesModal from './MissionExpensesModal';
 import {
   resolveMissionEditors,
   getMissionEditionDeliverySummary,
@@ -100,6 +102,7 @@ export default function MissionDetailModal({
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
+  const [isExpensesOpen, setIsExpensesOpen] = useState(false);
   const [presenceAudit, setPresenceAudit] = useState(null);
   const [isLoadingAudit, setIsLoadingAudit] = useState(false);
   const [isSavingRadius, setIsSavingRadius] = useState(false);
@@ -1368,6 +1371,55 @@ export default function MissionDetailModal({
               </div>
             </div>
 
+            {/* 5.5 DESPESAS & IMPREVISTOS DE CAMPO (ADMIN/GESTOR E PARTICIPANTES DA MISSÃO) */}
+            {mission.missionStatus !== 'Cancelada' && (
+              <div className="mdm-section">
+                <div className="mdm-section-title" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <DollarSign size={15} style={{ color: '#f59e0b' }} />
+                    <span>Despesas &amp; Gastos Imprevistos em Campo</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="cs-btn-expenses"
+                    style={{ marginTop: 0 }}
+                    onClick={() => setIsExpensesOpen(true)}
+                  >
+                    <span>🧾 {mission.expensesSummary?.count > 0 ? `Ver / Gerenciar (${mission.expensesSummary.count})` : 'Lançar Despesa de Campo'}</span>
+                  </button>
+                </div>
+                {mission.expensesSummary?.count > 0 ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+                    <div className="mdm-route-stat">
+                      <span>Total Lançado</span>
+                      <strong style={{ color: '#fbbf24' }}>
+                        {(Number(mission.expensesSummary.totalAmount) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </strong>
+                      <small>{mission.expensesSummary.count} lançamento(s)</small>
+                    </div>
+                    <div className="mdm-route-stat">
+                      <span>A Reembolsar (Bolso)</span>
+                      <strong style={{ color: '#38bdf8' }}>
+                        {(Number(mission.expensesSummary.reimburseAmount) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </strong>
+                      <small>Pago pelo colaborador</small>
+                    </div>
+                    <div className="mdm-route-stat">
+                      <span>Pendentes de Revisão</span>
+                      <strong style={{ color: mission.expensesSummary.pendingCount > 0 ? '#f87171' : '#34d399' }}>
+                        {mission.expensesSummary.pendingCount || 0}
+                      </strong>
+                      <small>{mission.expensesSummary.pendingCount > 0 ? 'Aguardando aprovação' : 'Tudo revisado'}</small>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mdm-empty-box">
+                    Nenhum gasto imprevisto (combustível extra, alimentação, medicamentos, manutenção, etc.) registrado nesta missão.
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 6. AUDITORIA GPS DE PRESENÇA & SAÍDA (EXCLUSIVO ADMIN/GESTOR) */}
             {canEditMission && (
               <div className="mdm-section">
@@ -1869,6 +1921,16 @@ export default function MissionDetailModal({
           members={members}
           currentUser={currentUser}
           onClose={() => setIsWhatsAppOpen(false)}
+        />
+      )}
+      {/* Modal de Despesas & Imprevistos de Campo */}
+      {isExpensesOpen && (
+        <MissionExpensesModal
+          isOpen={isExpensesOpen}
+          mission={mission}
+          currentUser={currentUser}
+          isAdminOrManager={canEditMission}
+          onClose={() => setIsExpensesOpen(false)}
         />
       )}
     </>

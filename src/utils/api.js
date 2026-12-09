@@ -311,6 +311,32 @@ export async function apiRespondExtraHours({ missionId, requestId, decision = 'A
   });
 }
 
+export async function apiGetMissionExpenses(missionId = '') {
+  const qs = missionId ? `&missionId=${encodeURIComponent(missionId)}` : '';
+  return await apiRequest(`/missions.php?action=mission_expenses${qs}`);
+}
+
+export async function apiAddMissionExpense(payload) {
+  return await apiRequest('/missions.php?action=add_mission_expense', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function apiReviewMissionExpense({ expenseId, status, reviewNote = '' }) {
+  return await apiRequest('/missions.php?action=review_mission_expense', {
+    method: 'POST',
+    body: JSON.stringify({ expenseId, status, reviewNote }),
+  });
+}
+
+export async function apiDeleteMissionExpense({ expenseId }) {
+  return await apiRequest('/missions.php?action=delete_mission_expense', {
+    method: 'POST',
+    body: JSON.stringify({ expenseId }),
+  });
+}
+
 // ------------------------------------------------------------------------------
 // 3. VIATURAS (CRUD + AUDITORIA)
 // ------------------------------------------------------------------------------

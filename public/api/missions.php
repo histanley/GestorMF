@@ -391,6 +391,57 @@ if ($method === 'GET') {
         jsonResponse(['success' => true, 'audit' => $audit]);
     }
 
+    if ($getAction === 'mission_expenses') {
+        ensureMissionExpensesTable($db);
+        $missionId = trim($_GET['missionId'] ?? '');
+        $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
+        $isAdminOrMgr = in_array($roleUpper, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+
+        if ($missionId === '') {
+            if (!$isAdminOrMgr) {
+                jsonResponse(['success' => false, 'error' => 'ID da missão é obrigatório.'], 400);
+            }
+            $stmtExp = $db->query("SELECT * FROM mission_expenses ORDER BY created_at DESC LIMIT 300");
+            $rows = $stmtExp->fetchAll();
+        } else {
+            $stmtExp = $db->prepare("SELECT * FROM mission_expenses WHERE mission_id = ? ORDER BY created_at DESC");
+            $stmtExp->execute([$missionId]);
+            $rows = $stmtExp->fetchAll();
+        }
+
+        $expenses = array_map('formatMissionExpenseRow', $rows);
+        $totalAmount = 0.0;
+        $reimbursePending = 0.0;
+        $approvedAmount = 0.0;
+        $pendingCount = 0;
+        foreach ($expenses as $e) {
+            if ($e['status'] !== 'REJECTED') {
+                $totalAmount += $e['amount'];
+            }
+            if ($e['status'] === 'PENDING') {
+                $pendingCount++;
+            }
+            if ($e['status'] === 'APPROVED' || $e['status'] === 'REIMBURSED') {
+                $approvedAmount += $e['amount'];
+            }
+            if ($e['paidBy'] === 'collaborator' && in_array($e['status'], ['PENDING', 'APPROVED'], true)) {
+                $reimbursePending += $e['amount'];
+            }
+        }
+
+        jsonResponse([
+            'success' => true,
+            'expenses' => $expenses,
+            'summary' => [
+                'count' => count($expenses),
+                'pendingCount' => $pendingCount,
+                'totalAmount' => round($totalAmount, 2),
+                'approvedAmount' => round($approvedAmount, 2),
+                'reimbursePendingAmount' => round($reimbursePending, 2),
+            ],
+        ]);
+    }
+
     // Auto-finalização e atualização de status em tempo real baseado nos horários da escala
     try {
         $todayDate = date('Y-m-d');
@@ -533,7 +584,32 @@ if ($method === 'GET') {
         error_log('[GestorMF Presence Batch Error] ' . $eAuditBatch->getMessage());
     }
 
-    $missions = array_map(function ($m) use ($db, $presenceBatch, $canViewPresenceAudit) {
+    // Resumo leve de despesas/gastos imprevistos por missão (evita consultas N+1)
+    $expensesBatch = [];
+    try {
+        ensureMissionExpensesTable($db);
+        $stmtExpSum = $db->query("
+            SELECT mission_id,
+                   COUNT(*) AS cnt,
+                   SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending_cnt,
+                   SUM(CASE WHEN status != 'REJECTED' THEN amount ELSE 0 END) AS total_amount,
+                   SUM(CASE WHEN paid_by = 'collaborator' AND status IN ('PENDING', 'APPROVED') THEN amount ELSE 0 END) AS reimburse_amount
+            FROM mission_expenses
+            GROUP BY mission_id
+        ");
+        while ($er = $stmtExpSum->fetch()) {
+            $expensesBatch[$er['mission_id']] = [
+                'count' => (int) $er['cnt'],
+                'pendingCount' => (int) $er['pending_cnt'],
+                'totalAmount' => round((float) $er['total_amount'], 2),
+                'reimburseAmount' => round((float) $er['reimburse_amount'], 2),
+            ];
+        }
+    } catch (Exception $eExpBatch) {
+        error_log('[GestorMF Expenses Batch Error] ' . $eExpBatch->getMessage());
+    }
+
+    $missions = array_map(function ($m) use ($db, $presenceBatch, $canViewPresenceAudit, $expensesBatch) {
         $editorsDelivery = !empty($m['editors_delivery']) ? json_decode($m['editors_delivery'], true) : [];
         if (!is_array($editorsDelivery))
             $editorsDelivery = [];
@@ -785,6 +861,7 @@ if ($method === 'GET') {
             'closingHomologatedBy' => $m['closing_homologated_by'] ?? null,
             'presenceAuditSummary' => $canViewPresenceAudit ? ($presenceBatch['summaries'][$m['id']] ?? null) : null,
             'myPresence' => $presenceBatch['myPresence'][$m['id']] ?? null,
+            'expensesSummary' => $expensesBatch[$m['id']] ?? null,
             'createdAt' => $m['created_at'],
             'updatedAt' => $m['updated_at'],
             'createdBy' => $m['created_by'] ?? null,
@@ -960,6 +1037,252 @@ function checkRosterConflicts($db, $targetMissionId, $data)
 // SALVAR OU ATUALIZAR MISSÃO (POST / PUT)
 // ------------------------------------------------------------------------------
 $action = $_GET['action'] ?? '';
+
+// ==============================================================================
+// DESPESAS & GASTOS IMPREVISTOS EM MISSÃO (COMBUSTÍVEL, ALIMENTAÇÃO, SAÚDE, ETC.)
+// ==============================================================================
+function ensureMissionExpensesTable($db)
+{
+    runVersionedMigration($db, 'schema_mission_expenses_v1', function ($pdo) {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS mission_expenses (
+                id VARCHAR(64) PRIMARY KEY,
+                mission_id VARCHAR(64) NOT NULL,
+                member_id VARCHAR(64) NOT NULL,
+                member_name VARCHAR(191) NOT NULL DEFAULT '',
+                category VARCHAR(48) NOT NULL DEFAULT 'outros',
+                amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+                paid_by VARCHAR(32) NOT NULL DEFAULT 'collaborator',
+                payment_method VARCHAR(32) NOT NULL DEFAULT 'PIX',
+                description TEXT NULL,
+                receipt_image LONGTEXT NULL,
+                gps_lat DECIMAL(10, 7) NULL,
+                gps_lon DECIMAL(10, 7) NULL,
+                status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+                reviewed_by VARCHAR(120) NULL,
+                reviewed_at DATETIME NULL,
+                review_note TEXT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_me_mission (mission_id),
+                INDEX idx_me_member (member_id),
+                INDEX idx_me_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+    });
+}
+
+function formatMissionExpenseRow($r)
+{
+    return [
+        'id'            => $r['id'],
+        'missionId'     => $r['mission_id'],
+        'memberId'      => $r['member_id'],
+        'memberName'    => $r['member_name'] ?? '',
+        'category'      => $r['category'] ?? 'outros',
+        'amount'        => round((float) ($r['amount'] ?? 0), 2),
+        'paidBy'        => $r['paid_by'] ?? 'collaborator',
+        'paymentMethod' => $r['payment_method'] ?? 'PIX',
+        'description'   => $r['description'] ?? '',
+        'receiptImage'  => $r['receipt_image'] ?? null,
+        'gpsLat'        => isset($r['gps_lat']) && $r['gps_lat'] !== null ? (float) $r['gps_lat'] : null,
+        'gpsLon'        => isset($r['gps_lon']) && $r['gps_lon'] !== null ? (float) $r['gps_lon'] : null,
+        'status'        => $r['status'] ?? 'PENDING',
+        'reviewedBy'    => $r['reviewed_by'] ?? null,
+        'reviewedAt'    => $r['reviewed_at'] ?? null,
+        'reviewNote'    => $r['review_note'] ?? null,
+        'createdAt'     => $r['created_at'] ?? null,
+    ];
+}
+
+// REGISTRAR GASTO / DESPESA IMPREVISTA NA MISSÃO (QUALQUER INTEGRANTE DA MISSÃO OU ADMIN/GESTOR)
+if ($method === 'POST' && $action === 'add_mission_expense') {
+    $user = requireAuth();
+    $data = getJsonInput();
+    $missionId = trim($data['missionId'] ?? '');
+    $category = trim($data['category'] ?? 'outros');
+    $amount = round((float) ($data['amount'] ?? 0), 2);
+    $paidBy = in_array($data['paidBy'] ?? '', ['collaborator', 'company_card'], true) ? $data['paidBy'] : 'collaborator';
+    $paymentMethod = trim($data['paymentMethod'] ?? 'PIX');
+    $description = trim($data['description'] ?? '');
+    $receiptImage = !empty($data['receiptImage']) ? (string) $data['receiptImage'] : null;
+    $gpsLat = isset($data['gpsLat']) && is_numeric($data['gpsLat']) ? (float) $data['gpsLat'] : null;
+    $gpsLon = isset($data['gpsLon']) && is_numeric($data['gpsLon']) ? (float) $data['gpsLon'] : null;
+
+    if ($missionId === '') {
+        jsonResponse(['success' => false, 'error' => 'ID da missão é obrigatório.'], 400);
+    }
+    if ($amount <= 0) {
+        jsonResponse(['success' => false, 'error' => 'Informe um valor de despesa maior que zero.'], 422);
+    }
+    if ($receiptImage !== null && strlen($receiptImage) > 2500000) {
+        jsonResponse(['success' => false, 'error' => 'Imagem do comprovante muito grande (limite ~1.8MB).'], 422);
+    }
+
+    ensureMissionColumnsExist($db);
+    ensureMissionExpensesTable($db);
+
+    $stmtM = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+    $stmtM->execute([$missionId]);
+    $mRow = $stmtM->fetch();
+    if (!$mRow) {
+        jsonResponse(['success' => false, 'error' => 'Missão não encontrada.'], 404);
+    }
+
+    $memberInfo = resolveMissionMemberForUser($db, $user, $data['memberId'] ?? null);
+    $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
+    $isAdminOrMgr = in_array($roleUpper, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+
+    if (!$isAdminOrMgr) {
+        $participants = extractMissionParticipantIds($mRow);
+        if (!empty($participants) && !in_array((string) $memberInfo['id'], $participants, true)) {
+            jsonResponse(['success' => false, 'error' => 'Apenas colaboradores escalados nesta missão podem registrar despesas nela.'], 403);
+        }
+    }
+
+    $expId = 'mexp-' . bin2hex(random_bytes(6));
+    $initialStatus = $isAdminOrMgr ? 'APPROVED' : 'PENDING';
+    $reviewedBy = $isAdminOrMgr ? ($user['name'] ?? 'Administrador') : null;
+    $reviewedAt = $isAdminOrMgr ? date('Y-m-d H:i:s') : null;
+
+    $stmtIns = $db->prepare("
+        INSERT INTO mission_expenses (
+            id, mission_id, member_id, member_name, category, amount, paid_by, payment_method,
+            description, receipt_image, gps_lat, gps_lon, status, reviewed_by, reviewed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    $stmtIns->execute([
+        $expId,
+        $missionId,
+        $memberInfo['id'],
+        $memberInfo['name'],
+        $category,
+        $amount,
+        $paidBy,
+        $paymentMethod ?: 'PIX',
+        $description,
+        $receiptImage,
+        $gpsLat,
+        $gpsLon,
+        $initialStatus,
+        $reviewedBy,
+        $reviewedAt,
+    ]);
+
+    $catLabels = [
+        'combustivel' => 'Combustível Extra',
+        'alimentacao' => 'Alimentação / Lanche',
+        'medicamentos' => 'Medicamentos / Saúde',
+        'manutencao' => 'Manutenção / Borracharia',
+        'pedagio_estacionamento' => 'Estacionamento / Pedágio',
+        'hospedagem' => 'Hospedagem / Pernoite',
+        'materiais' => 'Materiais / Cabos / Pilhas',
+        'outros' => 'Imprevisto / Outros',
+    ];
+    $catName = $catLabels[$category] ?? ucfirst($category);
+    $amountFmt = 'R$ ' . number_format($amount, 2, ',', '.');
+    $paidByLabel = $paidBy === 'collaborator' ? 'Reembolsar colaborador' : 'Verba/Cartão da empresa';
+    $mCodeLabel = !empty($mRow['code']) ? "#{$mRow['code']}" : "#{$missionId}";
+
+    if (!$isAdminOrMgr) {
+        notifyAdminsAndManagersSystemMessage(
+            $db,
+            $user,
+            "🧾 Despesa de Campo: {$amountFmt} ({$mCodeLabel})",
+            "{$memberInfo['name']} registrou {$catName} ({$amountFmt} — {$paidByLabel}) na missão '{$mRow['description']}'. " . ($description ?: 'Sem observações.'),
+            'NORMAL',
+            'Despesas de Campo'
+        );
+    }
+
+    logAudit('MISSION_EXPENSE_ADD', 'MISSIONS', $missionId, "{$memberInfo['name']} lançou despesa de {$catName}: {$amountFmt} ({$paidByLabel}).", $user['id'], $user['name']);
+    bumpSyncVersion("mission_{$missionId}");
+
+    $stmtGet = $db->prepare("SELECT * FROM mission_expenses WHERE id = ? LIMIT 1");
+    $stmtGet->execute([$expId]);
+    $saved = $stmtGet->fetch();
+
+    jsonResponse([
+        'success' => true,
+        'expense' => $saved ? formatMissionExpenseRow($saved) : null,
+        'message' => "Despesa de {$amountFmt} ({$catName}) registrada com sucesso!",
+    ]);
+}
+
+// APROVAR, MARCAR REEMBOLSADO OU RECUSAR DESPESA DE CAMPO (ADMIN / GESTOR)
+if ($method === 'POST' && $action === 'review_mission_expense') {
+    $user = requireAuth(['ADMIN', 'MANAGER']);
+    $data = getJsonInput();
+    $expenseId = trim($data['expenseId'] ?? '');
+    $newStatus = strtoupper(trim($data['status'] ?? 'APPROVED'));
+    $reviewNote = trim($data['reviewNote'] ?? '');
+
+    if ($expenseId === '' || !in_array($newStatus, ['APPROVED', 'REIMBURSED', 'REJECTED', 'PENDING'], true)) {
+        jsonResponse(['success' => false, 'error' => 'Parâmetros inválidos para revisão da despesa.'], 400);
+    }
+
+    ensureMissionExpensesTable($db);
+    $stmtCur = $db->prepare("SELECT * FROM mission_expenses WHERE id = ? LIMIT 1");
+    $stmtCur->execute([$expenseId]);
+    $cur = $stmtCur->fetch();
+    if (!$cur) {
+        jsonResponse(['success' => false, 'error' => 'Despesa não encontrada.'], 404);
+    }
+
+    $stmtUp = $db->prepare("
+        UPDATE mission_expenses
+        SET status = ?, reviewed_by = ?, reviewed_at = ?, review_note = ?
+        WHERE id = ?
+    ");
+    $stmtUp->execute([$newStatus, $user['name'] ?? 'Administrador', date('Y-m-d H:i:s'), $reviewNote, $expenseId]);
+
+    logAudit('MISSION_EXPENSE_REVIEW', 'MISSIONS', $cur['mission_id'], "{$user['name']} alterou despesa {$expenseId} (R$ {$cur['amount']}) para {$newStatus}.", $user['id'], $user['name']);
+    bumpSyncVersion("mission_{$cur['mission_id']}");
+
+    $stmtGet = $db->prepare("SELECT * FROM mission_expenses WHERE id = ? LIMIT 1");
+    $stmtGet->execute([$expenseId]);
+    $updated = $stmtGet->fetch();
+
+    jsonResponse([
+        'success' => true,
+        'expense' => $updated ? formatMissionExpenseRow($updated) : null,
+        'message' => 'Status da despesa atualizado com sucesso!',
+    ]);
+}
+
+// EXCLUIR DESPESA DE CAMPO (DONO SE PENDENTE, OU ADMIN/GESTOR)
+if ($method === 'POST' && $action === 'delete_mission_expense') {
+    $user = requireAuth();
+    $data = getJsonInput();
+    $expenseId = trim($data['expenseId'] ?? '');
+
+    if ($expenseId === '') {
+        jsonResponse(['success' => false, 'error' => 'ID da despesa é obrigatório.'], 400);
+    }
+
+    ensureMissionExpensesTable($db);
+    $stmtCur = $db->prepare("SELECT * FROM mission_expenses WHERE id = ? LIMIT 1");
+    $stmtCur->execute([$expenseId]);
+    $cur = $stmtCur->fetch();
+    if (!$cur) {
+        jsonResponse(['success' => false, 'error' => 'Despesa não encontrada.'], 404);
+    }
+
+    $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
+    $isAdminOrMgr = in_array($roleUpper, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+    $memberInfo = resolveMissionMemberForUser($db, $user);
+
+    if (!$isAdminOrMgr) {
+        if ((string) $cur['member_id'] !== (string) $memberInfo['id'] || ($cur['status'] ?? '') !== 'PENDING') {
+            jsonResponse(['success' => false, 'error' => 'Você só pode excluir despesas pendentes lançadas por você.'], 403);
+        }
+    }
+
+    $db->prepare("DELETE FROM mission_expenses WHERE id = ?")->execute([$expenseId]);
+    logAudit('MISSION_EXPENSE_DELETE', 'MISSIONS', $cur['mission_id'], "{$user['name']} excluiu despesa {$expenseId} (R$ {$cur['amount']}).", $user['id'], $user['name']);
+    bumpSyncVersion("mission_{$cur['mission_id']}");
+
+    jsonResponse(['success' => true, 'message' => 'Despesa removida com sucesso.']);
+}
 
 // CHECK-IN / CHECK-OUT MANUAL NO LOCAL COM CAPTURA GPS OBRIGATÓRIA
 if ($method === 'POST' && $action === 'checkpoint') {
