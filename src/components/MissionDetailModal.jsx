@@ -444,7 +444,10 @@ export default function MissionDetailModal({
               <MapPin size={16} className="icon-accent" />
               <div>
                 <strong>{mission.locationName || 'Local da Missão'}</strong>
-                {mission.address && <span> — {mission.address}</span>}
+                {mission.address &&
+                  !String(mission.address).trim().toLowerCase().startsWith(String(mission.locationName || '').trim().toLowerCase()) && (
+                    <span> — {mission.address}</span>
+                  )}
               </div>
             </div>
           </div>
