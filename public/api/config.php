@@ -86,7 +86,7 @@ if (!empty($origin)) {
     }
 }
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token, X-GPS-Token');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
@@ -392,8 +392,14 @@ function revokeAllUserSessions($pdo, $userId) {
 }
 
 function getBearerOrCookieToken() {
-    $headers = getallheaders();
-    $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+    $headers = function_exists('getallheaders') ? getallheaders() : [];
+    $gpsToken = $headers['X-GPS-Token'] ?? $headers['x-gps-token'] ?? ($_SERVER['HTTP_X_GPS_TOKEN'] ?? '');
+    if (!empty($gpsToken) && preg_match('/^[a-f0-9]{16,128}$/i', trim($gpsToken))) {
+        return trim($gpsToken);
+    }
+    $authHeader = $headers['Authorization']
+        ?? $headers['authorization']
+        ?? ($_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
     if (preg_match('/Bearer\s+([a-f0-9]+)/i', $authHeader, $matches)) {
         return $matches[1];
     }

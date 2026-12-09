@@ -589,6 +589,10 @@ export async function apiStopGpsLocation(memberId) {
   });
 }
 
+export async function apiGetBackgroundGpsCredentials() {
+  return await apiRequest('/gps.php?action=bg_credentials');
+}
+
 export async function apiGetActiveGpsLocations() {
   return await apiRequest('/gps.php?action=active');
 }

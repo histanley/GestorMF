@@ -112,6 +112,7 @@ import {
   apiSyncUsers,
   apiSendGpsLocation,
   apiStopGpsLocation,
+  apiGetBackgroundGpsCredentials,
   apiGetMessages,
   apiSendMessage,
   apiMarkMessageRead,
@@ -2114,33 +2115,70 @@ export default function App() {
       return;
     }
 
-    const token = getAuthToken();
+    let cancelled = false;
     const apiBase = typeof window !== 'undefined' && window.location?.origin?.startsWith('https://')
       ? `${window.location.origin}/api/gps.php`
       : 'https://gestormf.shop/api/gps.php';
 
-    startNativeBackgroundMissionTracking({
-      apiUrl: apiBase,
-      authToken: token || '',
-      missionTitle: activeBgMission.description || activeBgMission.locationName || '',
-      onPosition: (pos) => {
-        if (!pos?.coords) return;
-        const { latitude, longitude, accuracy } = pos.coords;
-        setLastGpsCoords({ lat: latitude, lon: longitude });
-        setGpsAccuracy(accuracy);
-        lastGpsCoordsRef.current = { lat: latitude, lon: longitude };
-        gpsAccuracyRef.current = accuracy;
-        setGpsPermissionState('granted');
-      },
-      onError: (err) => {
-        if (err && (err.code === 'NOT_AUTHORIZED' || err.code === 'PERMISSION_DENIED')) {
-          setGpsPermissionState('denied');
+    (async () => {
+      let bgToken = getAuthToken() || '';
+      let bgCsrf = '';
+      try {
+        const credRes = await apiGetBackgroundGpsCredentials();
+        if (credRes && credRes.success && credRes.token) {
+          bgToken = credRes.token;
+          bgCsrf = credRes.csrfToken || '';
         }
-      },
-    });
+      } catch (e) {
+        console.warn('[GPS BG] Não foi possível obter credenciais nativas:', e);
+      }
+
+      if (cancelled) return;
+
+      await startNativeBackgroundMissionTracking({
+        apiUrl: apiBase,
+        authToken: bgToken,
+        csrfToken: bgCsrf,
+        missionTitle: activeBgMission.description || activeBgMission.locationName || '',
+        onPosition: (pos) => {
+          if (!pos?.coords) return;
+          const { latitude, longitude, speed, heading, accuracy } = pos.coords;
+          setLastGpsCoords({ lat: latitude, lon: longitude });
+          setGpsAccuracy(accuracy);
+          lastGpsCoordsRef.current = { lat: latitude, lon: longitude };
+          gpsAccuracyRef.current = accuracy;
+          setGpsPermissionState('granted');
+
+          // Fallback JS caso a WebView esteja acordada e o último envio tenha passado de 20s
+          if (Date.now() - lastGpsSentTimeRef.current >= 20000) {
+            lastGpsSentTimeRef.current = Date.now();
+            apiSendGpsLocation({
+              memberId: currentUser.memberId || currentUser.id,
+              memberName: currentUser.name,
+              missionId: activeBgMission.id,
+              lat: latitude,
+              lon: longitude,
+              speed: Math.max(0, Number(speed) || 0),
+              heading: Math.max(0, Number(heading) || 0),
+              accuracy: Math.max(0, Number(accuracy) || 0),
+              battery: batteryLevelRef.current,
+              deviceType: 'native_mobile',
+              platform: getAppPlatform(),
+              isActive: true,
+              capturedAt: pos.timestamp ? new Date(pos.timestamp).toISOString() : new Date().toISOString(),
+            }).catch(() => {});
+          }
+        },
+        onError: (err) => {
+          if (err && (err.code === 'NOT_AUTHORIZED' || err.code === 'PERMISSION_DENIED')) {
+            setGpsPermissionState('denied');
+          }
+        },
+      });
+    })();
 
     return () => {
-      // Ao desmontar (logout), encerra o serviço nativo em segundo plano
+      cancelled = true;
     };
   }, [activeBgMission?.id, activeBgMission?.description, currentUser?.id]);
 

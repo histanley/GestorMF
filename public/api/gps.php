@@ -460,6 +460,26 @@ if ($method === 'POST') {
 }
 
 // ------------------------------------------------------------------------------
+// CREDENCIAIS PARA POST NATIVO EM SEGUNDO PLANO (GET ?action=bg_credentials)
+// Permite que o serviço nativo Android/iOS autentique POSTs com a tela bloqueada
+// ------------------------------------------------------------------------------
+if ($method === 'GET' && $action === 'bg_credentials') {
+    $user = requireAuth();
+    $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
+    if ($roleUpper === 'ADMIN' || $roleUpper === 'ADMINISTRADOR') {
+        jsonResponse(['success' => true, 'tracked' => false, 'token' => '', 'csrfToken' => '']);
+    }
+    $sessionToken = getBearerOrCookieToken();
+    $csrfToken = $sessionToken ? generateCsrfToken($sessionToken) : '';
+    jsonResponse([
+        'success'   => true,
+        'tracked'   => true,
+        'token'     => $sessionToken ?: '',
+        'csrfToken' => $csrfToken,
+    ]);
+}
+
+// ------------------------------------------------------------------------------
 // CONSULTAR POSIÇÕES ATIVAS PARA O MAPA DA CENTRAL (GET - EXCLUSIVO ADMIN)
 // ------------------------------------------------------------------------------
 if ($method === 'GET') {

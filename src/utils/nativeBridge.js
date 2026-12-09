@@ -292,23 +292,30 @@ export async function flushOfflineGpsQueue(senderFunction) {
 export async function startNativeBackgroundMissionTracking({
   apiUrl = 'https://gestormf.shop/api/gps.php',
   authToken = '',
+  csrfToken = '',
   missionTitle = '',
   onPosition = null,
   onError = null,
 } = {}) {
   if (!isNativeApp()) return false;
 
+  const headers = authToken
+    ? {
+        Authorization: `Bearer ${authToken}`,
+        'X-GPS-Token': authToken,
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+        'Content-Type': 'application/json',
+      }
+    : undefined;
+
   try {
     if (bgTrackingActive) {
-      if (authToken) {
-        await BackgroundGeolocation.updateHeaders({
-          headers: { Authorization: `Bearer ${authToken}` },
-        }).catch(() => {});
+      if (headers) {
+        await BackgroundGeolocation.updateHeaders({ headers }).catch(() => {});
       }
       return true;
     }
 
-    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : undefined;
     const subtitle = missionTitle
       ? `Missão ativa: ${missionTitle} • Auditoria GPS`
       : 'Rastreamento GPS ativo para auditoria de presença da missão.';
