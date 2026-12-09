@@ -42,6 +42,7 @@ import MissionDetailModal from './MissionDetailModal';
 import SalaryAdvancesModal from './SalaryAdvancesModal';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
 import PayrollOfficialStatementModal from './PayrollOfficialStatementModal';
+import PaymentHistoryModal from './PaymentHistoryModal';
 import './TeamPayoutsCards.css';
 import { apiGetPayouts, apiSavePayout, apiRecordPayoutPayment, apiDeletePayoutPayment, apiGetSalaryAdvances } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
@@ -160,7 +161,7 @@ export default function TeamPayoutsDashboard({
           }));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => { active = false; };
   }, [calendarMonthInfo.prevKey, selectedMonth]);
 
@@ -199,6 +200,7 @@ export default function TeamPayoutsDashboard({
   const [paymentMethodInput, setPaymentMethodInput] = useState('PIX');
   const [paymentNoteInput, setPaymentNoteInput] = useState('');
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+  const [isPaymentHistoryOpen, setIsPaymentHistoryOpen] = useState(false);
   const [companyFilter, setCompanyFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // all, pendente, pago
   const [searchTerm, setSearchTerm] = useState('');
@@ -503,8 +505,8 @@ export default function TeamPayoutsDashboard({
             itemAmount = customRate !== null ? customRate : 0;
             extraFormulaText = isTotem
               ? (isTotemOffHours
-                  ? `📸 Totem fora do expediente: R$ ${itemAmount.toFixed(2)}`
-                  : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)')
+                ? `📸 Totem fora do expediente: R$ ${itemAmount.toFixed(2)}`
+                : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)')
               : `Cachê / Valor fixo acordado: R$ ${itemAmount.toFixed(2)}`;
 
             const isPostClosureDay5 = m._cycleOrigin === 'post_closure_day5';
@@ -1442,6 +1444,16 @@ export default function TeamPayoutsDashboard({
 
           <button
             type="button"
+            className="btn-payout-history"
+            onClick={() => setIsPaymentHistoryOpen(true)}
+            title="Ver histórico geral de todos os pagamentos realizados à equipe"
+          >
+            <Clock size={15} />
+            <span>Histórico de Pagamentos</span>
+          </button>
+
+          <button
+            type="button"
             className="btn-payout-print"
             onClick={() => setIsPayrollOfficialModalOpen(true)}
             title="Abrir folha de pagamento consolidada timbrada com download em PDF e WhatsApp"
@@ -1466,9 +1478,9 @@ export default function TeamPayoutsDashboard({
             <span className="psc-sub">
               {summaryTotals.totalVales > 0 || summaryTotals.totalSaldoAnterior > 0
                 ? [
-                    summaryTotals.totalSaldoAnterior > 0 ? `Inclui Saldo Ant.: +${formatBRL(summaryTotals.totalSaldoAnterior)}` : null,
-                    summaryTotals.totalVales > 0 ? `Vales: -${formatBRL(summaryTotals.totalVales)}` : null,
-                  ].filter(Boolean).join(' • ')
+                  summaryTotals.totalSaldoAnterior > 0 ? `Inclui Saldo Ant.: +${formatBRL(summaryTotals.totalSaldoAnterior)}` : null,
+                  summaryTotals.totalVales > 0 ? `Vales: -${formatBRL(summaryTotals.totalVales)}` : null,
+                ].filter(Boolean).join(' • ')
                 : 'Soma de todas as diárias e horas'}
             </span>
           </div>
@@ -2273,8 +2285,8 @@ export default function TeamPayoutsDashboard({
                           {isPaidStmt
                             ? 'Total Quitado'
                             : isNeg
-                            ? 'Saldo Devedor'
-                            : (viewingStatementMember.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar' : 'Total Líquido')}
+                              ? 'Saldo Devedor'
+                              : (viewingStatementMember.totalAdvancesAmount > 0 ? 'Saldo Líquido a Pagar' : 'Total Líquido')}
                         </span>
                         <strong className={`ssb-val ${isPaidStmt ? 'text-green' : isNeg ? 'text-rose' : 'text-gold'}`}>
                           {formatBRL(netVal)}
@@ -2892,6 +2904,14 @@ export default function TeamPayoutsDashboard({
         />
       )}
 
+      {/* Modal de Histórico Geral de Pagamentos (Diretoria) */}
+      <PaymentHistoryModal
+        isOpen={isPaymentHistoryOpen}
+        mode="admin"
+        initialMonth="all"
+        onClose={() => setIsPaymentHistoryOpen(false)}
+      />
+
       {/* Modal de Pagamento ao Colaborador (Total ou Parcial com Saldo Remanescente) */}
       {payingMember && (() => {
         const netTotal = Number((payingMember.netAmount ?? payingMember.totalAmount ?? 0).toFixed(2));
@@ -3008,8 +3028,8 @@ export default function TeamPayoutsDashboard({
                         {isSubmittingPayment
                           ? 'Registrando...'
                           : willSettleFull
-                          ? `Quitar Saldo (${formatBRL(typedVal)})`
-                          : `Registrar Parcial (${formatBRL(typedVal)})`}
+                            ? `Quitar Saldo (${formatBRL(typedVal)})`
+                            : `Registrar Parcial (${formatBRL(typedVal)})`}
                       </span>
                     </button>
                   </div>

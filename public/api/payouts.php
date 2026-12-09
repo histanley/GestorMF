@@ -55,18 +55,159 @@ function formatPayoutClosureRow($r) {
     ];
 }
 
-// GET /api/payouts.php?month=YYYY-MM (SEG-03: Isolamento financeiro por perfil)
+// GET /api/payouts.php?month=YYYY-MM ou ?action=history (SEG-03: Isolamento financeiro por perfil)
 if ($method === 'GET') {
     $user = requireAuth();
+    $getAction = trim($_GET['action'] ?? '');
+    $role = strtoupper(trim($user['role'] ?? 'USER'));
+    $isAdminOrMgr = in_array($role, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+
+    // HISTÓRICO DE PAGAMENTOS (Geral para Admin/Gestor | Pessoal restrito para Colaborador)
+    if ($getAction === 'history') {
+        $monthFilter = trim($_GET['month'] ?? 'all');
+        $requestedMemberId = trim($_GET['memberId'] ?? $_GET['member_id'] ?? '');
+
+        if (!$isAdminOrMgr) {
+            $myMember = resolveAuthenticatedMember($db, $user);
+            $myMemberId = $myMember ? $myMember['id'] : null;
+            if (!empty($requestedMemberId) && $requestedMemberId !== $myMemberId) {
+                jsonResponse(['success' => false, 'error' => 'Acesso negado: você só pode consultar seu próprio histórico de pagamentos.'], 403);
+            }
+            if (!$myMemberId) {
+                jsonResponse([
+                    'success' => true,
+                    'history' => [],
+                    'summary' => ['count' => 0, 'totalPaid' => 0, 'uniqueMembers' => 0, 'months' => []]
+                ]);
+            }
+            $requestedMemberId = $myMemberId;
+        }
+
+        $where = [];
+        $params = [];
+        if ($monthFilter !== '' && strtolower($monthFilter) !== 'all' && preg_match('/^\d{4}-\d{2}$/', $monthFilter)) {
+            $where[] = 'pc.month_key = ?';
+            $params[] = $monthFilter;
+        }
+        if ($requestedMemberId !== '') {
+            $where[] = 'pc.member_id = ?';
+            $params[] = $requestedMemberId;
+        }
+
+        $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+        $stmt = $db->prepare("
+            SELECT pc.*,
+                   COALESCE(m.name, pc.member_id) AS member_name,
+                   COALESCE(m.company, 'MegaFilmes') AS member_company,
+                   COALESCE(m.role, 'Colaborador') AS member_role,
+                   m.photo_url AS member_photo
+            FROM payout_closures pc
+            LEFT JOIN members m ON m.id = pc.member_id
+            {$whereSql}
+            ORDER BY COALESCE(pc.paid_at, pc.updated_at) DESC, pc.month_key DESC
+        ");
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+
+        $history = [];
+        $monthsSet = [];
+        $membersSet = [];
+        $totalPaidSum = 0.0;
+
+        foreach ($rows as $r) {
+            $notesStr = trim((string)($r['notes'] ?? ''));
+            // Ignora registros técnicos de transporte de saldo com valor 0 (CARRYOVER_SETTLED_IN)
+            if (strpos($notesStr, 'CARRYOVER_SETTLED_IN:') === 0 && (float)($r['paid_amount'] ?? 0) <= 0) {
+                continue;
+            }
+
+            $payments = [];
+            if (!empty($r['payments_json'])) {
+                $decoded = json_decode($r['payments_json'], true);
+                if (is_array($decoded)) $payments = $decoded;
+            }
+
+            $closureStatus = $r['status'] ?? 'Pendente';
+            if (!empty($payments)) {
+                $pCount = count($payments);
+                foreach ($payments as $idx => $p) {
+                    $amt = round((float)($p['amount'] ?? 0), 2);
+                    if ($amt <= 0) continue;
+                    $isLastAndSettled = ($closureStatus === 'Pago' && $idx === ($pCount - 1));
+                    $history[] = [
+                        'id'            => $p['id'] ?? ($r['id'] . '-' . $idx),
+                        'closureId'     => $r['id'],
+                        'monthKey'      => $r['month_key'],
+                        'memberId'      => $r['member_id'],
+                        'memberName'    => $r['member_name'] ?? $r['member_id'],
+                        'memberCompany' => $r['member_company'] ?? 'MegaFilmes',
+                        'memberRole'    => $r['member_role'] ?? 'Colaborador',
+                        'memberPhoto'   => $r['member_photo'] ?? null,
+                        'amount'        => $amt,
+                        'method'        => $p['method'] ?? 'PIX',
+                        'note'          => $p['note'] ?? '',
+                        'paidAt'        => $p['paidAt'] ?? ($r['paid_at'] ?? $r['updated_at']),
+                        'paidBy'        => $p['paidBy'] ?? 'Administrador',
+                        'closureStatus' => $closureStatus,
+                        'isPartial'     => !$isLastAndSettled,
+                    ];
+                    $totalPaidSum += $amt;
+                    $monthsSet[$r['month_key']] = true;
+                    $membersSet[$r['member_id']] = true;
+                }
+            } elseif ((float)($r['paid_amount'] ?? 0) > 0 && in_array($closureStatus, ['Pago', 'Parcial'], true)) {
+                // Pagamentos legados anteriores à coluna payments_json
+                $amt = round((float)$r['paid_amount'], 2);
+                $history[] = [
+                    'id'            => 'legacy-' . $r['id'],
+                    'closureId'     => $r['id'],
+                    'monthKey'      => $r['month_key'],
+                    'memberId'      => $r['member_id'],
+                    'memberName'    => $r['member_name'] ?? $r['member_id'],
+                    'memberCompany' => $r['member_company'] ?? 'MegaFilmes',
+                    'memberRole'    => $r['member_role'] ?? 'Colaborador',
+                    'memberPhoto'   => $r['member_photo'] ?? null,
+                    'amount'        => $amt,
+                    'method'        => 'PIX',
+                    'note'          => $notesStr !== '' ? $notesStr : 'Quitação registrada',
+                    'paidAt'        => $r['paid_at'] ?? ($r['cleared_at'] ?? $r['updated_at']),
+                    'paidBy'        => 'Administrador',
+                    'closureStatus' => $closureStatus,
+                    'isPartial'     => ($closureStatus === 'Parcial'),
+                ];
+                $totalPaidSum += $amt;
+                $monthsSet[$r['month_key']] = true;
+                $membersSet[$r['member_id']] = true;
+            }
+        }
+
+        usort($history, function($a, $b) {
+            return strcmp((string)($b['paidAt'] ?? ''), (string)($a['paidAt'] ?? ''));
+        });
+
+        $monthsList = array_keys($monthsSet);
+        rsort($monthsList);
+
+        jsonResponse([
+            'success' => true,
+            'history' => $history,
+            'summary' => [
+                'count'         => count($history),
+                'totalPaid'     => round($totalPaidSum, 2),
+                'uniqueMembers' => count($membersSet),
+                'months'        => $monthsList,
+            ]
+        ]);
+    }
+
     $monthKey = trim($_GET['month'] ?? date('Y-m'));
     if (!preg_match('/^\d{4}-\d{2}$/', $monthKey)) {
         jsonResponse(['success' => false, 'error' => 'Formato de mês inválido. Use YYYY-MM.'], 400);
     }
 
-    $role = strtoupper(trim($user['role'] ?? 'USER'));
     $requestedMemberId = trim($_GET['memberId'] ?? $_GET['member_id'] ?? '');
 
-    if (in_array($role, ['ADMIN', 'MANAGER'], true)) {
+    if ($isAdminOrMgr) {
         if (!empty($requestedMemberId)) {
             $stmt = $db->prepare("SELECT * FROM payout_closures WHERE month_key = ? AND member_id = ?");
             $stmt->execute([$monthKey, $requestedMemberId]);

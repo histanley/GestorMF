@@ -434,6 +434,14 @@ export async function apiDeletePayoutPayment(payload) {
   });
 }
 
+export async function apiGetPayoutHistory({ month = 'all', memberId = '' } = {}) {
+  const params = new URLSearchParams();
+  params.append('action', 'history');
+  if (month) params.append('month', month);
+  if (memberId) params.append('memberId', memberId);
+  return await apiRequest(`/payouts.php?${params.toString()}`);
+}
+
 // ------------------------------------------------------------------------------
 // 5.2 VALES & ADIANTAMENTOS SALARIAIS DE COLABORADORES (FIN-05)
 // ------------------------------------------------------------------------------

@@ -52,6 +52,7 @@ import {
 import ConcludePostProductionModal from './ConcludePostProductionModal';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
 import MissionExpensesModal from './MissionExpensesModal';
+import PaymentHistoryModal from './PaymentHistoryModal';
 import {
   resolveMissionEditors,
   getMissionEditionDeliverySummary,
@@ -297,6 +298,8 @@ export default function CollaboratorSpace({
   const [localCheckpointsByMission, setLocalCheckpointsByMission] = useState({});
   // Modal de Despesas & Imprevistos de Campo
   const [expensesModalMission, setExpensesModalMission] = useState(null);
+  // Modal de Histórico Pessoal de Pagamentos Recebidos
+  const [isMyPaymentHistoryOpen, setIsMyPaymentHistoryOpen] = useState(false);
 
   // Captura GPS fresca automática sempre que abrir o modal de Solicitar Hora Extra
   useEffect(() => {
@@ -1398,6 +1401,16 @@ export default function CollaboratorSpace({
                 <ChevronRight size={15} />
               </button>
             </div>
+
+            <button
+              type="button"
+              className="cs-btn-view-xp-extrato cs-btn-view-financial-extrato"
+              onClick={() => setIsMyPaymentHistoryOpen(true)}
+              title="Ver seu histórico pessoal de todos os pagamentos recebidos"
+            >
+              <DollarSign size={14} className="text-green" />
+              <span>Histórico de Pagamentos</span>
+            </button>
 
             <button
               type="button"
@@ -3683,6 +3696,15 @@ export default function CollaboratorSpace({
           </div>
         </div>
       )}
+      {/* Modal de Histórico Pessoal de Pagamentos Recebidos */}
+      <PaymentHistoryModal
+        isOpen={isMyPaymentHistoryOpen}
+        mode="collaborator"
+        initialMonth="all"
+        collaboratorName={myMember?.name || currentUser?.name || ''}
+        onClose={() => setIsMyPaymentHistoryOpen(false)}
+      />
+
       {/* Modal de Despesas & Imprevistos de Campo */}
       {expensesModalMission && (
         <MissionExpensesModal
