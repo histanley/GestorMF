@@ -134,15 +134,30 @@ if ($method === 'POST') {
     }
 
     $missionId = !empty($data['missionId']) ? trim($data['missionId']) : null;
-    $lat = isset($data['lat']) ? (float)$data['lat'] : null;
-    $lon = isset($data['lon']) ? (float)$data['lon'] : null;
-    $speed = isset($data['speed']) ? max(0.0, (float)$data['speed']) : 0.0;
-    $heading = isset($data['heading']) ? max(0.0, (float)$data['heading']) : 0.0;
-    $accuracy = isset($data['accuracy']) ? max(0.0, (float)$data['accuracy']) : 0.0;
+    // Compatibilidade com POST nativo do @capgo/background-geolocation (latitude/longitude/bearing/time/simulated)
+    $rawLat = $data['lat'] ?? ($data['latitude'] ?? null);
+    $rawLon = $data['lon'] ?? ($data['longitude'] ?? null);
+    $lat = ($rawLat !== null && $rawLat !== '') ? (float)$rawLat : null;
+    $lon = ($rawLon !== null && $rawLon !== '') ? (float)$rawLon : null;
+    $speed = isset($data['speed']) && is_numeric($data['speed']) ? max(0.0, (float)$data['speed']) : 0.0;
+    $rawHeading = $data['heading'] ?? ($data['bearing'] ?? 0.0);
+    $heading = is_numeric($rawHeading) ? max(0.0, (float)$rawHeading) : 0.0;
+    $accuracy = isset($data['accuracy']) && is_numeric($data['accuracy']) ? max(0.0, (float)$data['accuracy']) : 0.0;
     $battery = isset($data['battery']) && $data['battery'] !== '' ? (int)$data['battery'] : null;
     $isActive = isset($data['isActive']) ? ($data['isActive'] ? 1 : 0) : 1;
+    $isSimulated = !empty($data['simulated']);
 
-    // Calcula idade real da captura em segundos (UTC-agnostico entre PHP/MySQL/Cliente)
+    // Proteção Anti-Fraude: bloqueia localizações simuladas (Fake GPS / Mock Location)
+    if ($isSimulated) {
+        logAudit('GPS_FAKE_LOCATION_BLOCKED', 'GPS', $memberId, "ALERTA ANTI-FRAUDE: Localização simulada (Fake GPS) detectada e rejeitada para {$memberName}.", $user['id'], $user['name']);
+        jsonResponse([
+            'success' => false,
+            'simulatedBlocked' => true,
+            'error' => 'Localização simulada (Fake GPS) detectada e rejeitada pela auditoria.'
+        ], 422);
+    }
+
+    // Calcula idade real da captura em segundos (UTC-agnostico entre PHP/MySQL/Cliente e POST nativo em ms)
     $ageSeconds = 0;
     $rawCaptured = $data['capturedAt'] ?? $data['captured_at'] ?? '';
     if (!empty($rawCaptured)) {
@@ -150,6 +165,9 @@ if ($method === 'POST') {
         if ($ts !== false && $ts > 0) {
             $ageSeconds = max(0, min(86400, time() - $ts));
         }
+    } elseif (isset($data['time']) && is_numeric($data['time']) && (float)$data['time'] > 0) {
+        $ts = (float)$data['time'] > 10000000000 ? (int)round(((float)$data['time']) / 1000) : (int)$data['time'];
+        $ageSeconds = max(0, min(86400, time() - $ts));
     }
 
     // Se o usuário desligou o consentimento explicitamente: apenas o próprio usuário pode desligar seu GPS

@@ -3,8 +3,11 @@
 // ==============================================================================
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
+import { BackgroundGeolocation } from '@capgo/background-geolocation';
 import { Preferences } from '@capacitor/preferences';
 import { App } from '@capacitor/app';
+
+let bgTrackingActive = false;
 
 const OFFLINE_GPS_QUEUE_KEY = 'gestormf_native_offline_gps_v1';
 const MAX_QUEUE_SIZE = 500; // Proteção contra consumo excessivo de armazenamento
@@ -280,4 +283,90 @@ export async function flushOfflineGpsQueue(senderFunction) {
     } catch (err) {}
   }
 }
+
+/**
+ * Inicia rastreamento GPS NATIVO em segundo plano (Android Foreground Service + iOS Background Location).
+ * Deve ser ativado APENAS enquanto o colaborador possui missão ativa (Em Preparo / Em Execução).
+ * Entrega pontos tanto para o callback JS quanto por POST nativo direto ao servidor mesmo com a tela bloqueada.
+ */
+export async function startNativeBackgroundMissionTracking({
+  apiUrl = 'https://gestormf.shop/api/gps.php',
+  authToken = '',
+  missionTitle = '',
+  onPosition = null,
+  onError = null,
+} = {}) {
+  if (!isNativeApp()) return false;
+
+  try {
+    if (bgTrackingActive) {
+      if (authToken) {
+        await BackgroundGeolocation.updateHeaders({
+          headers: { Authorization: `Bearer ${authToken}` },
+        }).catch(() => {});
+      }
+      return true;
+    }
+
+    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : undefined;
+    const subtitle = missionTitle
+      ? `Missão ativa: ${missionTitle} • Auditoria GPS`
+      : 'Rastreamento GPS ativo para auditoria de presença da missão.';
+
+    await BackgroundGeolocation.start(
+      {
+        backgroundTitle: 'MegaGestão • Missão em Andamento',
+        backgroundMessage: subtitle,
+        requestPermissions: true,
+        stale: false,
+        distanceFilter: 0,
+        minIntervalMs: 25000,
+        networkFallback: true,
+        url: authToken ? apiUrl : undefined,
+        headers,
+      },
+      (location, error) => {
+        if (error) {
+          if (typeof onError === 'function') onError(error);
+          return;
+        }
+        if (location && typeof onPosition === 'function') {
+          onPosition({
+            coords: {
+              latitude: location.latitude,
+              longitude: location.longitude,
+              speed: location.speed !== null && location.speed !== undefined ? location.speed : 0,
+              heading: location.bearing !== null && location.bearing !== undefined ? location.bearing : 0,
+              accuracy: location.accuracy || 0,
+            },
+            simulated: Boolean(location.simulated),
+            timestamp: location.time || Date.now(),
+          });
+        }
+      }
+    );
+
+    bgTrackingActive = true;
+    return true;
+  } catch (err) {
+    console.warn('[NativeBridge] Falha ao iniciar BackgroundGeolocation nativo:', err);
+    if (typeof onError === 'function') onError(err);
+    return false;
+  }
+}
+
+/**
+ * Encerra o serviço nativo de rastreamento em segundo plano quando não há missão ativa.
+ */
+export async function stopNativeBackgroundMissionTracking() {
+  if (!isNativeApp() || !bgTrackingActive) return;
+  try {
+    await BackgroundGeolocation.stop();
+  } catch (err) {
+    console.warn('[NativeBridge] Erro ao encerrar BackgroundGeolocation:', err);
+  } finally {
+    bgTrackingActive = false;
+  }
+}
+
 
