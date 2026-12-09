@@ -394,6 +394,20 @@ export async function apiSavePayout(payoutData) {
   });
 }
 
+export async function apiRecordPayoutPayment(paymentData) {
+  return await apiRequest('/payouts.php?action=record_payment', {
+    method: 'POST',
+    body: JSON.stringify(paymentData)
+  });
+}
+
+export async function apiDeletePayoutPayment(payload) {
+  return await apiRequest('/payouts.php?action=delete_payment', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
 // ------------------------------------------------------------------------------
 // 5.2 VALES & ADIANTAMENTOS SALARIAIS DE COLABORADORES (FIN-05)
 // ------------------------------------------------------------------------------

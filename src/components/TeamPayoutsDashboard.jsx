@@ -43,7 +43,7 @@ import SalaryAdvancesModal from './SalaryAdvancesModal';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
 import PayrollOfficialStatementModal from './PayrollOfficialStatementModal';
 import './TeamPayoutsCards.css';
-import { apiGetPayouts, apiSavePayout, apiGetSalaryAdvances } from '../utils/api';
+import { apiGetPayouts, apiSavePayout, apiRecordPayoutPayment, apiDeletePayoutPayment, apiGetSalaryAdvances } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
 import {
   calculateMissionOffHours,
@@ -193,6 +193,11 @@ export default function TeamPayoutsDashboard({
   }, [missions, calendarMonthInfo.prevKey, prevMonthClosures]);
 
   // Filtros e Ordenação
+  const [payingMemberId, setPayingMemberId] = useState(null);
+  const [paymentAmountInput, setPaymentAmountInput] = useState('');
+  const [paymentMethodInput, setPaymentMethodInput] = useState('PIX');
+  const [paymentNoteInput, setPaymentNoteInput] = useState('');
+  const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [companyFilter, setCompanyFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // all, pendente, pago
   const [searchTerm, setSearchTerm] = useState('');
@@ -678,6 +683,9 @@ export default function TeamPayoutsDashboard({
       const closure = closures[member.id] || null;
       const status = closure?.status || 'Pendente';
       const paidAt = closure?.paidAt || null;
+      const paidAmount = Number(closure?.paidAmount || 0);
+      const payments = Array.isArray(closure?.payments) ? closure.payments : [];
+      const isPartial = status === 'Parcial' || (status !== 'Pago' && paidAmount > 0);
       const hoursCleared = closure?.hoursCleared ?? (status === 'Pago' ? Number(totalHours.toFixed(1)) : 0);
       const clearedAt = closure?.clearedAt || (status === 'Pago' ? paidAt : null);
 
@@ -695,6 +703,7 @@ export default function TeamPayoutsDashboard({
 
       // Saldo líquido = (Bruto mês + Saldo Anterior) - Vales concedidos (pode ser negativo caso vales > créditos)
       const netAmount = Number((grossWithCarryover - totalAdvancesAmount).toFixed(2));
+      const remainingAmount = status === 'Pago' ? 0 : Number((netAmount - paidAmount).toFixed(2));
       const plannedNetAmount = Number(((grossWithCarryover + plannedTotalAmount) - totalAdvancesAmount).toFixed(2));
 
       return {
@@ -727,6 +736,10 @@ export default function TeamPayoutsDashboard({
         advancesCount,
         totalAdvancesAmount,
         netAmount,
+        paidAmount,
+        remainingAmount,
+        payments,
+        isPartial,
         plannedNetAmount,
         // A cumprir (previsto / não homologado)
         plannedHours: Number(plannedHours.toFixed(1)),
@@ -825,7 +838,7 @@ export default function TeamPayoutsDashboard({
     const totalSaldoAnterior = memberPayouts.reduce((acc, m) => acc + (m.previousBalanceAmount || 0), 0);
     const carryoverMembersCount = memberPayouts.filter((m) => (m.previousBalanceAmount || 0) > 0).length;
     const totalVales = memberPayouts.reduce((acc, m) => acc + (m.totalAdvancesAmount || 0), 0);
-    const totalFolhaLiquida = memberPayouts.reduce((acc, m) => acc + Math.max(0, (m.netAmount !== undefined ? m.netAmount : m.totalAmount)), 0);
+    const totalFolhaLiquida = memberPayouts.reduce((acc, m) => acc + Math.max(0, (m.remainingAmount !== undefined ? m.remainingAmount : (m.netAmount !== undefined ? m.netAmount : m.totalAmount))), 0);
     const totalHoras = memberPayouts.reduce((acc, m) => acc + m.totalHours, 0);
     const totalHorasValor = memberPayouts.reduce((acc, m) => acc + (m.totalOffHoursAmount || 0), 0);
     const totalViagens = memberPayouts.reduce((acc, m) => acc + m.totalTravelDays, 0);
@@ -1036,7 +1049,172 @@ export default function TeamPayoutsDashboard({
   };
 
   const handleTogglePaidStatus = async (member) => {
-    return handleClearMemberHours(member);
+    return openPaymentModal(member);
+  };
+
+  // Abrir modal de Pagamento (Total ou Parcial)
+  const openPaymentModal = (member) => {
+    if (!member) return;
+    const rem = member.remainingAmount !== undefined ? member.remainingAmount : (member.netAmount ?? member.totalAmount ?? 0);
+    setPayingMemberId(member.id);
+    setPaymentAmountInput(rem > 0 ? rem.toFixed(2) : '');
+    setPaymentMethodInput('PIX');
+    setPaymentNoteInput('');
+  };
+
+  const payingMember = useMemo(
+    () => (payingMemberId ? memberPayouts.find((m) => String(m.id) === String(payingMemberId)) || null : null),
+    [payingMemberId, memberPayouts]
+  );
+
+  // Registrar pagamento (parcial ou total)
+  const handleSubmitPayment = async (e) => {
+    e.preventDefault();
+    if (!payingMember) return;
+    const parsed = Number(String(paymentAmountInput || '').replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      await alertDialog({
+        title: 'Valor Inválido',
+        message: 'Informe um valor de pagamento maior que zero.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    const prevKey = shiftFinancialMonthKey(selectedMonth, -1);
+    setIsSubmittingPayment(true);
+    try {
+      const res = await apiRecordPayoutPayment({
+        monthKey: selectedMonth,
+        memberId: payingMember.id,
+        amount: Number(parsed.toFixed(2)),
+        expectedNetTotal: Number((payingMember.netAmount ?? payingMember.totalAmount ?? 0).toFixed(2)),
+        hoursTotal: payingMember.totalHours || 0,
+        paymentMethod: paymentMethodInput || 'PIX',
+        note: paymentNoteInput.trim(),
+        notes: (payingMember.previousBalanceAmount || 0) !== 0 ? `Inclui Saldo Anterior de ${prevKey}` : '',
+      });
+
+      if (res && res.success && res.closure) {
+        setClosures((prev) => ({
+          ...prev,
+          [payingMember.id]: res.closure,
+        }));
+        setClosuresByMonth((prev) => ({
+          ...prev,
+          [selectedMonth]: { ...(prev[selectedMonth] || {}), [payingMember.id]: res.closure },
+        }));
+
+        // Se quitou o saldo total e havia saldo não pago do mês anterior, marca o mês anterior como quitado via carryover
+        if (res.isFullSettled && (payingMember.unpaidPrevMonthAmount || 0) !== 0 && prevKey >= PAYROLL_CARRYOVER_START_MONTH) {
+          const prevRes = await apiSavePayout({
+            monthKey: prevKey,
+            memberId: payingMember.id,
+            status: 'Pago',
+            paidAmount: 0,
+            hoursCleared: 0,
+            clearedAt: new Date().toISOString(),
+            notes: `CARRYOVER_SETTLED_IN:${selectedMonth}`,
+          });
+          if (prevRes.success && prevRes.closure) {
+            setClosuresByMonth((prev) => ({
+              ...prev,
+              [prevKey]: { ...(prev[prevKey] || {}), [payingMember.id]: prevRes.closure },
+            }));
+          }
+        }
+
+        setPaymentNoteInput('');
+        if (res.isFullSettled) {
+          setPayingMemberId(null);
+        } else {
+          const nextRem = Math.max(0, Number(((payingMember.netAmount ?? payingMember.totalAmount) - (res.closure.paidAmount || 0)).toFixed(2)));
+          setPaymentAmountInput(nextRem > 0 ? nextRem.toFixed(2) : '');
+        }
+
+        await alertDialog({
+          title: res.isFullSettled ? 'Pagamento Total Registrado' : 'Pagamento Parcial Registrado',
+          message: res.message || 'Pagamento salvo com sucesso.',
+          variant: 'success',
+        });
+      } else {
+        await alertDialog({
+          title: 'Erro no Pagamento',
+          message: res?.error || 'Não foi possível registrar o pagamento.',
+          variant: 'danger',
+        });
+      }
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro',
+        message: 'Falha de comunicação ao registrar pagamento.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsSubmittingPayment(false);
+    }
+  };
+
+  // Estornar um pagamento específico do histórico
+  const handleDeletePaymentEntry = async (member, payment) => {
+    const ok = await confirmDialog({
+      title: 'Estornar Pagamento',
+      message: `Remover o pagamento de ${formatBRL(payment.amount)} (${payment.method || 'PIX'}) de ${member.name}?`,
+      description: 'O saldo devedor do colaborador será recalculado automaticamente.',
+      confirmText: 'Estornar',
+      cancelText: 'Cancelar',
+      variant: 'warning',
+    });
+    if (!ok) return;
+
+    const prevKey = shiftFinancialMonthKey(selectedMonth, -1);
+    try {
+      const res = await apiDeletePayoutPayment({
+        monthKey: selectedMonth,
+        memberId: member.id,
+        paymentId: payment.id,
+        expectedNetTotal: Number((member.netAmount ?? member.totalAmount ?? 0).toFixed(2)),
+        hoursTotal: member.totalHours || 0,
+      });
+      if (res && res.success && res.closure) {
+        setClosures((prev) => ({
+          ...prev,
+          [member.id]: res.closure,
+        }));
+        setClosuresByMonth((prev) => ({
+          ...prev,
+          [selectedMonth]: { ...(prev[selectedMonth] || {}), [member.id]: res.closure },
+        }));
+
+        // Se deixou de estar totalmente pago e o mês anterior havia sido quitado junto aqui, reabre o mês anterior
+        if (res.closure.status !== 'Pago') {
+          const prevClosure = closuresByMonth?.[prevKey]?.[member.id];
+          if (prevKey >= PAYROLL_CARRYOVER_START_MONTH && isClosureCarriedOverTo(prevClosure, selectedMonth)) {
+            const prevRes = await apiSavePayout({
+              monthKey: prevKey,
+              memberId: member.id,
+              status: 'Pendente',
+              paidAmount: 0,
+              hoursCleared: 0,
+              clearedAt: null,
+              notes: '',
+            });
+            if (prevRes.success && prevRes.closure) {
+              setClosuresByMonth((prev) => ({
+                ...prev,
+                [prevKey]: { ...(prev[prevKey] || {}), [member.id]: prevRes.closure },
+              }));
+            }
+          }
+        }
+      }
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro',
+        message: 'Não foi possível estornar o pagamento.',
+        variant: 'danger',
+      });
+    }
   };
 
   // Compartilhar demonstrativo no WhatsApp do colaborador
@@ -1439,8 +1617,10 @@ export default function TeamPayoutsDashboard({
           <div className="payouts-cards-list">
             {filteredPayouts.map((member) => {
               const isPaid = member.status === 'Pago';
+              const isPartial = Boolean(member.isPartial && !isPaid);
               const netVal = member.netAmount !== undefined ? member.netAmount : member.totalAmount;
-              const isNegativeNet = netVal < 0;
+              const displayBalance = isPaid ? 0 : (member.remainingAmount !== undefined ? member.remainingAmount : netVal);
+              const isNegativeNet = displayBalance < 0;
               const memberIsPrint = isPrintCompany(member.company);
               const isExpanded = Boolean(expandedCards[member.id]);
 
@@ -1553,12 +1733,19 @@ export default function TeamPayoutsDashboard({
 
                     {/* 3. Saldo Líquido & Status */}
                     <div className="pmc-v2-balance">
-                      <strong className={`pmc-v2-total-val ${isPaid ? 'is-paid' : isNegativeNet ? 'is-negative' : 'is-gold'}`}>
-                        {formatBRL(netVal)}
+                      <strong
+                        className={`pmc-v2-total-val ${isPaid ? 'is-paid' : isNegativeNet ? 'is-negative' : 'is-gold'}`}
+                        title={isPaid ? `Saldo quitado (Total pago: ${formatBRL(member.paidAmount || netVal)})` : isPartial ? `Total líquido: ${formatBRL(netVal)} • Já pago: ${formatBRL(member.paidAmount)}` : ''}
+                      >
+                        {formatBRL(displayBalance)}
                       </strong>
                       {isPaid ? (
-                        <span className="pmc-v2-status-pill is-paid" title={`Quitado em ${formatDateBR(member.clearedAt)}`}>
+                        <span className="pmc-v2-status-pill is-paid" title={`Quitado em ${formatDateBR(member.clearedAt)} • Pago: ${formatBRL(member.paidAmount || netVal)}`}>
                           <Check size={10} /> Quitado
+                        </span>
+                      ) : isPartial ? (
+                        <span className="pmc-v2-status-pill is-partial" title={`Já pago: ${formatBRL(member.paidAmount)} de ${formatBRL(netVal)}`}>
+                          💠 Parcial • Pago {formatBRL(member.paidAmount)}
                         </span>
                       ) : isNegativeNet ? (
                         <span className="pmc-v2-status-pill is-negative">
@@ -1597,12 +1784,12 @@ export default function TeamPayoutsDashboard({
 
                       <button
                         type="button"
-                        className={`pmc-v2-btn btn-clear ${isPaid ? 'is-cleared' : ''}`}
-                        onClick={() => handleClearMemberHours(member)}
-                        title={isPaid ? 'Horas quitadas. Clique para reabrir se necessário.' : 'Quitar e zerar saldo'}
+                        className={`pmc-v2-btn btn-clear ${isPaid ? 'is-cleared' : isPartial ? 'is-partial' : ''}`}
+                        onClick={() => openPaymentModal(member)}
+                        title={isPaid ? 'Saldo quitado. Clique para ver pagamentos ou reabrir.' : isPartial ? `Pagamento parcial registrado (${formatBRL(member.paidAmount)}). Clique para pagar o restante.` : 'Registrar pagamento total ou parcial para o colaborador'}
                       >
-                        {isPaid ? <CheckCircle2 size={13} /> : <RotateCcw size={13} />}
-                        <span>{isPaid ? 'Zeradas' : 'Zerar'}</span>
+                        {isPaid ? <CheckCircle2 size={13} /> : <DollarSign size={13} />}
+                        <span>{isPaid ? 'Pago' : 'Pagar'}</span>
                       </button>
                     </div>
                   </div>
@@ -1636,6 +1823,12 @@ export default function TeamPayoutsDashboard({
                             <strong className={member.previousBalanceAmount < 0 ? 'text-rose' : 'text-orange'}>
                               {member.previousBalanceAmount > 0 ? '+' : ''}{formatBRL(member.previousBalanceAmount)}
                             </strong>
+                          </div>
+                        )}
+                        {member.paidAmount > 0 && (
+                          <div className="pmc-v2-kv-row">
+                            <span>Já Pago no Mês:</span>
+                            <strong style={{ color: '#34d399' }}>-{formatBRL(member.paidAmount)}</strong>
                           </div>
                         )}
                         {member.totalAdvancesAmount > 0 && (
@@ -2536,23 +2729,21 @@ export default function TeamPayoutsDashboard({
                   <button
                     type="button"
                     className={`btn-clear-hours-modal ${viewingStatementMember.status === 'Pago' ? 'is-cleared' : ''}`}
-                    onClick={async () => {
-                      await handleClearMemberHours(viewingStatementMember);
-                      setViewingStatementMember((prev) => prev ? {
-                        ...prev,
-                        status: prev.status === 'Pago' ? 'Pendente' : 'Pago'
-                      } : null);
+                    onClick={() => {
+                      const target = viewingStatementMember;
+                      setViewingStatementMember(null);
+                      openPaymentModal(target);
                     }}
                   >
                     {viewingStatementMember.status === 'Pago' ? (
                       <>
                         <CheckCircle2 size={15} />
-                        <span>Horas Quitadas (Reabrir)</span>
+                        <span>Pagamentos / Reabrir</span>
                       </>
                     ) : (
                       <>
-                        <RotateCcw size={15} />
-                        <span>Zerar Horas &amp; Quitar Saldo</span>
+                        <DollarSign size={15} />
+                        <span>Pagar Colaborador</span>
                       </>
                     )}
                   </button>
@@ -2658,6 +2849,186 @@ export default function TeamPayoutsDashboard({
           onClose={() => setIsPayrollOfficialModalOpen(false)}
         />
       )}
+
+      {/* Modal de Pagamento ao Colaborador (Total ou Parcial com Saldo Remanescente) */}
+      {payingMember && (() => {
+        const netTotal = Number((payingMember.netAmount ?? payingMember.totalAmount ?? 0).toFixed(2));
+        const paidSoFar = Number((payingMember.paidAmount || 0).toFixed(2));
+        const remBefore = payingMember.status === 'Pago' ? 0 : Math.max(0, Number((netTotal - paidSoFar).toFixed(2)));
+        const typedVal = Number(String(paymentAmountInput || '').replace(',', '.')) || 0;
+        const remAfter = Math.max(0, Number((remBefore - typedVal).toFixed(2)));
+        const willSettleFull = typedVal > 0 && remAfter <= 0.01;
+        const paymentsList = Array.isArray(payingMember.payments) ? payingMember.payments : [];
+
+        return (
+          <div className="modal-overlay" onClick={() => setPayingMemberId(null)} style={{ zIndex: 1300 }}>
+            <div className="pmc-pay-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="pmc-pay-header">
+                <div>
+                  <span className="pmc-pay-eyebrow">PAGAMENTO DE COLABORADOR • {monthLabel.toUpperCase()}</span>
+                  <h3>💰 Pagar {payingMember.name}</h3>
+                </div>
+                <button type="button" className="pmc-pay-close" onClick={() => setPayingMemberId(null)}>
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="pmc-pay-summary-grid">
+                <div className="pmc-pay-stat">
+                  <span>Líquido do Mês</span>
+                  <strong>{formatBRL(netTotal)}</strong>
+                </div>
+                <div className="pmc-pay-stat is-emerald">
+                  <span>Já Pago</span>
+                  <strong>{formatBRL(paidSoFar)}</strong>
+                </div>
+                <div className="pmc-pay-stat is-gold">
+                  <span>Saldo Restante</span>
+                  <strong>{formatBRL(remBefore)}</strong>
+                </div>
+              </div>
+
+              {payingMember.status !== 'Pago' && remBefore > 0 ? (
+                <form onSubmit={handleSubmitPayment} className="pmc-pay-form">
+                  <div className="pmc-pay-quick-row">
+                    <button
+                      type="button"
+                      className={`pmc-pay-quick-btn ${Math.abs(typedVal - remBefore) < 0.01 ? 'active' : ''}`}
+                      onClick={() => setPaymentAmountInput(remBefore.toFixed(2))}
+                    >
+                      ✅ Pagamento Total ({formatBRL(remBefore)})
+                    </button>
+                    <button
+                      type="button"
+                      className={`pmc-pay-quick-btn ${typedVal > 0 && typedVal < remBefore - 0.01 ? 'active' : ''}`}
+                      onClick={() => setPaymentAmountInput((remBefore / 2).toFixed(2))}
+                    >
+                      💠 Metade ({formatBRL(remBefore / 2)})
+                    </button>
+                  </div>
+
+                  <div className="pmc-pay-inputs-row">
+                    <div className="pmc-pay-field">
+                      <label>Valor do Pagamento (R$)</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        value={paymentAmountInput}
+                        onChange={(e) => setPaymentAmountInput(e.target.value)}
+                        placeholder="0,00"
+                      />
+                    </div>
+                    <div className="pmc-pay-field">
+                      <label>Forma de Pagamento</label>
+                      <select
+                        value={paymentMethodInput}
+                        onChange={(e) => setPaymentMethodInput(e.target.value)}
+                      >
+                        <option value="PIX">PIX</option>
+                        <option value="Dinheiro">Dinheiro</option>
+                        <option value="Transferência">Transferência</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="pmc-pay-field">
+                    <label>Observação / Comprovante (opcional)</label>
+                    <input
+                      type="text"
+                      value={paymentNoteInput}
+                      onChange={(e) => setPaymentNoteInput(e.target.value)}
+                      placeholder="Ex.: Pagamento parcial 1ª parcela via PIX..."
+                    />
+                  </div>
+
+                  {typedVal > 0 && (
+                    <div className={`pmc-pay-preview ${willSettleFull ? 'is-full' : 'is-partial'}`}>
+                      {willSettleFull ? (
+                        <span>✅ <strong>Pagamento Total:</strong> o saldo devedor de {payingMember.name} será <strong>zerado</strong>!</span>
+                      ) : (
+                        <span>
+                          💠 <strong>Pagamento Parcial:</strong> após registrar <strong>{formatBRL(typedVal)}</strong>, restará{' '}
+                          <strong>{formatBRL(remAfter)}</strong> de saldo para o colaborador.
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="pmc-pay-actions">
+                    <button type="button" className="btn-secondary" onClick={() => setPayingMemberId(null)}>
+                      Cancelar
+                    </button>
+                    <button type="submit" className="btn-primary pmc-pay-submit" disabled={isSubmittingPayment || typedVal <= 0}>
+                      <DollarSign size={15} />
+                      <span>
+                        {isSubmittingPayment
+                          ? 'Registrando...'
+                          : willSettleFull
+                          ? `Quitar Saldo (${formatBRL(typedVal)})`
+                          : `Registrar Parcial (${formatBRL(typedVal)})`}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="pmc-pay-settled-box">
+                  <div>
+                    <strong>✅ Saldo totalmente quitado!</strong>
+                    <p>Todos os valores desta competência foram pagos ({formatBRL(paidSoFar || netTotal)}).</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={async () => {
+                      await handleClearMemberHours(payingMember);
+                    }}
+                  >
+                    <RotateCcw size={14} /> Reabrir Saldo
+                  </button>
+                </div>
+              )}
+
+              {/* Histórico de Pagamentos Registrados no Mês */}
+              <div className="pmc-pay-history">
+                <div className="pmc-pay-history-title">
+                  <span>Pagamentos Registrados ({paymentsList.length})</span>
+                  {payingMember.pixKey && (
+                    <span className="pmc-pay-pix-chip">🔑 PIX: {payingMember.pixKey}</span>
+                  )}
+                </div>
+                {paymentsList.length === 0 ? (
+                  <p className="pmc-pay-empty">Nenhum pagamento registrado nesta competência ainda.</p>
+                ) : (
+                  <div className="pmc-pay-history-list">
+                    {paymentsList.map((pmt) => (
+                      <div key={pmt.id} className="pmc-pay-history-item">
+                        <div>
+                          <strong>{formatBRL(pmt.amount)}</strong>
+                          <span className="pmc-pay-method-tag">{pmt.method || 'PIX'}</span>
+                          <small>
+                            {pmt.paidAt ? new Date(String(pmt.paidAt).replace(' ', 'T')).toLocaleString('pt-BR') : ''}
+                            {pmt.note ? ` • ${pmt.note}` : ''}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="pmc-pay-undo-btn"
+                          title="Estornar este pagamento"
+                          onClick={() => handleDeletePaymentEntry(payingMember, pmt)}
+                        >
+                          Estornar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

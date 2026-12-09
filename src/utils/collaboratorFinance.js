@@ -588,7 +588,10 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
       }
     );
 
-    const prevPendingNet = Number(prevData?.summary?.netTotal || 0);
+    const prevPaidSoFar = (!wasSettledTogetherHere && prevClosure?.status === 'Parcial')
+      ? Number(prevClosure?.paidAmount || 0)
+      : 0;
+    const prevPendingNet = Number((Number(prevData?.summary?.netTotal || 0) - prevPaidSoFar).toFixed(2));
     if (prevPendingNet > 0) {
       if (isPastClosingDeadline || wasSettledTogetherHere) {
         unpaidPrevMonthAmount = prevPendingNet;
@@ -817,6 +820,9 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
 
   const closure = mergedClosuresByMonth?.[monthKey]?.[member.id] || null;
   const isPaid = closure?.status === 'Pago';
+  const paidAmount = Number(closure?.paidAmount || 0);
+  const isPartial = !isPaid && (closure?.status === 'Parcial' || paidAmount > 0);
+  const payments = Array.isArray(closure?.payments) ? closure.payments : [];
   const currentMonthGross = Number((totalHoursVal + totalDaysVal + totalCustomVal).toFixed(2));
   const previousBalanceAmount = carryoverInfo.totalCarryoverAmount;
   const grossTotal = Number((currentMonthGross + previousBalanceAmount).toFixed(2));
@@ -824,7 +830,8 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
     advancesList.reduce((acc, a) => acc + (Number(a.amount) || 0), 0).toFixed(2)
   );
   const netTotal = Number((grossTotal - totalAdvancesVal).toFixed(2));
-  const resolvedPaidDisplay = isPaid && closure?.paidAmount > 0 ? Number(closure.paidAmount) : netTotal;
+  const remainingBalance = isPaid ? 0 : Number((netTotal - paidAmount).toFixed(2));
+  const resolvedPaidDisplay = isPaid && paidAmount > 0 ? paidAmount : netTotal;
 
   return {
     summary: {
@@ -848,7 +855,11 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
       advancesCount: advancesList.length,
       advances: advancesList,
       netTotal,
-      total: isPaid ? resolvedPaidDisplay : netTotal,
+      paidAmount,
+      remainingBalance,
+      payments,
+      isPartial,
+      total: isPaid ? resolvedPaidDisplay : remainingBalance,
       isPaid,
       clearedAt: closure?.clearedAt || null,
       settledInNextMonth: isClosureCarriedOverTo(closure, shiftFinancialMonthKey(monthKey, 1)),
