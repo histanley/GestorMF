@@ -611,12 +611,19 @@ body.light-theme .modal-box-large.mm-modal-container > .mm-modal-footer,
 }
 
 @media (max-width: 768px) {
+  .modal-overlay.mm-mission-overlay {
+    z-index: 10020 !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+
   .modal-box-large.mm-modal-container {
     height: 100dvh !important;
     max-height: 100dvh !important;
     width: 100vw !important;
     max-width: 100vw !important;
     border-radius: 0 !important;
+    z-index: 10021 !important;
   }
 
   .modal-box-large.mm-modal-container > .mm-form-body {
@@ -625,8 +632,9 @@ body.light-theme .modal-box-large.mm-modal-container > .mm-modal-footer,
 
   .modal-box-large.mm-modal-container > .mm-modal-footer {
     padding: 12px 14px !important;
-    padding-bottom: max(16px, env(safe-area-inset-bottom)) !important;
-    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.28) !important;
+    padding-bottom: max(18px, env(safe-area-inset-bottom)) !important;
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.35) !important;
+    z-index: 10025 !important;
   }
 
   .modal-box-large.mm-modal-container > .mm-modal-footer button {
