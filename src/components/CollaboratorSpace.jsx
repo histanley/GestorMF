@@ -2033,40 +2033,85 @@ export default function CollaboratorSpace({
                       </div>
                     ) : null}
 
-                    <div className="cs-mission-card-content">
-                      <div className="cs-mission-card-left">
-                        <div className="cs-mission-meta-row">
-                          <span className="cs-mission-code">{m.code || `#${m.id}`}</span>
-                          <span className="cs-mission-date">
-                            📅 {formatDateBR(m.date)} {isMDay && m.endDate ? ` a ${formatDateBR(m.endDate)}` : ''}
-                          </span>
-                          {memberMode === 'custom' ? (
-                            <span className="cs-badge-custom" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 700 }}>
-                              🎯 Personalizada
+                    <div className="cs-mission-card-content cs-mc-v2">
+                      {/* TOPO: Identificação da Missão à esquerda + Ações Rápidas (Despesas / Hora Extra) à direita */}
+                      <div className="cs-mc-head-bar">
+                        <div className="cs-mc-head-left">
+                          <div className="cs-mission-meta-row">
+                            <span className="cs-mission-code">{m.code || `#${m.id}`}</span>
+                            <span className="cs-mission-date">
+                              📅 {formatDateBR(m.date)} {isMDay && m.endDate ? ` a ${formatDateBR(m.endDate)}` : ''}
                             </span>
-                          ) : isMDay ? (
-                            <span className="cs-badge-mday">
-                              🏕️ Viagem (+1d)
+                            {memberMode === 'custom' ? (
+                              <span className="cs-badge-custom" style={{ background: 'rgba(168, 85, 247, 0.15)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.3)', padding: '2px 8px', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 700 }}>
+                                🎯 Personalizada
+                              </span>
+                            ) : isMDay ? (
+                              <span className="cs-badge-mday">
+                                🏕️ Viagem (+1d)
+                              </span>
+                            ) : memberMode === 'daily' ? (
+                              <span className="cs-badge-mday" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
+                                📅 Diária
+                              </span>
+                            ) : (
+                              <span className={`cs-badge-hours ${progress.isUrgentOffHours ? 'badge-hours-urgent' : progress.isUrgentInHours ? 'badge-hours-inhours' : ''}`}>
+                                🕒 {m.departureTime || '--:--'} às {progress.effectiveEndTimeStr || m.returnTimeEstimated || '--:--'}
+                                {progress.approvedExtraHours > 0 && ` (+${progress.approvedExtraHours}h extras)`}
+                              </span>
+                            )}
+                            <span className={`cs-badge-status ${isClosed ? 'closed' : progress.isUrgentOffHours ? 'urgent' : progress.isUrgentInHours ? 'inhours-urgent' : progress.isHappeningNow ? 'live' : 'open'}`}>
+                              {progress.isUrgentOffHours ? '🚨 Reta Final (H.E.)' : progress.isUrgentInHours ? '⏱️ Reta Final da Pauta' : progress.isHappeningNow ? '🟢 Em Campo' : (m.missionStatus || 'Agendada')}
                             </span>
-                          ) : memberMode === 'daily' ? (
-                            <span className="cs-badge-mday" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                              📅 Diária
-                            </span>
-                          ) : (
-                            <span className={`cs-badge-hours ${progress.isUrgentOffHours ? 'badge-hours-urgent' : progress.isUrgentInHours ? 'badge-hours-inhours' : ''}`}>
-                              🕒 {m.departureTime || '--:--'} às {progress.effectiveEndTimeStr || m.returnTimeEstimated || '--:--'}
-                              {progress.approvedExtraHours > 0 && ` (+${progress.approvedExtraHours}h extras)`}
-                            </span>
-                          )}
-                          <span className={`cs-badge-status ${isClosed ? 'closed' : progress.isUrgentOffHours ? 'urgent' : progress.isUrgentInHours ? 'inhours-urgent' : progress.isHappeningNow ? 'live' : 'open'}`}>
-                            {progress.isUrgentOffHours ? '🚨 Reta Final (H.E.)' : progress.isUrgentInHours ? '⏱️ Reta Final da Pauta' : progress.isHappeningNow ? '🟢 Em Campo' : (m.missionStatus || 'Agendada')}
-                          </span>
+                          </div>
+
+                          <strong className="cs-mission-title">
+                            {m.description}
+                          </strong>
+                          <span className="cs-mission-loc">📍 {m.locationName}</span>
                         </div>
 
-                        <strong className="cs-mission-title">
-                          {m.description}
-                        </strong>
-                        <span className="cs-mission-loc">📍 {m.locationName}</span>
+                        <div className="cs-mc-head-actions">
+                          {m.missionStatus !== 'Cancelada' && (
+                            <button
+                              type="button"
+                              className="cs-btn-expenses cs-mc-action-pill"
+                              onClick={() => setExpensesModalMission(m)}
+                              title="Informar gastos imprevistos na missão (combustível, alimentação, medicamentos, manutenção, etc.)"
+                            >
+                              <span>🧾 Despesas / Imprevistos</span>
+                              {m.expensesSummary?.count > 0 && (
+                                <span className="cs-mc-exp-badge">
+                                  {m.expensesSummary.count} • {formatBRL(m.expensesSummary.totalAmount)}
+                                </span>
+                              )}
+                            </button>
+                          )}
+
+                          {!isClosed && progress.isUrgentEnd && isMemberEligibleForExtraHours(myMember, m) && (
+                            <button
+                              type="button"
+                              onClick={() => setRequestModalMission(m)}
+                              className={`cs-btn-request-extra cs-mc-action-pill ${progress.isUrgentOffHours ? 'btn-urgent-extra' : 'btn-inhours-extend'}`}
+                            >
+                              {progress.isUrgentOffHours ? (
+                                <>
+                                  <Zap size={14} />
+                                  <span>⚡ Solicitar Hora Extra (+1h, +2h)</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Clock size={14} />
+                                  <span>⏱️ Prorrogar Horário de Retorno</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* MIOLO EM GRADE 2 COLUNAS EQUILIBRADAS: Materiais Brutos + Pós-Produção */}
+                      <div className="cs-mc-panels-grid">
 
                         {/* Bloco rápido de Localização dos Materiais Brutos (visível para equipe de campo e editores) */}
                         {(() => {
@@ -2301,9 +2346,10 @@ export default function CollaboratorSpace({
                             </div>
                           );
                         })()}
+                      </div>
 
-                        {/* Barra de Check-in / Check-out GPS em Campo (Equipe de Campo) */}
-                        {(() => {
+                      {/* RODAPÉ DE CAMPO: Ponto GPS + Histórico de Horas Extras */}
+                      {(() => {
                           const myPresence = {
                             ...(m.myPresence || {}),
                             ...(localCheckpointsByMission[m.id] || {}),
@@ -2320,21 +2366,8 @@ export default function CollaboratorSpace({
                           const isBusyOut = checkpointBusyKey === `${m.id}-checkout`;
 
                           return (
-                            <div
-                              style={{
-                                marginTop: '10px',
-                                padding: '8px 10px',
-                                borderRadius: '8px',
-                                background: 'rgba(15, 23, 42, 0.55)',
-                                border: '1px solid rgba(56, 189, 248, 0.22)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '8px',
-                                flexWrap: 'wrap',
-                              }}
-                            >
-                              <div style={{ fontSize: '0.74rem', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <div className="cs-mc-gps-dock">
+                              <div className="cs-mc-gps-info">
                                 <span style={{ fontWeight: 700, color: '#38bdf8' }}>📍 Ponto de Campo GPS:</span>
                                 {myPresence.manualCheckinTime ? (
                                   <span style={{ color: '#34d399', fontWeight: 600 }}>
@@ -2352,21 +2385,12 @@ export default function CollaboratorSpace({
                                 )}
                               </div>
 
-                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <div className="cs-mc-gps-btns">
                                 <button
                                   type="button"
                                   disabled={isBusyIn || isBusyOut}
                                   onClick={() => handleMissionCheckpoint(m, 'checkin')}
-                                  style={{
-                                    padding: '5px 10px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.74rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    border: '1px solid rgba(16, 185, 129, 0.45)',
-                                    background: myPresence.manualCheckinTime ? 'rgba(16, 185, 129, 0.14)' : 'rgba(16, 185, 129, 0.25)',
-                                    color: '#6ee7b7',
-                                  }}
+                                  className="cs-mc-gps-btn is-checkin"
                                 >
                                   {isBusyIn ? 'Capturando GPS...' : myPresence.manualCheckinTime ? '↻ Refazer Check-in' : '📍 Check-in no Local'}
                                 </button>
@@ -2374,16 +2398,7 @@ export default function CollaboratorSpace({
                                   type="button"
                                   disabled={isBusyIn || isBusyOut}
                                   onClick={() => handleMissionCheckpoint(m, 'checkout')}
-                                  style={{
-                                    padding: '5px 10px',
-                                    borderRadius: '6px',
-                                    fontSize: '0.74rem',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    border: '1px solid rgba(245, 158, 11, 0.45)',
-                                    background: myPresence.manualCheckoutTime ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.24)',
-                                    color: '#fde68a',
-                                  }}
+                                  className="cs-mc-gps-btn is-checkout"
                                 >
                                   {isBusyOut ? 'Capturando GPS...' : myPresence.manualCheckoutTime ? '↻ Atualizar Check-out' : '🏁 Check-out (Saí do Local)'}
                                 </button>
@@ -2410,49 +2425,6 @@ export default function CollaboratorSpace({
                             })}
                           </div>
                         )}
-                      </div>
-
-                      {/* Ação: Registrar Despesas / Gastos Imprevistos em Campo (Combustível, Alimentação, Medicamentos, etc.) */}
-                      {m.missionStatus !== 'Cancelada' && (
-                        <button
-                          type="button"
-                          className="cs-btn-expenses"
-                          onClick={() => setExpensesModalMission(m)}
-                          title="Informar gastos imprevistos na missão (combustível, alimentação, medicamentos, manutenção, etc.)"
-                        >
-                          <span>🧾 Despesas / Imprevistos</span>
-                          {m.expensesSummary?.count > 0 && (
-                            <span style={{ opacity: 0.92 }}>
-                              • {m.expensesSummary.count} ({formatBRL(m.expensesSummary.totalAmount)})
-                            </span>
-                          )}
-                        </button>
-                      )}
-
-                      {/* Ação: Solicitar Horas Extras ou Prorrogar Retorno
-                        Regra Oficial: Exclusivo para equipe em campo e SOMENTE quando a missão estiver acontecendo
-                        e prestes a finalizar (15 min antes de finalizar).
-                        Missões que já aconteceram ou que ainda irão acontecer NÃO exibem este botão.
-                    */}
-                      {!isClosed && progress.isUrgentEnd && isMemberEligibleForExtraHours(myMember, m) && (
-                        <button
-                          type="button"
-                          onClick={() => setRequestModalMission(m)}
-                          className={`cs-btn-request-extra ${progress.isUrgentOffHours ? 'btn-urgent-extra' : 'btn-inhours-extend'}`}
-                        >
-                          {progress.isUrgentOffHours ? (
-                            <>
-                              <Zap size={14} />
-                              <span>⚡ Solicitar Hora Extra (+1h, +2h)</span>
-                            </>
-                          ) : (
-                            <>
-                              <Clock size={14} />
-                              <span>⏱️ Prorrogar Horário de Retorno</span>
-                            </>
-                          )}
-                        </button>
-                      )}
                     </div>
                   </div>
                 );

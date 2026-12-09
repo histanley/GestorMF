@@ -652,3 +652,179 @@ body.light-theme .mex-urgency-tag.is-normal,
   background: rgba(15, 23, 42, 0.08);
   color: #475569;
 }
+
+
+/* ============================================================================
+   REDESIGN EXECUTIVO DO CARD DE MISSÃO NO ESPAÇO DO COLABORADOR (v2)
+   ============================================================================ */
+.cs-mission-card-content.cs-mc-v2 {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+
+.cs-mc-head-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.cs-mc-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.cs-mc-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.cs-mc-action-pill {
+  margin-top: 0 !important;
+  height: 36px;
+  padding: 0 13px !important;
+  border-radius: 10px !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+
+.cs-mc-exp-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.25);
+  color: #fef3c7;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.cs-mc-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.cs-mc-panels-grid:empty {
+  display: none;
+}
+
+.cs-mc-panels-grid > div {
+  margin-top: 0 !important;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+.cs-mc-gps-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.72), rgba(14, 116, 144, 0.12));
+  border: 1px solid rgba(56, 189, 248, 0.26);
+}
+
+.cs-mc-gps-info {
+  font-size: 0.77rem;
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-mc-gps-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-mc-gps-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.cs-mc-gps-btn.is-checkin {
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.cs-mc-gps-btn.is-checkin:hover {
+  background: rgba(16, 185, 129, 0.3);
+}
+
+.cs-mc-gps-btn.is-checkout {
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+
+.cs-mc-gps-btn.is-checkout:hover {
+  background: rgba(245, 158, 11, 0.3);
+}
+
+body.light-theme .cs-mc-gps-dock,
+[data-theme="light"] .cs-mc-gps-dock {
+  background: linear-gradient(90deg, #f8fafc, rgba(14, 165, 233, 0.08));
+  border-color: rgba(2, 132, 199, 0.25);
+}
+
+body.light-theme .cs-mc-gps-info,
+[data-theme="light"] .cs-mc-gps-info {
+  color: #334155;
+}
+
+body.light-theme .cs-mc-gps-btn.is-checkin,
+[data-theme="light"] .cs-mc-gps-btn.is-checkin {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+body.light-theme .cs-mc-gps-btn.is-checkout,
+[data-theme="light"] .cs-mc-gps-btn.is-checkout {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+@media (max-width: 640px) {
+  .cs-mc-head-actions {
+    width: 100%;
+  }
+  .cs-mc-action-pill {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .cs-mc-panels-grid {
+    grid-template-columns: 1fr;
+  }
+  .cs-mc-gps-btns {
+    width: 100%;
+  }
+  .cs-mc-gps-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}
