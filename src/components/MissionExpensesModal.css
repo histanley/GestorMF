@@ -604,3 +604,51 @@ body.light-theme .cs-btn-expenses,
     grid-template-columns: 1fr;
   }
 }
+
+.mex-paidby-btn.mex-urgent-btn.is-active {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+
+.mex-urgency-hint {
+  font-size: 0.71rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.mex-urgency-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.mex-urgency-tag.is-urgent {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.mex-urgency-tag.is-normal {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+
+body.light-theme .mex-paidby-btn.mex-urgent-btn.is-active,
+[data-theme="light"] .mex-paidby-btn.mex-urgent-btn.is-active {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.5);
+  color: #b91c1c;
+}
+
+body.light-theme .mex-urgency-tag.is-urgent,
+[data-theme="light"] .mex-urgency-tag.is-urgent {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+body.light-theme .mex-urgency-tag.is-normal,
+[data-theme="light"] .mex-urgency-tag.is-normal {
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+}

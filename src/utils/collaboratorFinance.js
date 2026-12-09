@@ -155,7 +155,8 @@ export function getMemberReimbursableExpensesForMission(member, mission) {
     if (!exp) return false;
     if (exp.paidBy !== 'collaborator') return false;
     const st = String(exp.status || 'PENDING').toUpperCase();
-    if (st === 'REJECTED' || st === 'REIMBURSED') return false;
+    // Apenas despesas APROVADAS (urgentes ou aprovadas pelo Administrador) entram no saldo a reembolsar
+    if (st !== 'APPROVED') return false;
     const amt = Number(exp.amount) || 0;
     if (amt <= 0) return false;
     const byId = memIdStr && String(exp.memberId || '') === memIdStr;

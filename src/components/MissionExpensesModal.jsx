@@ -95,6 +95,7 @@ export default function MissionExpensesModal({
 
   // Formulário de nova despesa
   const [category, setCategory] = useState('alimentacao');
+  const [urgency, setUrgency] = useState('normal');
   const [amount, setAmount] = useState('');
   const [paidBy, setPaidBy] = useState('collaborator');
   const [paymentMethod, setPaymentMethod] = useState('PIX');
@@ -175,6 +176,7 @@ export default function MissionExpensesModal({
         missionId: mission.id,
         memberId: myMember?.id || currentUser?.memberId || null,
         category,
+        urgency,
         amount: Number(numericVal.toFixed(2)),
         paidBy,
         paymentMethod,
@@ -348,6 +350,32 @@ export default function MissionExpensesModal({
             </div>
 
             <div className="mex-field">
+              <label>Nível de Urgência do Gasto</label>
+              <div className="mex-paidby-row">
+                <button
+                  type="button"
+                  className={`mex-paidby-btn ${urgency === 'normal' ? 'is-active' : ''}`}
+                  onClick={() => setUrgency('normal')}
+                >
+                  <Clock size={14} />
+                  <span>Não Urgente (Pedir Aprovação)</span>
+                </button>
+                <button
+                  type="button"
+                  className={`mex-paidby-btn mex-urgent-btn ${urgency === 'urgent' ? 'is-active' : ''}`}
+                  onClick={() => setUrgency('urgent')}
+                >
+                  <span>🚨 Urgente / Emergência</span>
+                </button>
+              </div>
+              <small className="mex-urgency-hint">
+                {urgency === 'normal'
+                  ? 'O Administrador receberá uma notificação e precisará aprovar antes de somar ao saldo de reembolso.'
+                  : 'Para emergências reais em campo (pneu, medicamento, combustível). Notifica o Administrador em caráter urgente.'}
+              </small>
+            </div>
+
+            <div className="mex-field">
               <label>Origem do Dinheiro</label>
               <div className="mex-paidby-row">
                 <button
@@ -454,6 +482,9 @@ export default function MissionExpensesModal({
                         <div>
                           <div className="mex-item-title-row">
                             <strong>{cat.label}</strong>
+                            <span className={`mex-urgency-tag ${exp.urgency === 'urgent' ? 'is-urgent' : 'is-normal'}`}>
+                              {exp.urgency === 'urgent' ? '🚨 Urgente' : '🕒 Não Urgente'}
+                            </span>
                             <span className={`mex-paidby-tag ${exp.paidBy === 'collaborator' ? 'is-reimburse' : 'is-company'}`}>
                               {exp.paidBy === 'collaborator' ? 'Reembolsar' : 'Verba Empresa'}
                             </span>

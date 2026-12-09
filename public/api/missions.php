@@ -590,7 +590,7 @@ if ($method === 'GET') {
     try {
         ensureMissionExpensesTable($db);
         $stmtExpAll = $db->query("
-            SELECT id, mission_id, member_id, member_name, category, amount, paid_by, payment_method, description, status, created_at
+            SELECT id, mission_id, member_id, member_name, category, urgency, amount, paid_by, payment_method, description, status, created_at
             FROM mission_expenses
             ORDER BY created_at DESC
         ");
@@ -611,7 +611,7 @@ if ($method === 'GET') {
             $expensesBatch[$mid]['count']++;
             if ($st === 'PENDING') $expensesBatch[$mid]['pendingCount']++;
             if ($st !== 'REJECTED') $expensesBatch[$mid]['totalAmount'] = round($expensesBatch[$mid]['totalAmount'] + $amt, 2);
-            if ($pb === 'collaborator' && in_array($st, ['PENDING', 'APPROVED'], true)) {
+            if ($pb === 'collaborator' && $st === 'APPROVED') {
                 $expensesBatch[$mid]['reimburseAmount'] = round($expensesBatch[$mid]['reimburseAmount'] + $amt, 2);
             }
 
@@ -621,6 +621,7 @@ if ($method === 'GET') {
                 'memberId'      => $er['member_id'],
                 'memberName'    => $er['member_name'] ?? '',
                 'category'      => $er['category'] ?? 'outros',
+                'urgency'       => $er['urgency'] ?? 'normal',
                 'amount'        => $amt,
                 'paidBy'        => $pb,
                 'paymentMethod' => $er['payment_method'] ?? 'PIX',
@@ -1094,6 +1095,12 @@ function ensureMissionExpensesTable($db)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         ");
     });
+
+    runVersionedMigration($db, 'schema_mission_expenses_v2_urgency', function ($pdo) {
+        try {
+            $pdo->exec("ALTER TABLE mission_expenses ADD COLUMN urgency VARCHAR(16) NOT NULL DEFAULT 'normal' AFTER category");
+        } catch (Exception $e) {}
+    });
 }
 
 function formatMissionExpenseRow($r)
@@ -1104,6 +1111,7 @@ function formatMissionExpenseRow($r)
         'memberId'      => $r['member_id'],
         'memberName'    => $r['member_name'] ?? '',
         'category'      => $r['category'] ?? 'outros',
+        'urgency'       => $r['urgency'] ?? 'normal',
         'amount'        => round((float) ($r['amount'] ?? 0), 2),
         'paidBy'        => $r['paid_by'] ?? 'collaborator',
         'paymentMethod' => $r['payment_method'] ?? 'PIX',
@@ -1125,6 +1133,9 @@ if ($method === 'POST' && $action === 'add_mission_expense') {
     $data = getJsonInput();
     $missionId = trim($data['missionId'] ?? '');
     $category = trim($data['category'] ?? 'outros');
+    $urgency = in_array(strtolower(trim($data['urgency'] ?? 'normal')), ['urgent', 'normal'], true)
+        ? strtolower(trim($data['urgency'] ?? 'normal'))
+        : 'normal';
     $amount = round((float) ($data['amount'] ?? 0), 2);
     $paidBy = in_array($data['paidBy'] ?? '', ['collaborator', 'company_card'], true) ? $data['paidBy'] : 'collaborator';
     $paymentMethod = trim($data['paymentMethod'] ?? 'PIX');
@@ -1155,6 +1166,7 @@ if ($method === 'POST' && $action === 'add_mission_expense') {
 
     $memberInfo = resolveMissionMemberForUser($db, $user, $data['memberId'] ?? null);
     $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
+    $isStrictAdmin = in_array($roleUpper, ['ADMIN', 'ADMINISTRADOR'], true);
     $isAdminOrMgr = in_array($roleUpper, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
 
     if (!$isAdminOrMgr) {
@@ -1165,15 +1177,19 @@ if ($method === 'POST' && $action === 'add_mission_expense') {
     }
 
     $expId = 'mexp-' . bin2hex(random_bytes(6));
-    $initialStatus = $isAdminOrMgr ? 'APPROVED' : 'PENDING';
-    $reviewedBy = $isAdminOrMgr ? ($user['name'] ?? 'Administrador') : null;
-    $reviewedAt = $isAdminOrMgr ? date('Y-m-d H:i:s') : null;
+    // Regra de Urgência:
+    // - Se for Admin, ou se for marcada como URGENTE (emergência imediata em campo): entra já APROVADA e dispara alerta URGENTE para auditoria.
+    // - Se for NÃO URGENTE por colaborador/gestor: fica PENDENTE e envia notificação para o Administrador aprovar antes de somar no reembolso.
+    $isAutoApproved = $isStrictAdmin || ($urgency === 'urgent');
+    $initialStatus = $isAutoApproved ? 'APPROVED' : 'PENDING';
+    $reviewedBy = $isStrictAdmin ? ($user['name'] ?? 'Administrador') : ($urgency === 'urgent' ? 'Aprovação Emergencial (Urgente)' : null);
+    $reviewedAt = $isAutoApproved ? date('Y-m-d H:i:s') : null;
 
     $stmtIns = $db->prepare("
         INSERT INTO mission_expenses (
-            id, mission_id, member_id, member_name, category, amount, paid_by, payment_method,
+            id, mission_id, member_id, member_name, category, urgency, amount, paid_by, payment_method,
             description, receipt_image, gps_lat, gps_lon, status, reviewed_by, reviewed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
     $stmtIns->execute([
         $expId,
@@ -1181,6 +1197,7 @@ if ($method === 'POST' && $action === 'add_mission_expense') {
         $memberInfo['id'],
         $memberInfo['name'],
         $category,
+        $urgency,
         $amount,
         $paidBy,
         $paymentMethod ?: 'PIX',
@@ -1208,18 +1225,30 @@ if ($method === 'POST' && $action === 'add_mission_expense') {
     $paidByLabel = $paidBy === 'collaborator' ? 'Reembolsar colaborador' : 'Verba/Cartão da empresa';
     $mCodeLabel = !empty($mRow['code']) ? "#{$mRow['code']}" : "#{$missionId}";
 
-    if (!$isAdminOrMgr) {
-        notifyAdminsAndManagersSystemMessage(
-            $db,
-            $user,
-            "🧾 Despesa de Campo: {$amountFmt} ({$mCodeLabel})",
-            "{$memberInfo['name']} registrou {$catName} ({$amountFmt} — {$paidByLabel}) na missão '{$mRow['description']}'. " . ($description ?: 'Sem observações.'),
-            'NORMAL',
-            'Despesas de Campo'
-        );
+    if (!$isStrictAdmin) {
+        if ($urgency === 'urgent') {
+            notifyAdminsAndManagersSystemMessage(
+                $db,
+                $user,
+                "🚨 Despesa URGENTE em Campo: {$amountFmt} ({$mCodeLabel})",
+                "{$memberInfo['name']} registrou gasto URGENTE de {$catName} ({$amountFmt} — {$paidByLabel}) na missão '{$mRow['description']}'. " . ($description ?: 'Sem observações.'),
+                'URGENT',
+                'Despesas de Campo'
+            );
+        } else {
+            notifyAdminsAndManagersSystemMessage(
+                $db,
+                $user,
+                "🧾 Aprovação de Despesa (Não Urgente): {$amountFmt} ({$mCodeLabel})",
+                "{$memberInfo['name']} solicitou aprovação de despesa de {$catName} ({$amountFmt} — {$paidByLabel}) na missão '{$mRow['description']}'. Acesse a ficha da missão para aprovar ou recusar. " . ($description ? "Obs: {$description}" : ''),
+                'NORMAL',
+                'Aprovação de Despesas'
+            );
+        }
     }
 
-    logAudit('MISSION_EXPENSE_ADD', 'MISSIONS', $missionId, "{$memberInfo['name']} lançou despesa de {$catName}: {$amountFmt} ({$paidByLabel}).", $user['id'], $user['name']);
+    $urgLog = $urgency === 'urgent' ? 'URGENTE' : 'NÃO URGENTE (aguardando aprovação)';
+    logAudit('MISSION_EXPENSE_ADD', 'MISSIONS', $missionId, "{$memberInfo['name']} lançou despesa [{$urgLog}] de {$catName}: {$amountFmt} ({$paidByLabel}).", $user['id'], $user['name']);
     bumpSyncVersion("mission_{$missionId}");
 
     $stmtGet = $db->prepare("SELECT * FROM mission_expenses WHERE id = ? LIMIT 1");
@@ -1229,7 +1258,9 @@ if ($method === 'POST' && $action === 'add_mission_expense') {
     jsonResponse([
         'success' => true,
         'expense' => $saved ? formatMissionExpenseRow($saved) : null,
-        'message' => "Despesa de {$amountFmt} ({$catName}) registrada com sucesso!",
+        'message' => $initialStatus === 'PENDING'
+            ? "Despesa de {$amountFmt} ({$catName}) enviada para aprovação do Administrador!"
+            : "Despesa urgente de {$amountFmt} ({$catName}) registrada com sucesso!",
     ]);
 }
 
