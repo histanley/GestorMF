@@ -282,6 +282,8 @@ export default function MegaPrintManager({
     client_phone: '',
     client_email: '',
     client_document: '',
+    client_address: '',
+    client_notes: '',
     seller_name: currentUser?.name || 'Vendedor Mega Print',
     issue_date: new Date().toISOString().split('T')[0],
     expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -879,6 +881,8 @@ export default function MegaPrintManager({
         client_phone: formatPhoneBR(quoteToEdit.client_phone || ''),
         client_email: quoteToEdit.client_email || '',
         client_document: formatCpfCnpj(quoteToEdit.client_document || ''),
+        client_address: quoteToEdit.client_address || '',
+        client_notes: quoteToEdit.client_notes || '',
         seller_name: quoteToEdit.seller_name || currentUser?.name || 'Mega Print',
         issue_date: quoteToEdit.issue_date || new Date().toISOString().split('T')[0],
         expiry_date: quoteToEdit.expiry_date || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -898,6 +902,8 @@ export default function MegaPrintManager({
         client_phone: '',
         client_email: '',
         client_document: '',
+        client_address: '',
+        client_notes: '',
         seller_name: currentUser?.name || 'Mega Print',
         issue_date: new Date().toISOString().split('T')[0],
         expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -944,6 +950,8 @@ export default function MegaPrintManager({
       client_phone: formatPhoneBR(record.client_phone || ''),
       client_email: record.client_email || '',
       client_document: formatCpfCnpj(record.client_document || ''),
+      client_address: record.client_address || '',
+      client_notes: record.client_notes || '',
       seller_name: currentUser?.name || record.seller_name || 'Mega Print',
       issue_date: new Date().toISOString().split('T')[0],
       expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -977,6 +985,8 @@ export default function MegaPrintManager({
       client_phone: formatPhoneBR(client.phone || ''),
       client_email: client.email || '',
       client_document: formatCpfCnpj(client.cpf_cnpj || ''),
+      client_address: client.address || '',
+      client_notes: client.notes || '',
       seller_name: currentUser?.name || 'Mega Print',
       issue_date: new Date().toISOString().split('T')[0],
       expiry_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -1014,6 +1024,8 @@ export default function MegaPrintManager({
       client_phone: sale.client_phone || '',
       client_email: sale.client_email || '',
       client_document: sale.client_document || '',
+      client_address: sale.client_address || '',
+      client_notes: sale.client_notes || '',
       seller_name: sale.seller_name || currentUser?.name || 'Mega Print',
       issue_date: sale.sale_date,
       expiry_date: sale.delivery_date || sale.sale_date,
@@ -1073,7 +1085,9 @@ export default function MegaPrintManager({
       client_name: client.name || prev.client_name,
       client_phone: client.phone ? formatPhoneBR(client.phone) : prev.client_phone,
       client_document: client.cpf_cnpj ? formatCpfCnpj(client.cpf_cnpj) : prev.client_document,
-      client_email: client.email || prev.client_email || ''
+      client_email: client.email || prev.client_email || '',
+      client_address: client.address || prev.client_address || '',
+      client_notes: client.notes || prev.client_notes || ''
     }));
     setShowClientSuggestions(false);
     setHighlightedClientIdx(0);
@@ -1092,7 +1106,9 @@ export default function MegaPrintManager({
           client_name: value,
           client_phone: exactMatch.phone ? formatPhoneBR(exactMatch.phone) : prev.client_phone,
           client_document: exactMatch.cpf_cnpj ? formatCpfCnpj(exactMatch.cpf_cnpj) : prev.client_document,
-          client_email: exactMatch.email || prev.client_email || ''
+          client_email: exactMatch.email || prev.client_email || '',
+          client_address: exactMatch.address || prev.client_address || '',
+          client_notes: exactMatch.notes || prev.client_notes || ''
         };
       }
       return {
@@ -3872,6 +3888,28 @@ export default function MegaPrintManager({
                       type="date"
                       value={quoteForm.expiry_date}
                       onChange={(e) => setQuoteForm({ ...quoteForm, expiry_date: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>Endereço do Cliente (Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Av. Ville Roy, 1234 - Centro, Boa Vista - RR"
+                      value={quoteForm.client_address || ''}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, client_address: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>Observação / Detalhes do Cliente (Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Ponto de referência, contato secundário, horário de entrega..."
+                      value={quoteForm.client_notes || ''}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, client_notes: e.target.value })}
                     />
                   </div>
                 </div>

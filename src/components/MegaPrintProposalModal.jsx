@@ -179,7 +179,7 @@ export default function MegaPrintProposalModal({ company = 'megaprint', quote, c
 📄 *Orçamento Nº:* #${quote.code}
 👤 *Cliente:* ${quote.client_name}
 📞 *Telefone:* ${quote.client_phone || 'Não informado'}
-${quote.client_document ? `📑 *CPF/CNPJ:* ${quote.client_document}\n` : ''}
+${quote.client_document ? `📑 *CPF/CNPJ:* ${quote.client_document}\n` : ''}${quote.client_address ? `📍 *Endereço:* ${quote.client_address}\n` : ''}${quote.client_notes ? `📝 *Detalhes do Cliente:* ${quote.client_notes}\n` : ''}
 📅 *Emissão:* ${formatDateBR(quote.issue_date)}
 ⏳ *Validade da Proposta:* até ${formatDateBR(quote.expiry_date)}
 
@@ -369,6 +369,8 @@ _WhatsApp Comercial: (95) 98121-3537_`;
                 <strong>Telefone:</strong> {quote.client_phone || 'Não informado'}
               </p>
               {quote.client_email && <p><strong>E-mail:</strong> {quote.client_email}</p>}
+              {quote.client_address && <p><strong>Endereço:</strong> {quote.client_address}</p>}
+              {quote.client_notes && <p><strong>Obs. / Detalhes:</strong> {quote.client_notes}</p>}
             </div>
           </div>
 

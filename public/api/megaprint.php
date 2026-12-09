@@ -181,6 +181,16 @@ function ensureMegaPrintTables($db)
             } catch (Exception $e) {}
         }
     });
+
+    // Migração V7: Endereço e Observação/Detalhes do Cliente nos Orçamentos
+    runVersionedMigration($db, 'schema_megaprint_v7_quote_client_details', function ($db) {
+        try {
+            $db->exec("ALTER TABLE megaprint_quotes ADD COLUMN client_address VARCHAR(255) NULL AFTER client_document");
+        } catch (Exception $e) {}
+        try {
+            $db->exec("ALTER TABLE megaprint_quotes ADD COLUMN client_notes TEXT NULL AFTER client_address");
+        } catch (Exception $e) {}
+    });
 }
 
 function resolveCommercialCompany($user, $data = null)
@@ -1024,11 +1034,11 @@ if ($method === 'POST' && $action === 'save_quote') {
     // Upsert
     $stmt = $db->prepare("
         INSERT INTO megaprint_quotes (
-            id, company, code, client_id, client_name, client_phone, client_email, client_document,
+            id, company, code, client_id, client_name, client_phone, client_email, client_document, client_address, client_notes,
             seller_id, seller_name, issue_date, expiry_date, items_json,
             subtotal, discount, total, status, payment_method, delivery_deadline, notes, created_by
         ) VALUES (
-            :id, :company, :code, :client_id, :client_name, :client_phone, :client_email, :client_document,
+            :id, :company, :code, :client_id, :client_name, :client_phone, :client_email, :client_document, :client_address, :client_notes,
             :seller_id, :seller_name, :issue_date, :expiry_date, :items_json,
             :subtotal, :discount, :total, :status, :payment_method, :delivery_deadline, :notes, :created_by
         )
@@ -1039,6 +1049,8 @@ if ($method === 'POST' && $action === 'save_quote') {
             client_phone = VALUES(client_phone),
             client_email = VALUES(client_email),
             client_document = VALUES(client_document),
+            client_address = VALUES(client_address),
+            client_notes = VALUES(client_notes),
             seller_id = VALUES(seller_id),
             seller_name = VALUES(seller_name),
             issue_date = VALUES(issue_date),
@@ -1054,6 +1066,8 @@ if ($method === 'POST' && $action === 'save_quote') {
     ");
 
     $defaultSeller = $company === 'megafilmes' ? 'MegaFilmes' : 'Mega Print';
+    $clientAddressVal = trim((string)($data['client_address'] ?? ''));
+    $clientNotesVal = trim((string)($data['client_notes'] ?? ''));
     $stmt->execute([
         ':id' => $id,
         ':company' => $company,
@@ -1063,6 +1077,8 @@ if ($method === 'POST' && $action === 'save_quote') {
         ':client_phone' => $data['client_phone'] ?? null,
         ':client_email' => $data['client_email'] ?? null,
         ':client_document' => $data['client_document'] ?? null,
+        ':client_address' => $clientAddressVal !== '' ? $clientAddressVal : null,
+        ':client_notes' => $clientNotesVal !== '' ? $clientNotesVal : null,
         ':seller_id' => $data['seller_id'] ?? $user['id'] ?? null,
         ':seller_name' => $data['seller_name'] ?? $user['name'] ?? $defaultSeller,
         ':issue_date' => $issueDate,
@@ -1078,22 +1094,34 @@ if ($method === 'POST' && $action === 'save_quote') {
         ':created_by' => $user['id'] ?? null,
     ]);
 
-    // Se cliente tiver nome e ainda não existir no cadastro desta empresa, salvar automaticamente
+    // Se cliente tiver nome e ainda não existir no cadastro desta empresa, salvar automaticamente (incluindo endereço e observações)
     if (!empty($data['client_name'])) {
-        $stmtChkCl = $db->prepare("SELECT id FROM megaprint_clients WHERE LOWER(name) = ? AND company = ? LIMIT 1");
+        $stmtChkCl = $db->prepare("SELECT id, address, notes FROM megaprint_clients WHERE LOWER(name) = ? AND company = ? LIMIT 1");
         $stmtChkCl->execute([strtolower(trim($data['client_name'])), $company]);
-        if (!$stmtChkCl->fetchColumn()) {
+        $existingCl = $stmtChkCl->fetch();
+        if (!$existingCl) {
             $clPrefix = $company === 'megafilmes' ? 'mfc-' : 'mpc-';
             $clId = $clPrefix . round(microtime(true) * 1000);
-            $stmtNewCl = $db->prepare("INSERT INTO megaprint_clients (id, company, name, cpf_cnpj, phone, email) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmtNewCl = $db->prepare("INSERT INTO megaprint_clients (id, company, name, cpf_cnpj, phone, email, address, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
             $stmtNewCl->execute([
                 $clId,
                 $company,
                 trim($data['client_name']),
                 $data['client_document'] ?? null,
                 $data['client_phone'] ?? null,
-                $data['client_email'] ?? null
+                $data['client_email'] ?? null,
+                $clientAddressVal !== '' ? $clientAddressVal : null,
+                $clientNotesVal !== '' ? $clientNotesVal : null
             ]);
+        } elseif ($clientAddressVal !== '' || $clientNotesVal !== '') {
+            // Enriquece o cadastro do cliente caso endereço/observações tenham sido preenchidos no orçamento
+            $stmtUpdCl = $db->prepare("
+                UPDATE megaprint_clients
+                SET address = CASE WHEN ? <> '' THEN ? ELSE address END,
+                    notes = CASE WHEN ? <> '' THEN ? ELSE notes END
+                WHERE id = ?
+            ");
+            $stmtUpdCl->execute([$clientAddressVal, $clientAddressVal, $clientNotesVal, $clientNotesVal, $existingCl['id']]);
         }
     }
 
