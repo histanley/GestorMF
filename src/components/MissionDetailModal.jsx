@@ -1771,40 +1771,8 @@ export default function MissionDetailModal({
             )}
           </div>
 
-          {/* Rodapé de Ações do Card */}
+          {/* Rodapé de Ações do Card (Botões Centralizados) */}
           <div className="mdm-footer">
-            <div className="mdm-footer-left">
-              <label>Status de Edição:</label>
-              {canEditMission && onUpdateEditionStatus && mission.missionStatus !== 'Finalizada' && mission.missionStatus !== 'Finalizado' ? (
-                <select
-                  className="status-dropdown"
-                  value={deliverySummary.hasMultipleEditors && !deliverySummary.isFullyDelivered ? 'Em Edição' : (mission.editionStatus || 'Pendente')}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if ((val === 'Edição Concluída' || val === 'Entregue') && deliverySummary.hasMultipleEditors && !deliverySummary.isFullyDelivered) {
-                      alertDialog({
-                        title: 'Edição Coletiva Pendente',
-                        message: `Esta missão possui ${deliverySummary.total} editores designados e ainda faltam confirmações individuais de entrega (${deliverySummary.pendingEditors.map((p) => p.name).join(', ')}).\n\nCada editor deve confirmar individualmente a conclusão de sua respectiva parte para que a pauta seja concluída e enviada para aprovação da diretoria.`,
-                        variant: 'warning'
-                      });
-                      return;
-                    }
-                    onUpdateEditionStatus(mission.id, val);
-                  }}
-                >
-                  <option value="Pendente">Pendente</option>
-                  <option value="Em Edição">Em Edição</option>
-                  <option value="Edição Concluída">Edição Concluída</option>
-                  <option value="Entregue">Entregue</option>
-                  <option value="Não se aplica">Não se aplica</option>
-                </select>
-              ) : (
-                <span className="status-static-tag" style={{ marginLeft: 6 }}>
-                  {mission.editionStatus || 'Não se aplica'}
-                </span>
-              )}
-            </div>
-
             <div className="mdm-footer-actions">
               <button
                 type="button"

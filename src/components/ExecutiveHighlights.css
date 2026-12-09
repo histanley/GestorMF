@@ -728,13 +728,13 @@ body.light-theme .modal-box-large.mm-modal-container > .mm-modal-footer,
   justify-content: center !important;
 }
 
-/* Rodapé em linha única elegante (Status à esquerda + Botões uniformes à direita) */
+/* Rodapé limpo com botões centralizados */
 .mission-detail-modal .mdm-footer {
   display: flex !important;
   align-items: center !important;
-  justify-content: space-between !important;
-  gap: 12px !important;
-  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
   padding: 12px 18px !important;
   border-top: 1px solid rgba(148, 163, 184, 0.18) !important;
   background: rgba(11, 17, 32, 0.96) !important;
@@ -746,34 +746,13 @@ body.light-theme .mission-detail-modal .mdm-footer,
   border-top-color: #e2e8f0 !important;
 }
 
-.mission-detail-modal .mdm-footer-left {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  flex-shrink: 0 !important;
-}
-
-.mission-detail-modal .mdm-footer-left label {
-  font-size: 0.76rem !important;
-  font-weight: 700 !important;
-  color: #94a3b8 !important;
-  white-space: nowrap !important;
-}
-
-.mission-detail-modal .mdm-footer-left .status-dropdown {
-  height: 36px !important;
-  padding: 0 10px !important;
-  border-radius: 9px !important;
-  font-size: 0.78rem !important;
-  font-weight: 700 !important;
-}
-
 .mission-detail-modal .mdm-footer-actions {
   display: inline-flex !important;
   align-items: center !important;
-  justify-content: flex-end !important;
-  gap: 7px !important;
-  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
 }
 
 .mission-detail-modal .mdm-footer-actions .btn-mdm-action {
