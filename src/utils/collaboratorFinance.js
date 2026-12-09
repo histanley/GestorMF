@@ -139,6 +139,32 @@ export function isClosureCarriedOverTo(closure, targetMonthKey) {
 }
 
 /**
+ * Retorna despesas de campo pagas do próprio bolso pelo colaborador (a reembolsar) em uma missão.
+ */
+export function getMemberReimbursableExpensesForMission(member, mission) {
+  if (!member || !mission || !Array.isArray(mission.missionExpenses) || mission.missionExpenses.length === 0) {
+    return [];
+  }
+  const mStatus = String(mission.missionStatus || '').trim().toLowerCase();
+  if (mStatus === 'cancelada' || mStatus === 'cancelado') return [];
+
+  const memIdStr = String(member.id || '');
+  const memNameNorm = String(member.name || '').trim().toLowerCase();
+
+  return mission.missionExpenses.filter((exp) => {
+    if (!exp) return false;
+    if (exp.paidBy !== 'collaborator') return false;
+    const st = String(exp.status || 'PENDING').toUpperCase();
+    if (st === 'REJECTED' || st === 'REIMBURSED') return false;
+    const amt = Number(exp.amount) || 0;
+    if (amt <= 0) return false;
+    const byId = memIdStr && String(exp.memberId || '') === memIdStr;
+    const byName = memNameNorm && String(exp.memberName || '').trim().toLowerCase() === memNameNorm;
+    return byId || byName;
+  });
+}
+
+/**
  * Filtra as missões nas quais o colaborador participa (equipe, motorista ou editor).
  */
 export function filterMemberMissions(member, missions = []) {
@@ -676,6 +702,8 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
         totalDaysVal: 0,
         totalCustomCount: 0,
         totalCustomVal: 0,
+        totalReimbursementsCount: 0,
+        totalReimbursementsVal: 0,
         currentMonthGross: 0,
         previousBalanceAmount: 0,
         unpaidPrevMonthAmount: 0,
@@ -734,15 +762,39 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
   let totalDaysVal = 0;
   let totalCustomCount = 0;
   let totalCustomVal = 0;
+  let totalReimbursementsCount = 0;
+  let totalReimbursementsVal = 0;
   const entries = [];
 
   cycleMissions.forEach((m) => {
     const details = computeMissionMemberDetails(member, m);
-    if (details.isCancelled || !details.isCompleted) return;
-
-    // Missões post_closure_day5 já compõem carryoverInfo.postClosureDay5Amount para não somar em dobro;
-    // listamos no extrato com badge destacada "Saldo Mês Anterior • Dia 05" e mantemos contadores informativos.
     const isPostClosureDay5 = m._cycleOrigin === 'post_closure_day5';
+
+    // Reembolsos de despesas de campo (pagas do próprio bolso) entram imediatamente no saldo a receber
+    if (!details.isCancelled) {
+      const reimbList = getMemberReimbursableExpensesForMission(member, m);
+      reimbList.forEach((exp) => {
+        const expAmt = Number(exp.amount) || 0;
+        totalReimbursementsCount += 1;
+        totalReimbursementsVal += expAmt;
+        entries.push({
+          id: `reimb-${exp.id}`,
+          date: (exp.createdAt || m.date || '').slice(0, 10),
+          type: 'credit',
+          category: 'reimbursement',
+          categoryLabel: 'Reembolso de Campo',
+          badgeColor: '#10b981',
+          missionCode: getMissionCode(m),
+          title: `Reembolso: ${m.title || m.description || 'Missão'}`,
+          detail: `${exp.description || exp.category || 'Gasto imprevisto'} • ${exp.paymentMethod || 'PIX'} (${exp.status === 'APPROVED' ? 'Aprovado' : 'Pendente'})`,
+          amount: expAmt,
+          rawMission: m,
+          rawExpense: exp,
+        });
+      });
+    }
+
+    if (details.isCancelled || !details.isCompleted) return;
 
     if (details.category === 'custom') {
       if (!isPostClosureDay5) {
@@ -823,7 +875,7 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
   const paidAmount = Number(closure?.paidAmount || 0);
   const isPartial = !isPaid && (closure?.status === 'Parcial' || paidAmount > 0);
   const payments = Array.isArray(closure?.payments) ? closure.payments : [];
-  const currentMonthGross = Number((totalHoursVal + totalDaysVal + totalCustomVal).toFixed(2));
+  const currentMonthGross = Number((totalHoursVal + totalDaysVal + totalCustomVal + totalReimbursementsVal).toFixed(2));
   const previousBalanceAmount = carryoverInfo.totalCarryoverAmount;
   const grossTotal = Number((currentMonthGross + previousBalanceAmount).toFixed(2));
   const totalAdvancesVal = Number(
@@ -841,6 +893,8 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
       totalDaysVal: Number(totalDaysVal.toFixed(2)),
       totalCustomCount,
       totalCustomVal: Number(totalCustomVal.toFixed(2)),
+      totalReimbursementsCount,
+      totalReimbursementsVal: Number(totalReimbursementsVal.toFixed(2)),
       currentMonthGross,
       previousBalanceAmount,
       unpaidPrevMonthAmount: carryoverInfo.unpaidPrevMonthAmount,

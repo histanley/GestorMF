@@ -584,32 +584,56 @@ if ($method === 'GET') {
         error_log('[GestorMF Presence Batch Error] ' . $eAuditBatch->getMessage());
     }
 
-    // Resumo leve de despesas/gastos imprevistos por missão (evita consultas N+1)
+    // Resumo leve + lista leve (sem imagem) de despesas/gastos imprevistos por missão (evita consultas N+1)
     $expensesBatch = [];
+    $missionExpensesLight = [];
     try {
         ensureMissionExpensesTable($db);
-        $stmtExpSum = $db->query("
-            SELECT mission_id,
-                   COUNT(*) AS cnt,
-                   SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending_cnt,
-                   SUM(CASE WHEN status != 'REJECTED' THEN amount ELSE 0 END) AS total_amount,
-                   SUM(CASE WHEN paid_by = 'collaborator' AND status IN ('PENDING', 'APPROVED') THEN amount ELSE 0 END) AS reimburse_amount
+        $stmtExpAll = $db->query("
+            SELECT id, mission_id, member_id, member_name, category, amount, paid_by, payment_method, description, status, created_at
             FROM mission_expenses
-            GROUP BY mission_id
+            ORDER BY created_at DESC
         ");
-        while ($er = $stmtExpSum->fetch()) {
-            $expensesBatch[$er['mission_id']] = [
-                'count' => (int) $er['cnt'],
-                'pendingCount' => (int) $er['pending_cnt'],
-                'totalAmount' => round((float) $er['total_amount'], 2),
-                'reimburseAmount' => round((float) $er['reimburse_amount'], 2),
+        while ($er = $stmtExpAll->fetch()) {
+            $mid = $er['mission_id'];
+            $amt = round((float) ($er['amount'] ?? 0), 2);
+            $st = $er['status'] ?? 'PENDING';
+            $pb = $er['paid_by'] ?? 'collaborator';
+
+            if (!isset($expensesBatch[$mid])) {
+                $expensesBatch[$mid] = [
+                    'count' => 0,
+                    'pendingCount' => 0,
+                    'totalAmount' => 0.0,
+                    'reimburseAmount' => 0.0,
+                ];
+            }
+            $expensesBatch[$mid]['count']++;
+            if ($st === 'PENDING') $expensesBatch[$mid]['pendingCount']++;
+            if ($st !== 'REJECTED') $expensesBatch[$mid]['totalAmount'] = round($expensesBatch[$mid]['totalAmount'] + $amt, 2);
+            if ($pb === 'collaborator' && in_array($st, ['PENDING', 'APPROVED'], true)) {
+                $expensesBatch[$mid]['reimburseAmount'] = round($expensesBatch[$mid]['reimburseAmount'] + $amt, 2);
+            }
+
+            $missionExpensesLight[$mid][] = [
+                'id'            => $er['id'],
+                'missionId'     => $mid,
+                'memberId'      => $er['member_id'],
+                'memberName'    => $er['member_name'] ?? '',
+                'category'      => $er['category'] ?? 'outros',
+                'amount'        => $amt,
+                'paidBy'        => $pb,
+                'paymentMethod' => $er['payment_method'] ?? 'PIX',
+                'description'   => $er['description'] ?? '',
+                'status'        => $st,
+                'createdAt'     => $er['created_at'] ?? null,
             ];
         }
     } catch (Exception $eExpBatch) {
         error_log('[GestorMF Expenses Batch Error] ' . $eExpBatch->getMessage());
     }
 
-    $missions = array_map(function ($m) use ($db, $presenceBatch, $canViewPresenceAudit, $expensesBatch) {
+    $missions = array_map(function ($m) use ($db, $presenceBatch, $canViewPresenceAudit, $expensesBatch, $missionExpensesLight) {
         $editorsDelivery = !empty($m['editors_delivery']) ? json_decode($m['editors_delivery'], true) : [];
         if (!is_array($editorsDelivery))
             $editorsDelivery = [];
@@ -862,6 +886,7 @@ if ($method === 'GET') {
             'presenceAuditSummary' => $canViewPresenceAudit ? ($presenceBatch['summaries'][$m['id']] ?? null) : null,
             'myPresence' => $presenceBatch['myPresence'][$m['id']] ?? null,
             'expensesSummary' => $expensesBatch[$m['id']] ?? null,
+            'missionExpenses' => $missionExpensesLight[$m['id']] ?? [],
             'createdAt' => $m['created_at'],
             'updatedAt' => $m['updated_at'],
             'createdBy' => $m['created_by'] ?? null,
@@ -1272,8 +1297,8 @@ if ($method === 'POST' && $action === 'delete_mission_expense') {
     $memberInfo = resolveMissionMemberForUser($db, $user);
 
     if (!$isAdminOrMgr) {
-        if ((string) $cur['member_id'] !== (string) $memberInfo['id'] || ($cur['status'] ?? '') !== 'PENDING') {
-            jsonResponse(['success' => false, 'error' => 'Você só pode excluir despesas pendentes lançadas por você.'], 403);
+        if ((string) $cur['member_id'] !== (string) $memberInfo['id'] || ($cur['status'] ?? '') === 'REIMBURSED') {
+            jsonResponse(['success' => false, 'error' => 'Você só pode excluir despesas lançadas por você que ainda não foram reembolsadas.'], 403);
         }
     }
 

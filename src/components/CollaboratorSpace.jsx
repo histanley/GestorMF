@@ -3690,7 +3690,11 @@ export default function CollaboratorSpace({
           mission={expensesModalMission}
           currentUser={currentUser}
           myMember={myMember}
-          isAdminOrManager={false}
+          isAdminOrManager={
+            ['admin', 'administrador', 'manager', 'gestor'].includes(
+              String(currentUser?.role || '').trim().toLowerCase()
+            )
+          }
           onClose={() => setExpensesModalMission(null)}
           onExpensesChanged={() => {
             if (onReloadMissions) onReloadMissions();

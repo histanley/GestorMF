@@ -440,7 +440,10 @@ export default function MissionExpensesModal({
             <div className="mex-list">
               {expenses.map((exp) => {
                 const cat = getCategoryMeta(exp.category);
-                const canDelete = isAdminOrManager || (exp.status === 'PENDING' && String(exp.memberId) === myMemberId);
+                const isOwnExpense =
+                  (myMemberId && String(exp.memberId) === myMemberId) ||
+                  (currentUser?.name && exp.memberName && exp.memberName.trim().toLowerCase() === currentUser.name.trim().toLowerCase());
+                const canDelete = isAdminOrManager || (isOwnExpense && exp.status !== 'REIMBURSED');
                 return (
                   <div key={exp.id} className={`mex-item status-${(exp.status || 'PENDING').toLowerCase()}`}>
                     <div className="mex-item-top">

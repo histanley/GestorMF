@@ -61,6 +61,7 @@ import {
   computePreviousCarryoverForMember,
   computeCollaboratorFinancialData,
   isClosureCarriedOverTo,
+  getMemberReimbursableExpensesForMission,
 } from '../utils/collaboratorFinance';
 
 // Formata data ISO para PT-BR (dd/mm/aaaa)
@@ -407,6 +408,9 @@ export default function TeamPayoutsDashboard({
       let totalDailyAmount = 0;
       let totalCustomCount = 0;
       let totalCustomAmount = 0;
+      let totalReimbursementsCount = 0;
+      let totalReimbursementsAmount = 0;
+      const reimbursableExpenses = [];
       let completedMissionCount = 0;
       let totalAmount = 0;
 
@@ -679,6 +683,24 @@ export default function TeamPayoutsDashboard({
         }
       });
 
+      // Soma despesas de campo pagas do próprio bolso pelo colaborador (a reembolsar) nas missões do ciclo
+      monthMissions.forEach((m) => {
+        const reimbs = getMemberReimbursableExpensesForMission(member, m);
+        reimbs.forEach((exp) => {
+          const amt = Number(exp.amount) || 0;
+          if (amt > 0) {
+            totalReimbursementsCount += 1;
+            totalReimbursementsAmount += amt;
+            totalAmount += amt;
+            reimbursableExpenses.push({
+              ...exp,
+              missionTitle: m.description || m.title || 'Missão',
+              missionCode: m.code || '',
+            });
+          }
+        });
+      });
+
       // Fechamento salvo no backend (se houver)
       const closure = closures[member.id] || null;
       const status = closure?.status || 'Pendente';
@@ -720,6 +742,9 @@ export default function TeamPayoutsDashboard({
         totalDailyAmount: Number(totalDailyAmount.toFixed(2)),
         totalCustomCount,
         totalCustomAmount: Number(totalCustomAmount.toFixed(2)),
+        totalReimbursementsCount,
+        totalReimbursementsAmount: Number(totalReimbursementsAmount.toFixed(2)),
+        reimbursableExpenses,
         missionCount: completedMissionCount,
         currentMonthGross,
         previousBalanceAmount,
@@ -1701,6 +1726,17 @@ export default function TeamPayoutsDashboard({
                           <Sparkles size={11} /> {member.totalCustomCount} Cachê ({formatBRL(member.totalCustomAmount)})
                         </button>
                       )}
+                      {member.totalReimbursementsAmount > 0 && (
+                        <button
+                          type="button"
+                          className="pmc-mini-chip chip-cyan"
+                          onClick={() => handleOpenStatement(member, 'all')}
+                          title={`${member.totalReimbursementsCount} despesa(s) de campo pagas do próprio bolso (reembolso incluído no saldo a pagar)`}
+                          style={{ borderColor: 'rgba(16, 185, 129, 0.45)', background: 'rgba(16, 185, 129, 0.14)', color: '#6ee7b7' }}
+                        >
+                          <Receipt size={11} /> Reembolsos (+{formatBRL(member.totalReimbursementsAmount)})
+                        </button>
+                      )}
                       {member.previousBalanceAmount !== 0 && (
                         <button
                           type="button"
@@ -1724,7 +1760,7 @@ export default function TeamPayoutsDashboard({
                           <Receipt size={11} /> Vales: -{formatBRL(member.totalAdvancesAmount)}
                         </button>
                       )}
-                      {member.totalHours === 0 && member.totalTravelDays === 0 && member.totalCustomCount === 0 && member.previousBalanceAmount === 0 && member.totalAdvancesAmount === 0 && (
+                      {member.totalHours === 0 && member.totalTravelDays === 0 && member.totalCustomCount === 0 && (member.totalReimbursementsAmount || 0) === 0 && member.previousBalanceAmount === 0 && member.totalAdvancesAmount === 0 && (
                         <span className="pmc-mini-chip chip-muted">
                           {member.missionCount} concluída(s){member.scheduledMissionCount > 0 ? ` • ${member.scheduledMissionCount} agend.` : ''}
                         </span>
@@ -1817,6 +1853,12 @@ export default function TeamPayoutsDashboard({
                           <span>Produção Mês Atual:</span>
                           <strong>{formatBRL(member.currentMonthGross)}</strong>
                         </div>
+                        {member.totalReimbursementsAmount > 0 && (
+                          <div className="pmc-v2-kv-row">
+                            <span>Reembolsos de Campo ({member.totalReimbursementsCount}):</span>
+                            <strong style={{ color: '#34d399' }}>+{formatBRL(member.totalReimbursementsAmount)}</strong>
+                          </div>
+                        )}
                         {member.previousBalanceAmount !== 0 && (
                           <div className="pmc-v2-kv-row">
                             <span>Saldo Mês Ant.:</span>
