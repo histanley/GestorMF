@@ -45,7 +45,7 @@ import RejectPostProductionModal from './RejectPostProductionModal';
 import { confirmDialog, alertDialog } from '../utils/dialog';
 import { getMissionCode } from '../utils/geo';
 import { clearPostProductionNotification } from '../utils/notifications';
-import { apiRequest, apiGetPayouts, apiGetSalaryAdvances } from '../utils/api';
+import { apiRequest, apiGetPayouts, apiGetSalaryAdvances, apiHomologateMissionEndTime } from '../utils/api';
 import {
   PAYROLL_CARRYOVER_START_MONTH,
   getDefaultFinancialMonthKey,
@@ -86,6 +86,8 @@ export default function AdminCenter({
 }) {
   // Sincronização e consulta de aluguéis para métricas de devolução e atrasos
   const [rentalsList, setRentalsList] = useState(initialRentals);
+  const [manualOverrideNotes, setManualOverrideNotes] = useState({});
+  const [homologatingMissionId, setHomologatingMissionId] = useState(null);
 
   useEffect(() => {
     if (Array.isArray(initialRentals) && initialRentals.length > 0) {
@@ -123,6 +125,9 @@ export default function AdminCenter({
           locationName: m.locationName,
           vehiclePlate: m.vehiclePlate,
           presenceAuditSummary: m.presenceAuditSummary || null,
+          actualEventEndTime: m.actualEventEndTime || null,
+          actualReturnTime: m.actualReturnTime || null,
+          closingHomologatedBy: m.closingHomologatedBy || null,
           memberPhoto: mem?.photoUrl || null,
           memberRole: mem?.role || 'Colaborador',
           memberPix: mem?.pixKey || '',
@@ -248,13 +253,59 @@ export default function AdminCenter({
   const [copiedPathId, setCopiedPathId] = useState(null);
 
   // Ação de Horas Extras
-  const handleAction = async (missionId, requestId, decision) => {
+  const handleAction = async (missionId, requestId, decision, manualOverrideJustification = '') => {
     if (!onRespondExtraHours) return;
     setIsProcessingId(requestId);
     try {
-      await onRespondExtraHours(missionId, requestId, decision);
+      await onRespondExtraHours(missionId, requestId, decision, manualOverrideJustification);
+      if (manualOverrideJustification) {
+        setManualOverrideNotes((prev) => {
+          const next = { ...prev };
+          delete next[requestId];
+          return next;
+        });
+      }
     } finally {
       setIsProcessingId(null);
+    }
+  };
+
+  // Ação: Homologar encerramento real da missão via GPS (Opção A: saída do evento + deslocamento)
+  const handleHomologateMissionEnd = async (missionId, estimatedEventEndTime, estimatedReturnWithTravel, oneWayMin) => {
+    if (!missionId || !estimatedEventEndTime) return;
+    const confirmed = await confirmDialog({
+      title: '🎯 Homologar Encerramento Real (GPS — Opção A)',
+      message: `Aplicar saída real do evento às ${estimatedEventEndTime} (+${oneWayMin || 0} min retorno = ${estimatedReturnWithTravel || estimatedEventEndTime})?`,
+      description: 'O horário oficial de encerramento e retorno da missão será atualizado e travado no histórico, recalculando automaticamente as horas extras.',
+      variant: 'warning',
+      confirmText: 'Homologar Horário Real',
+      cancelText: 'Cancelar',
+    });
+    if (!confirmed) return;
+
+    setHomologatingMissionId(missionId);
+    try {
+      const res = await apiHomologateMissionEndTime({
+        missionId,
+        actualEventEndTime: estimatedEventEndTime,
+        source: 'gps_geofence',
+      });
+      if (res && res.success) {
+        await alertDialog({
+          title: 'Encerramento Real Homologado',
+          message: res.message || 'Horário real salvo no histórico da missão.',
+          variant: 'success',
+        });
+        if (reloadServerMissions) reloadServerMissions();
+      } else {
+        await alertDialog({
+          title: 'Erro ao Homologar',
+          message: res?.error || 'Não foi possível homologar o encerramento.',
+          variant: 'danger',
+        });
+      }
+    } finally {
+      setHomologatingMissionId(null);
     }
   };
 
@@ -2362,52 +2413,113 @@ export default function AdminCenter({
                         )}
                       </div>
 
-                      {/* Auditoria GPS da Solicitação & Presença em Campo */}
-                      {(req.gps || req.presenceAuditSummary?.earlyDepartureAlert) && (
-                        <div
-                          style={{
-                            marginTop: '8px',
-                            padding: '8px 10px',
-                            borderRadius: '8px',
-                            fontSize: '0.76rem',
-                            background:
-                              req.gps?.withinEventRadius === false || req.presenceAuditSummary?.earlyDepartureAlert
-                                ? 'rgba(239, 68, 68, 0.1)'
-                                : 'rgba(16, 185, 129, 0.1)',
-                            border: `1px solid ${
-                              req.gps?.withinEventRadius === false || req.presenceAuditSummary?.earlyDepartureAlert
-                                ? 'rgba(239, 68, 68, 0.35)'
-                                : 'rgba(16, 185, 129, 0.3)'
-                            }`,
-                            color:
-                              req.gps?.withinEventRadius === false || req.presenceAuditSummary?.earlyDepartureAlert
-                                ? '#fecaca'
-                                : '#a7f3d0',
-                          }}
-                        >
-                          {req.gps && (
-                            <div>
-                              <strong>
-                                {req.gps.withinEventRadius
-                                  ? '📍 GPS confirmado no local do evento'
-                                  : '⚠️ ALERTA GPS: Solicitado FORA do local do evento'}
-                              </strong>
-                              {req.gps.distanceSiteM !== null && req.gps.distanceSiteM !== undefined && (
-                                <span>
-                                  {' '}• Distância do evento: <strong>{req.gps.distanceSiteM >= 1000 ? `${(req.gps.distanceSiteM / 1000).toFixed(2)} km` : `${req.gps.distanceSiteM}m`}</strong>
-                                  {req.gps.zone === 'at_base' ? ' (Aparelho na Base Sede)' : ''}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {req.presenceAuditSummary?.earlyDepartureAlert && req.presenceAuditSummary?.estimatedEventEndTime && (
-                            <div style={{ marginTop: req.gps ? '4px' : 0, color: '#fca5a5' }}>
-                              ⏱️ Auditoria da Missão: saída estimada às <strong>{req.presenceAuditSummary.estimatedEventEndTime}</strong> vs previsto{' '}
-                              <strong>{req.presenceAuditSummary.plannedEventEndTime || '--:--'}</strong>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      {/* Auditoria GPS da Solicitação & Presença em Campo (Opção A) */}
+                      {(req.gps || req.presenceAuditSummary || req.actualEventEndTime) && (() => {
+                        const auditSum = req.presenceAuditSummary;
+                        const isOutsideFence = req.gps?.withinEventRadius === false;
+                        const isSignalDrop = Boolean(auditSum?.signalDropAlert);
+                        const isEarlyExit = Boolean(auditSum?.earlyDepartureAlert);
+                        const isOffSiteCheckout = Boolean(auditSum?.offSiteCheckoutAlert);
+                        const hasDangerAlert = isOutsideFence || isSignalDrop || isEarlyExit || isOffSiteCheckout;
+                        const canHomologateGps = Boolean(auditSum?.estimatedEventEndTime && !req.actualEventEndTime);
+
+                        return (
+                          <div
+                            style={{
+                              marginTop: '8px',
+                              padding: '10px 12px',
+                              borderRadius: '8px',
+                              fontSize: '0.76rem',
+                              background: hasDangerAlert ? 'rgba(239, 68, 68, 0.11)' : 'rgba(16, 185, 129, 0.1)',
+                              border: `1px solid ${hasDangerAlert ? 'rgba(239, 68, 68, 0.38)' : 'rgba(16, 185, 129, 0.3)'}`,
+                              color: hasDangerAlert ? '#fecaca' : '#a7f3d0',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '5px',
+                            }}
+                          >
+                            {req.gps && (
+                              <div>
+                                <strong>
+                                  {req.gps.withinEventRadius
+                                    ? '📍 GPS confirmado no local do evento'
+                                    : '🚨 ALERTA GPS: Solicitado FORA da cerca do evento'}
+                                </strong>
+                                {req.gps.distanceSiteM !== null && req.gps.distanceSiteM !== undefined && (
+                                  <span>
+                                    {' '}• Distância: <strong>{req.gps.distanceSiteM >= 1000 ? `${(req.gps.distanceSiteM / 1000).toFixed(2)} km` : `${req.gps.distanceSiteM}m`}</strong>
+                                    {req.gps.zone === 'at_base' ? ' (Aparelho na Base Sede)' : ''}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {auditSum && (auditSum.estimatedEventEndTime || isSignalDrop || isOffSiteCheckout) && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <div>
+                                  ⏱️ <strong>Auditoria Cerca GPS:</strong> Previsto <strong>{auditSum.plannedEventEndTime || '--:--'}</strong>
+                                  {' '}× Saída Real <strong>{auditSum.estimatedEventEndTime || 'Sem confirmação'}</strong>
+                                  {auditSum.estimatedReturnTimeWithTravel && (
+                                    <span>
+                                      {' '}→ Retorno Oficial (Opção A): <strong>{auditSum.estimatedReturnTimeWithTravel}</strong>
+                                      {auditSum.oneWayTravelMinutes > 0 ? ` (+${auditSum.oneWayTravelMinutes}m)` : ''}
+                                    </span>
+                                  )}
+                                  {isEarlyExit && auditSum.divergenceMinutes !== null && (
+                                    <span style={{ color: '#fca5a5', fontWeight: 700 }}>
+                                      {' '}({auditSum.divergenceMinutes} min de diferença)
+                                    </span>
+                                  )}
+                                </div>
+
+                                {canHomologateGps && (
+                                  <button
+                                    type="button"
+                                    disabled={homologatingMissionId === req.missionId}
+                                    onClick={() => handleHomologateMissionEnd(
+                                      req.missionId,
+                                      auditSum.estimatedEventEndTime,
+                                      auditSum.estimatedReturnTimeWithTravel,
+                                      auditSum.oneWayTravelMinutes
+                                    )}
+                                    style={{
+                                      padding: '4px 9px',
+                                      borderRadius: '6px',
+                                      border: '1px solid rgba(245, 158, 11, 0.55)',
+                                      background: 'rgba(245, 158, 11, 0.22)',
+                                      color: '#fde68a',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    {homologatingMissionId === req.missionId ? 'Homologando...' : '🎯 Homologar Horário Real (GPS)'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {isSignalDrop && (
+                              <div style={{ color: '#fca5a5', fontWeight: 700 }}>
+                                🔇 QUEDA SILENCIOSA DE GPS: o sinal sumiu antes do término previsto sem check-out nem retorno à Base. Aprovação automática bloqueada.
+                              </div>
+                            )}
+
+                            {isOffSiteCheckout && (
+                              <div style={{ color: '#fcd34d', fontWeight: 600 }}>
+                                🛡️ Anti-Fraude: check-out manual feito fora da cerca do evento — o sistema preservou o horário real de saída da cerca GPS.
+                              </div>
+                            )}
+
+                            {req.actualEventEndTime && (
+                              <div style={{ color: '#6ee7b7', fontWeight: 700 }}>
+                                ✅ Encerramento Homologado: saída do local às {req.actualEventEndTime} • retorno oficial {req.actualReturnTime || '--:--'}
+                                {req.closingHomologatedBy ? ` (por ${req.closingHomologatedBy})` : ''}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Feedback de Resposta no Histórico */}
                       {!isPending && (
@@ -2416,32 +2528,83 @@ export default function AdminCenter({
                             {isApproved ? '✅ Aprovada' : '❌ Recusada'} por <strong>{req.respondedBy || 'Administrador'}</strong>
                             {req.respondedAt && ` em ${new Date(req.respondedAt).toLocaleString('pt-BR')}`}
                           </span>
+                          {req.manualOverrideJustification && (
+                            <div style={{ marginTop: '4px', fontSize: '0.74rem', opacity: 0.9 }}>
+                              📝 Revisão Manual: "{req.manualOverrideJustification}"
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      {/* Botões de Decisão (Apenas quando pendente) */}
-                      {isPending && (
-                        <div className="ac-rc-actions-row">
-                          <button
-                            type="button"
-                            className="ac-btn-approve"
-                            disabled={isProcessing}
-                            onClick={() => handleAction(req.missionId, req.id, 'APPROVE')}
-                          >
-                            <Check size={15} />
-                            <span>Aprovar +{req.hoursRequested}h</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="ac-btn-reject"
-                            disabled={isProcessing}
-                            onClick={() => handleAction(req.missionId, req.id, 'REJECT')}
-                          >
-                            <X size={15} />
-                            <span>Recusar</span>
-                          </button>
-                        </div>
-                      )}
+                      {/* Botões de Decisão (Apenas quando pendente — com trava anti-fraude em queda de GPS ou fora da cerca) */}
+                      {isPending && (() => {
+                        const requiresManualReview = Boolean(
+                          req.presenceAuditSummary?.signalDropAlert || req.gps?.withinEventRadius === false
+                        );
+                        const overrideText = manualOverrideNotes[req.id] || '';
+                        const canManualApprove = overrideText.trim().length >= 8;
+
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+                            {requiresManualReview && (
+                              <div
+                                style={{
+                                  padding: '8px 10px',
+                                  borderRadius: '8px',
+                                  background: 'rgba(245, 158, 11, 0.1)',
+                                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                                }}
+                              >
+                                <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 700, color: '#fcd34d', marginBottom: '5px' }}>
+                                  🔒 Revisão Manual Obrigatória (justifique para liberar apesar do alerta GPS):
+                                </label>
+                                <input
+                                  type="text"
+                                  value={overrideText}
+                                  onChange={(e) =>
+                                    setManualOverrideNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
+                                  }
+                                  placeholder="Ex.: Colaborador confirmou término com cliente, bateria acabou no local..."
+                                  style={{
+                                    width: '100%',
+                                    padding: '6px 10px',
+                                    borderRadius: '6px',
+                                    border: '1px solid rgba(245, 158, 11, 0.45)',
+                                    background: 'rgba(15, 23, 42, 0.65)',
+                                    color: '#f8fafc',
+                                    fontSize: '0.76rem',
+                                  }}
+                                />
+                              </div>
+                            )}
+                            <div className="ac-rc-actions-row">
+                              <button
+                                type="button"
+                                className="ac-btn-approve"
+                                disabled={isProcessing || (requiresManualReview && !canManualApprove)}
+                                title={requiresManualReview && !canManualApprove ? 'Informe uma justificativa administrativa (mín. 8 caracteres) para liberar manualmente.' : ''}
+                                onClick={() => handleAction(req.missionId, req.id, 'APPROVE', overrideText.trim())}
+                              >
+                                <Check size={15} />
+                                <span>
+                                  {requiresManualReview
+                                    ? `Liberar Manualmente (+${req.hoursRequested}h)`
+                                    : `Aprovar +${req.hoursRequested}h`}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="ac-btn-reject"
+                                disabled={isProcessing}
+                                onClick={() => handleAction(req.missionId, req.id, 'REJECT')}
+                              >
+                                <X size={15} />
+                                <span>Recusar</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}

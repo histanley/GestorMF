@@ -92,6 +92,21 @@ function ensureMissionPresenceAuditTable($db) {
             $pdo->exec("ALTER TABLE missions ADD COLUMN presence_radius_m INT NULL DEFAULT 400");
         } catch (Exception $e) {}
     });
+
+    runVersionedMigration($db, 'schema_mission_presence_audit_v2', function ($pdo) {
+        $cols = [
+            "ALTER TABLE missions ADD COLUMN actual_event_end_time VARCHAR(10) NULL",
+            "ALTER TABLE missions ADD COLUMN actual_return_time VARCHAR(10) NULL",
+            "ALTER TABLE missions ADD COLUMN closing_source VARCHAR(32) NULL",
+            "ALTER TABLE missions ADD COLUMN closing_homologated_at DATETIME NULL",
+            "ALTER TABLE missions ADD COLUMN closing_homologated_by VARCHAR(120) NULL",
+        ];
+        foreach ($cols as $sql) {
+            try {
+                $pdo->exec($sql);
+            } catch (Exception $e) {}
+        }
+    });
 }
 
 /**
@@ -551,9 +566,18 @@ function recordMissionCheckpoint($db, $memberId, $memberName, $missionRow, $type
             $zone
         ]);
     } else {
-        $distTxt = $distSiteM !== null ? ($distSiteM <= $eventRadiusM ? "no local (±{$distSiteM}m)" : "a {$distSiteM}m do ponto") : 'sem coords destino';
-        appendPresenceTimeline($timeline, 'manual_checkout', "Check-out manual: encerramento de campo ({$distTxt})", $nowDt, $distSiteM, $zone);
+        $isOffSiteCheckout = ($distSiteM !== null && $distSiteM > $eventRadiusM);
+        $distTxt = $distSiteM !== null ? ($distSiteM <= $eventRadiusM ? "no local (±{$distSiteM}m)" : "FORA da cerca a {$distSiteM}m") : 'sem coords destino';
+        $hasPriorSiteEvidence = ($row && (!empty($row['left_site_confirmed_at']) || !empty($row['left_site_candidate_at']) || !empty($row['last_seen_site_at'])));
+        $checkoutNote = $isOffSiteCheckout && $hasPriorSiteEvidence
+            ? "⚠️ Check-out manual FORA da cerca ({$distTxt}) — saída real da cerca GPS preservada"
+            : "Check-out manual: encerramento de campo ({$distTxt})";
+        appendPresenceTimeline($timeline, $isOffSiteCheckout ? 'manual_checkout_offsite' : 'manual_checkout', $checkoutNote, $nowDt, $distSiteM, $zone);
         $timelineJson = json_encode($timeline, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        // Regra Anti-Fraude: se o check-out manual foi feito FORA da cerca e já existe evidência de saída/último sinal na cerca,
+        // NÃO sobrescreve nem preenche left_site_confirmed_at com o horário tardio de casa/base.
+        $confirmedValForInsert = ($isOffSiteCheckout && $hasPriorSiteEvidence) ? null : $nowDt;
 
         $stmtUp = $db->prepare("
             INSERT INTO mission_presence_audit (
@@ -581,7 +605,7 @@ function recordMissionCheckpoint($db, $memberId, $memberName, $missionRow, $type
         $stmtUp->execute([
             $id, $missionId, $memberId, $memberName,
             $nowDt, $lat, $lon, $distSiteM,
-            $nowDt,
+            $confirmedValForInsert,
             $nowDt, $lat, $lon, $zone, $distSiteM, $distBaseM, $timelineJson,
         ]);
     }
@@ -615,6 +639,7 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
     $confirmedExitTsList = [];
     $lastSiteTsList = [];
     $signalDropMembers = [];
+    $offSiteCheckoutMembers = [];
 
     foreach ($auditRows as $r) {
         $candTs = parseBvTimestamp($r['left_site_candidate_at'] ?? null);
@@ -623,7 +648,18 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
         $lastSiteTs = parseBvTimestamp($r['last_seen_site_at'] ?? null);
         $chkInTs = parseBvTimestamp($r['manual_checkin_at'] ?? null);
         $chkOutTs = parseBvTimestamp($r['manual_checkout_at'] ?? null);
+        $chkOutDistM = isset($r['manual_checkout_dist_m']) && $r['manual_checkout_dist_m'] !== null ? (int) $r['manual_checkout_dist_m'] : null;
+        $manualCheckoutOffSite = ($chkOutTs !== null && $chkOutDistM !== null && $chkOutDistM > $eventRadiusM);
         $baseTs = parseBvTimestamp($r['arrived_base_at'] ?? null);
+
+        if ($manualCheckoutOffSite) {
+            $offSiteCheckoutMembers[] = [
+                'memberId' => $r['member_id'],
+                'memberName' => $r['member_name'],
+                'checkoutTime' => formatBvTimeShort($r['manual_checkout_at']),
+                'distanceM' => $chkOutDistM,
+            ];
+        }
 
         // Se saiu do raio e não houve mais ping há >= 25 min, o afastamento inicial se confirma retroativamente
         $effectiveConfirmedExitTs = $confTs;
@@ -633,8 +669,19 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
             }
         }
 
-        // Melhor estimativa de encerramento individual no local do evento
-        $bestDepartureTs = $chkOutTs ?: ($effectiveConfirmedExitTs ?: null);
+        // Melhor estimativa de encerramento individual no local do evento (Regra Anti-Fraude):
+        // 1) Check-out manual DENTRO da cerca do evento
+        // 2) Saída confirmada automaticamente pela cerca virtual GPS
+        // 3) Se check-out manual foi feito FORA da cerca >15 min após último sinal no local, prevalece o último sinal no local!
+        if ($chkOutTs && !$manualCheckoutOffSite) {
+            $bestDepartureTs = $chkOutTs;
+        } elseif ($effectiveConfirmedExitTs) {
+            $bestDepartureTs = $effectiveConfirmedExitTs;
+        } elseif ($chkOutTs && $manualCheckoutOffSite && $lastSiteTs && $chkOutTs > ($lastSiteTs + 900)) {
+            $bestDepartureTs = $lastSiteTs;
+        } else {
+            $bestDepartureTs = $chkOutTs ?: null;
+        }
         $signalLostSilently = false;
         if (!$bestDepartureTs && $lastSiteTs && $nowTs) {
             $silenceSec = $nowTs - ($lastPingTs ?: $lastSiteTs);
@@ -676,7 +723,8 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
             'manualCheckinDistM' => isset($r['manual_checkin_dist_m']) && $r['manual_checkin_dist_m'] !== null ? (int) $r['manual_checkin_dist_m'] : null,
             'manualCheckoutAt' => formatBvIso($r['manual_checkout_at'] ?? null),
             'manualCheckoutTime' => formatBvTimeShort($r['manual_checkout_at'] ?? null),
-            'manualCheckoutDistM' => isset($r['manual_checkout_dist_m']) && $r['manual_checkout_dist_m'] !== null ? (int) $r['manual_checkout_dist_m'] : null,
+            'manualCheckoutDistM' => $chkOutDistM,
+            'manualCheckoutOffSite' => $manualCheckoutOffSite,
             'lastPingAt' => formatBvIso($r['last_ping_at'] ?? null),
             'lastPingTime' => formatBvTimeShort($r['last_ping_at'] ?? null),
             'lastZone' => $r['last_zone'] ?? 'unknown',
@@ -716,6 +764,15 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
         ? (new DateTimeImmutable('@' . $estimatedExitTs))->setTimezone(getPresenceTimezone())->format('H:i')
         : null;
 
+    // Opção A: Horário oficial de retorno = Saída real do local do evento + tempo de deslocamento de volta
+    $oneWayTravelMin = !empty($missionRow['driving_duration_minutes'])
+        ? max(0, (int) $missionRow['driving_duration_minutes'])
+        : (!empty($missionRow['round_trip_duration_minutes']) ? max(0, (int) round(((int) $missionRow['round_trip_duration_minutes']) / 2)) : 0);
+    $estimatedReturnWithTravelTs = $estimatedExitTs ? ($estimatedExitTs + ($oneWayTravelMin * 60)) : null;
+    $estimatedReturnTimeWithTravel = $estimatedReturnWithTravelTs
+        ? (new DateTimeImmutable('@' . $estimatedReturnWithTravelTs))->setTimezone(getPresenceTimezone())->format('H:i')
+        : null;
+
     $divergenceMinutes = null;
     $earlyDepartureAlert = false;
     if ($estimatedExitTs && $win['eventEndTs']) {
@@ -727,6 +784,7 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
 
     $signalDropAlert = !empty($signalDropMembers) && empty($confirmedExitTsList) && $win['eventEndTs'] && $lastSiteTsList
         && (max($lastSiteTsList) <= ($win['eventEndTs'] - 1800));
+    $offSiteCheckoutAlert = !empty($offSiteCheckoutMembers);
 
     $tempExitsTotal = 0;
     foreach ($memberEntries as $me) {
@@ -741,13 +799,22 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
         'trackedCount' => count($memberEntries),
         'plannedEventEndTime' => $win['eventEndStr'],
         'plannedReturnTime' => $win['returnTimeStr'],
+        'oneWayTravelMinutes' => $oneWayTravelMin,
         'estimatedEventEndTime' => $estimatedExitTime,
         'estimatedEventEndAt' => $estimatedExitTs ? date('c', $estimatedExitTs) : null,
+        'estimatedReturnTimeWithTravel' => $estimatedReturnTimeWithTravel,
+        'actualEventEndTime' => $missionRow['actual_event_end_time'] ?? null,
+        'actualReturnTime' => $missionRow['actual_return_time'] ?? null,
+        'closingSource' => $missionRow['closing_source'] ?? null,
+        'closingHomologatedAt' => $missionRow['closing_homologated_at'] ?? null,
+        'closingHomologatedBy' => $missionRow['closing_homologated_by'] ?? null,
         'consensusSource' => $consensusSource,
         'divergenceMinutes' => $divergenceMinutes,
         'earlyDepartureAlert' => $earlyDepartureAlert,
         'signalDropAlert' => $signalDropAlert,
         'signalDropMembers' => $signalDropMembers,
+        'offSiteCheckoutAlert' => $offSiteCheckoutAlert,
+        'offSiteCheckoutMembers' => $offSiteCheckoutMembers,
         'tempExitsTotal' => $tempExitsTotal,
         'members' => $memberEntries,
     ];

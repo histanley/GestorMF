@@ -104,6 +104,7 @@ export default function MapView({
   const gpsMarkersGroupRef = useRef(null);
   const [activeGpsLocations, setActiveGpsLocations] = useState([]);
   const [isGpsRadarOpen, setIsGpsRadarOpen] = useState(false);
+  const [showGeofences, setShowGeofences] = useState(true);
   // Visibilidade de colaboradores no mapa: por padrão inicia OCULTO (false) ao logar no sistema.
   // Gestores ou administradores podem clicar no botão para alternar para Visível.
   const [showStaffGpsMarkers, setShowStaffGpsMarkers] = useState(() => {
@@ -260,9 +261,25 @@ export default function MapView({
           <div className="map-popup">
             <div className="popup-title">🏢 ${baseLocation.name || 'Sede MegaFilmes'}</div>
             <p className="popup-text">${baseLocation.address || 'Ponto de Partida e Retorno de Frotas'}</p>
-            <div className="popup-coords">${bLat.toFixed(5)}, ${bLon.toFixed(5)}</div>
+            <div className="popup-coords">${bLat.toFixed(5)}, ${bLon.toFixed(5)} • Cerca Base: 250m</div>
           </div>
         `);
+
+        // Cerca Virtual da Base Sede (250m)
+        if (canViewStaffGps && showGeofences) {
+          L.circle([bLat, bLon], {
+            radius: 250,
+            color: '#38bdf8',
+            weight: 1.5,
+            opacity: 0.75,
+            dashArray: '5, 6',
+            fillColor: '#38bdf8',
+            fillOpacity: 0.08,
+            interactive: true,
+          })
+            .bindTooltip('🏢 Cerca Virtual Base Sede (250m)', { sticky: true, direction: 'top' })
+            .addTo(markersGroup);
+        }
       }
     }
 
@@ -293,6 +310,43 @@ export default function MapView({
         m.missionStatus === 'Finalizado' ||
         m.missionStatus === 'Finalizada';
       const isExec = m.missionStatus === 'Em Execução';
+      const isPrep = m.missionStatus === 'Em Preparo';
+      const isSelected = m.id === selectedMissionId;
+
+      // Cerca Virtual do Evento no Mapa (visível para Admin/Gestor em missões ativas ou selecionada)
+      if (canViewStaffGps && showGeofences && (isExec || isPrep || isSelected)) {
+        const radiusM = Number(m.presenceRadiusM) || 400;
+        const hasAuditAlert = Boolean(
+          m.presenceAuditSummary?.earlyDepartureAlert ||
+          m.presenceAuditSummary?.signalDropAlert ||
+          m.presenceAuditSummary?.offSiteCheckoutAlert
+        );
+        const fenceColor = hasAuditAlert
+          ? '#ef4444'
+          : isExec
+          ? '#10b981'
+          : '#f59e0b';
+
+        L.circle([mLat, mLon], {
+          radius: radiusM,
+          color: fenceColor,
+          weight: isSelected ? 2.2 : 1.5,
+          opacity: isSelected ? 0.9 : 0.65,
+          dashArray: hasAuditAlert ? '4, 4' : '6, 6',
+          fillColor: fenceColor,
+          fillOpacity: isSelected ? 0.14 : 0.07,
+          interactive: true,
+        })
+          .bindTooltip(
+            `🎯 Cerca Virtual (${radiusM}m) • ${m.description}${hasAuditAlert ? ' ⚠️ Alerta GPS' : ''}`,
+            { sticky: true, direction: 'top' }
+          )
+          .on('click', () => {
+            if (onSelectMission) onSelectMission(m.id);
+          })
+          .addTo(markersGroup);
+      }
+
       const multiDay = getMultiDayProgress(m.date, m.endDate);
       const multiDayRest = getMultiDayRestStatus(m);
 
@@ -440,7 +494,7 @@ export default function MapView({
         console.warn('Erro ao ajustar enquadramento do mapa:', e);
       }
     }
-  }, [missions, baseLocation, selectedMissionId]);
+  }, [missions, baseLocation, selectedMissionId, showGeofences, canViewStaffGps]);
 
   // Cálculo de distância haversine em metros entre duas coordenadas
   const getDistanceMeters = (lat1, lon1, lat2, lon2) => {
@@ -819,6 +873,18 @@ export default function MapView({
           >
             <LocateFixed size={14} /> Base Sede
           </button>
+
+          {/* Filtro de Cercas Virtuais GPS no Mapa (Apenas Administrador e Gestor) */}
+          {canViewStaffGps && (
+            <button
+              type="button"
+              className={`map-control-btn ${showGeofences ? 'active' : ''}`}
+              onClick={() => setShowGeofences((prev) => !prev)}
+              title={showGeofences ? 'Ocultar círculos das cercas virtuais GPS' : 'Exibir círculos das cercas virtuais GPS no mapa'}
+            >
+              <span>🎯 {showGeofences ? 'Cercas: ON' : 'Cercas: OFF'}</span>
+            </button>
+          )}
 
           {/* Filtro para Permitir ou Ocultar Colaboradores no Mapa (Apenas Administrador e Gestor) */}
           {canViewStaffGps && (

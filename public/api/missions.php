@@ -761,6 +761,11 @@ if ($method === 'GET') {
             'mealAllowanceNotes' => $m['meal_allowance_notes'] ?? null,
             'version' => (int) ($m['version'] ?? 1),
             'presenceRadiusM' => isset($m['presence_radius_m']) && $m['presence_radius_m'] ? (int) $m['presence_radius_m'] : 400,
+            'actualEventEndTime' => $m['actual_event_end_time'] ?? null,
+            'actualReturnTime' => $m['actual_return_time'] ?? null,
+            'closingSource' => $m['closing_source'] ?? null,
+            'closingHomologatedAt' => $m['closing_homologated_at'] ?? null,
+            'closingHomologatedBy' => $m['closing_homologated_by'] ?? null,
             'presenceAuditSummary' => $canViewPresenceAudit ? ($presenceBatch['summaries'][$m['id']] ?? null) : null,
             'myPresence' => $presenceBatch['myPresence'][$m['id']] ?? null,
             'createdAt' => $m['created_at'],
@@ -1004,6 +1009,94 @@ if ($method === 'POST' && $action === 'update_presence_radius') {
     jsonResponse(['success' => true, 'radiusM' => $radiusM, 'audit' => $audit]);
 }
 
+// HOMOLOGAR HORÁRIO REAL DE ENCERRAMENTO DA MISSÃO (OPÇÃO A: SAÍDA DO EVENTO + DESLOCAMENTO DE VOLTA)
+if ($method === 'POST' && $action === 'homologate_end_time') {
+    $user = requireAuth(['ADMIN', 'MANAGER']);
+    $data = getJsonInput();
+    $missionId = trim($data['missionId'] ?? '');
+    $source = trim($data['source'] ?? 'gps_geofence');
+    $notes = trim($data['notes'] ?? '');
+
+    if (empty($missionId)) {
+        jsonResponse(['success' => false, 'error' => 'ID da missão é obrigatório.'], 400);
+    }
+
+    ensureMissionColumnsExist($db);
+    ensureMissionPresenceAuditTable($db);
+    $stmtM = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+    $stmtM->execute([$missionId]);
+    $mRow = $stmtM->fetch();
+    if (!$mRow) {
+        jsonResponse(['success' => false, 'error' => 'Missão não encontrada.'], 404);
+    }
+
+    $audit = buildMissionPresenceAudit($db, $mRow);
+    $actualEventEnd = trim((string) ($data['actualEventEndTime'] ?? ($audit['estimatedEventEndTime'] ?? '')));
+    if (!preg_match('/^\d{2}:\d{2}$/', $actualEventEnd)) {
+        jsonResponse(['success' => false, 'error' => 'Horário real de saída do evento inválido (use HH:MM).'], 422);
+    }
+
+    $oneWayMin = !empty($mRow['driving_duration_minutes'])
+        ? max(0, (int) $mRow['driving_duration_minutes'])
+        : (!empty($mRow['round_trip_duration_minutes']) ? max(0, (int) round(((int) $mRow['round_trip_duration_minutes']) / 2)) : 0);
+
+    [$eh, $em] = array_map('intval', explode(':', $actualEventEnd));
+    $totalRetMin = ($eh * 60 + $em + $oneWayMin) % 1440;
+    $actualReturnTime = sprintf('%02d:%02d', intdiv($totalRetMin, 60), $totalRetMin % 60);
+    $nowBv = presenceNowBv(0);
+
+    $stmtUp = $db->prepare("
+        UPDATE missions
+        SET actual_event_end_time = ?,
+            actual_return_time = ?,
+            closing_source = ?,
+            closing_homologated_at = ?,
+            closing_homologated_by = ?,
+            event_end_time = ?,
+            return_time_estimated = ?,
+            arrival_time_estimated = ?,
+            version = version + 1,
+            updated_at = NOW()
+        WHERE id = ?
+    ");
+    $stmtUp->execute([
+        $actualEventEnd,
+        $actualReturnTime,
+        $source,
+        $nowBv,
+        $user['name'],
+        $actualEventEnd,
+        $actualReturnTime,
+        $actualReturnTime,
+        $missionId,
+    ]);
+
+    $noteSuffix = $notes !== '' ? " | Obs: {$notes}" : '';
+    logAudit(
+        'MISSION_HOMOLOGATE_END_TIME',
+        'MISSIONS',
+        $missionId,
+        "{$user['name']} homologou encerramento real da missão: saída do evento às {$actualEventEnd} + {$oneWayMin} min de retorno = {$actualReturnTime} (fonte: {$source}){$noteSuffix}.",
+        $user['id'],
+        $user['name']
+    );
+
+    $stmtM2 = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+    $stmtM2->execute([$missionId]);
+    $mRowUpdated = $stmtM2->fetch();
+    $updatedAudit = $mRowUpdated ? buildMissionPresenceAudit($db, $mRowUpdated) : $audit;
+
+    bumpSyncVersion("mission_{$missionId}");
+    jsonResponse([
+        'success' => true,
+        'actualEventEndTime' => $actualEventEnd,
+        'actualReturnTime' => $actualReturnTime,
+        'oneWayTravelMinutes' => $oneWayMin,
+        'audit' => $updatedAudit,
+        'message' => "Encerramento real homologado: saída do local às {$actualEventEnd} (+{$oneWayMin} min deslocamento = retorno {$actualReturnTime}).",
+    ]);
+}
+
 // SOLICITAR HORAS EXTRAS ADICIONAIS (+1h, +2h) PELO COLABORADOR EM CAMPO
 if ($method === 'POST' && $action === 'request_extra_hours') {
     $user = requireAuth();
@@ -1162,18 +1255,22 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
     $missionId = trim($data['missionId'] ?? '');
     $requestId = trim($data['requestId'] ?? '');
     $decision = strtoupper(trim($data['decision'] ?? 'APPROVE')); // 'APPROVE' or 'REJECT'
+    $manualOverrideJustification = trim((string) ($data['manualOverrideJustification'] ?? ''));
 
     if (empty($missionId) || empty($requestId)) {
         jsonResponse(['success' => false, 'error' => 'Parâmetros incompletos.'], 400);
     }
 
     ensureMissionColumnsExist($db);
+    ensureMissionPresenceAuditTable($db);
     $stmt = $db->prepare("SELECT * FROM missions WHERE id = ?");
     $stmt->execute([$missionId]);
     $m = $stmt->fetch();
     if (!$m) {
         jsonResponse(['success' => false, 'error' => 'Missão não encontrada.'], 404);
     }
+
+    $presenceAudit = buildMissionPresenceAudit($db, $m);
 
     $existingRequests = !empty($m['extra_hours_requests']) ? json_decode($m['extra_hours_requests'], true) : [];
     if (!is_array($existingRequests))
@@ -1193,9 +1290,26 @@ if ($method === 'POST' && $action === 'respond_extra_hours') {
                 $alreadyProcessed = true;
                 break;
             }
+            // Regra Anti-Fraude: bloqueia aprovação automática se houve queda silenciosa de GPS ou solicitação fora da cerca,
+            // exigindo justificativa manual explícita do Administrador para liberação.
+            $reqOutsideGeofence = isset($req['gps']['withinEventRadius']) && $req['gps']['withinEventRadius'] === false;
+            $hasSignalDrop = !empty($presenceAudit['signalDropAlert']);
+            if ($decision === 'APPROVE' && ($hasSignalDrop || $reqOutsideGeofence) && strlen($manualOverrideJustification) < 8) {
+                $blockReason = $hasSignalDrop
+                    ? 'O sinal GPS foi interrompido silenciosamente antes do término previsto.'
+                    : 'A solicitação de hora extra foi feita FORA da cerca virtual do evento.';
+                jsonResponse([
+                    'success' => false,
+                    'requiresManualReview' => true,
+                    'error' => "Aprovação automática bloqueada: {$blockReason} Informe uma justificativa administrativa (mín. 8 caracteres) para liberar manualmente."
+                ], 422);
+            }
             $req['status'] = ($decision === 'APPROVE') ? 'APPROVED' : 'REJECTED';
             $req['respondedAt'] = date('Y-m-d H:i:s');
             $req['respondedBy'] = $user['name'];
+            if ($manualOverrideJustification !== '') {
+                $req['manualOverrideJustification'] = $manualOverrideJustification;
+            }
             $targetReqHours = (float) ($req['hoursRequested'] ?? 1.0);
             $targetMemberId = $req['memberId'] ?? null;
             $targetMemberName = $req['memberName'] ?? null;

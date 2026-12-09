@@ -290,6 +290,13 @@ export async function apiUpdateMissionPresenceRadius({ missionId, radiusM = 400 
   });
 }
 
+export async function apiHomologateMissionEndTime({ missionId, actualEventEndTime, source = 'gps_geofence', notes = '' }) {
+  return await apiRequest('/missions.php?action=homologate_end_time', {
+    method: 'POST',
+    body: JSON.stringify({ missionId, actualEventEndTime, source, notes }),
+  });
+}
+
 export async function apiExtendMissionReturnTime({ missionId, newReturnTime, hoursAdded = 1.0, reason = '', memberId = null, memberName = null }) {
   return await apiRequest('/missions.php?action=extend_return_time', {
     method: 'POST',
@@ -297,10 +304,10 @@ export async function apiExtendMissionReturnTime({ missionId, newReturnTime, hou
   });
 }
 
-export async function apiRespondExtraHours({ missionId, requestId, decision = 'APPROVE' }) {
+export async function apiRespondExtraHours({ missionId, requestId, decision = 'APPROVE', manualOverrideJustification = '' }) {
   return await apiRequest('/missions.php?action=respond_extra_hours', {
     method: 'POST',
-    body: JSON.stringify({ missionId, requestId, decision })
+    body: JSON.stringify({ missionId, requestId, decision, manualOverrideJustification })
   });
 }
 

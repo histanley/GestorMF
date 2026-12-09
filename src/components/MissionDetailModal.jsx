@@ -49,9 +49,9 @@ import {
   getMultiDayProgress,
   getMultiDayRestStatus,
 } from '../utils/geo';
-import { alertDialog } from '../utils/dialog';
+import { alertDialog, confirmDialog } from '../utils/dialog';
 import { normalizeRole } from '../utils/auth';
-import { apiGetMissionPresenceAudit, apiUpdateMissionPresenceRadius } from '../utils/api';
+import { apiGetMissionPresenceAudit, apiUpdateMissionPresenceRadius, apiHomologateMissionEndTime } from '../utils/api';
 import MissionHistoryModal from './MissionHistoryModal';
 import MissionWhatsAppShareModal from './MissionWhatsAppShareModal';
 import {
@@ -103,6 +103,7 @@ export default function MissionDetailModal({
   const [presenceAudit, setPresenceAudit] = useState(null);
   const [isLoadingAudit, setIsLoadingAudit] = useState(false);
   const [isSavingRadius, setIsSavingRadius] = useState(false);
+  const [isHomologatingEnd, setIsHomologatingEnd] = useState(false);
 
   const effectiveRoleForHook = normalizeRole(userRole || currentUser?.role);
   const canViewAuditHook = effectiveRoleForHook === 'admin' || effectiveRoleForHook === 'manager';
@@ -1422,8 +1423,40 @@ export default function MissionDetailModal({
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {/* Banner de Encerramento Real Homologado (permanente no histórico) */}
+                    {(presenceAudit.actualEventEndTime || mission.actualEventEndTime) && (
+                      <div
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '8px',
+                          background: 'rgba(16, 185, 129, 0.14)',
+                          border: '1px solid rgba(16, 185, 129, 0.4)',
+                          color: '#a7f3d0',
+                          fontSize: '0.8rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div>
+                          <strong style={{ color: '#6ee7b7', display: 'block', marginBottom: '2px' }}>
+                            ✅ Encerramento Real Homologado no Histórico (Opção A)
+                          </strong>
+                          <span>
+                            Saída do evento: <strong>{presenceAudit.actualEventEndTime || mission.actualEventEndTime}</strong>
+                            {' '}• Retorno oficial (+deslocamento): <strong>{presenceAudit.actualReturnTime || mission.actualReturnTime || '--:--'}</strong>
+                            {(presenceAudit.closingHomologatedBy || mission.closingHomologatedBy) && (
+                              <> • Homologado por <strong>{presenceAudit.closingHomologatedBy || mission.closingHomologatedBy}</strong></>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Alerta de Divergência para Decisão Manual do Admin */}
-                    {(presenceAudit.earlyDepartureAlert || presenceAudit.signalDropAlert) && (
+                    {(presenceAudit.earlyDepartureAlert || presenceAudit.signalDropAlert || presenceAudit.offSiteCheckoutAlert) && (
                       <div
                         style={{
                           padding: '10px 12px',
@@ -1449,34 +1482,93 @@ export default function MissionDetailModal({
                               <strong>{presenceAudit.estimatedEventEndTime}</strong> ({presenceAudit.divergenceMinutes} min de diferença)
                               {presenceAudit.isMultiMember && presenceAudit.consensusSource === 'multi_device_consensus' ? ' — Consenso Multi-Aparelho' : ''}
                             </span>
+                          ) : presenceAudit.signalDropAlert ? (
+                            <span>
+                              Sinal GPS interrompido silenciosamente antes do término previsto sem check-out nem retorno à Base. Aprovação automática de horas extras bloqueada.
+                            </span>
                           ) : (
                             <span>
-                              Sinal GPS interrompido antes do término previsto sem check-out nem retorno à Base.
+                              Check-out manual detectado fora da cerca virtual do evento — o sistema preservou o horário real de saída pela cerca GPS.
                             </span>
                           )}
                         </div>
-                        {onEditMission && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const m = mission;
-                              onClose();
-                              onEditMission(m);
-                            }}
-                            style={{
-                              padding: '5px 10px',
-                              borderRadius: '6px',
-                              border: '1px solid rgba(245, 158, 11, 0.5)',
-                              background: 'rgba(245, 158, 11, 0.2)',
-                              color: '#fde68a',
-                              fontSize: '0.74rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Ajustar Término Manualmente
-                          </button>
-                        )}
+                        <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap' }}>
+                          {presenceAudit.estimatedEventEndTime && (
+                            <button
+                              type="button"
+                              disabled={isHomologatingEnd}
+                              onClick={async () => {
+                                const ok = await confirmDialog({
+                                  title: '🎯 Homologar Encerramento Real (Opção A)',
+                                  message: `Confirmar saída do evento às ${presenceAudit.estimatedEventEndTime} + ${presenceAudit.oneWayTravelMinutes || 0} min de retorno = ${presenceAudit.estimatedReturnTimeWithTravel || presenceAudit.estimatedEventEndTime}?`,
+                                  description: 'Esse horário ficará gravado permanentemente no histórico da missão e recalculará o fechamento de horas extras.',
+                                  variant: 'warning',
+                                  confirmText: 'Homologar Horário Real',
+                                  cancelText: 'Cancelar',
+                                });
+                                if (!ok) return;
+                                setIsHomologatingEnd(true);
+                                try {
+                                  const res = await apiHomologateMissionEndTime({
+                                    missionId: mission.id,
+                                    actualEventEndTime: presenceAudit.estimatedEventEndTime,
+                                    source: presenceAudit.consensusSource === 'multi_device_consensus' ? 'gps_consensus' : 'gps_geofence',
+                                  });
+                                  if (res && res.success) {
+                                    if (res.audit) setPresenceAudit(res.audit);
+                                    await alertDialog({
+                                      title: 'Encerramento Homologado',
+                                      message: res.message || 'Horário real salvo no histórico da missão.',
+                                      variant: 'success',
+                                    });
+                                  } else {
+                                    await alertDialog({
+                                      title: 'Erro',
+                                      message: res?.error || 'Não foi possível homologar o encerramento.',
+                                      variant: 'danger',
+                                    });
+                                  }
+                                } finally {
+                                  setIsHomologatingEnd(false);
+                                }
+                              }}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: '6px',
+                                border: '1px solid rgba(16, 185, 129, 0.55)',
+                                background: 'rgba(16, 185, 129, 0.22)',
+                                color: '#a7f3d0',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isHomologatingEnd ? 'Homologando...' : '🎯 Homologar GPS'}
+                            </button>
+                          )}
+                          {onEditMission && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const m = mission;
+                                onClose();
+                                onEditMission(m);
+                              }}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: '6px',
+                                border: '1px solid rgba(245, 158, 11, 0.5)',
+                                background: 'rgba(245, 158, 11, 0.2)',
+                                color: '#fde68a',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Ajustar Manualmente
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -1494,7 +1586,7 @@ export default function MissionDetailModal({
                         <small>Base para cálculo da escala</small>
                       </div>
                       <div className="mdm-route-stat">
-                        <span>Saída Estimada (GPS)</span>
+                        <span>Saída Real (Cerca GPS)</span>
                         <strong style={{ color: presenceAudit.earlyDepartureAlert ? '#f87171' : '#34d399' }}>
                           {presenceAudit.estimatedEventEndTime || 'Em aberto'}
                         </strong>
@@ -1506,6 +1598,15 @@ export default function MissionDetailModal({
                             : presenceAudit.consensusSource === 'last_seen_fallback'
                             ? 'Último sinal no local'
                             : 'Aguardando confirmação (>25m)'}
+                        </small>
+                      </div>
+                      <div className="mdm-route-stat">
+                        <span>Retorno Oficial (Opção A)</span>
+                        <strong style={{ color: '#38bdf8' }}>
+                          {presenceAudit.actualReturnTime || presenceAudit.estimatedReturnTimeWithTravel || '--:--'}
+                        </strong>
+                        <small>
+                          Saída + {presenceAudit.oneWayTravelMinutes || 0} min deslocamento
                         </small>
                       </div>
                       <div className="mdm-route-stat">
@@ -1547,6 +1648,11 @@ export default function MissionDetailModal({
                               {pm.signalLostSilently && (
                                 <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 700, background: 'rgba(239, 68, 68, 0.16)', color: '#fca5a5' }}>
                                   Sinal encerrado no local
+                                </span>
+                              )}
+                              {pm.manualCheckoutOffSite && (
+                                <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.7rem', fontWeight: 700, background: 'rgba(245, 158, 11, 0.18)', color: '#fcd34d' }}>
+                                  🛡️ Check-out fora da cerca (ignorado)
                                 </span>
                               )}
                             </div>

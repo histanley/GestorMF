@@ -3370,9 +3370,9 @@ export default function App() {
     return list;
   }, [isAdminUser, missions]);
 
-  const handleRespondExtraHours = async (missionId, requestId, decision) => {
+  const handleRespondExtraHours = async (missionId, requestId, decision, manualOverrideJustification = '') => {
     try {
-      const res = await apiRespondExtraHours({ missionId, requestId, decision });
+      const res = await apiRespondExtraHours({ missionId, requestId, decision, manualOverrideJustification });
       if (res.success) {
         await alertDialog({
           title: decision === 'APPROVE' ? 'Hora Extra Aprovada' : 'Hora Extra Recusada',
