@@ -109,7 +109,7 @@ export default function MissionDetailModal({
   const [isHomologatingEnd, setIsHomologatingEnd] = useState(false);
 
   const effectiveRoleForHook = normalizeRole(userRole || currentUser?.role);
-  const canViewAuditHook = effectiveRoleForHook === 'admin' || effectiveRoleForHook === 'manager';
+  const canViewAuditHook = effectiveRoleForHook === 'admin';
 
   useEffect(() => {
     if (!isOpen || !mission?.id || !canViewAuditHook) {
@@ -1423,8 +1423,8 @@ export default function MissionDetailModal({
               </div>
             )}
 
-            {/* 6. AUDITORIA GPS DE PRESENÇA & SAÍDA (EXCLUSIVO ADMIN/GESTOR) */}
-            {canEditMission && (
+            {/* 6. AUDITORIA GPS DE PRESENÇA & SAÍDA (EXCLUSIVO ADMINISTRADOR) */}
+            {isAdmin && (
               <div className="mdm-section">
                 <div className="mdm-section-title" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>

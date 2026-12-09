@@ -91,7 +91,8 @@ export default function MapView({
   gpsPermissionState = 'unknown',
 }) {
   const canViewFinancials = userRole === 'admin' || userRole === 'manager';
-  const canViewStaffGps = userRole === 'admin' || userRole === 'manager';
+  // Regra de Privacidade: somente ADMINISTRADORES podem visualizar localização GPS e cercas dos colaboradores
+  const canViewStaffGps = userRole === 'admin';
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersLayerRef = useRef(null);

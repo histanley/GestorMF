@@ -460,10 +460,10 @@ if ($method === 'POST') {
 }
 
 // ------------------------------------------------------------------------------
-// CONSULTAR POSIÇÕES ATIVAS PARA O MAPA DA CENTRAL (GET - Apenas Admin e Gestor)
+// CONSULTAR POSIÇÕES ATIVAS PARA O MAPA DA CENTRAL (GET - EXCLUSIVO ADMIN)
 // ------------------------------------------------------------------------------
 if ($method === 'GET') {
-    $user = requireAuth(['ADMIN', 'MANAGER']);
+    $user = requireAuth(['ADMIN']);
 
     // Limpeza automática e preventiva de qualquer registro residual de Administrador em gps_locations
     try {

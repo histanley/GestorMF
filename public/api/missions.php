@@ -373,8 +373,8 @@ if ($method === 'GET') {
 
     if ($getAction === 'presence_audit') {
         $roleUpper = strtoupper(trim($user['role'] ?? 'USER'));
-        if (!in_array($roleUpper, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true)) {
-            jsonResponse(['success' => false, 'error' => 'Apenas Administradores e Gestores podem consultar a auditoria GPS.'], 403);
+        if (!in_array($roleUpper, ['ADMIN', 'ADMINISTRADOR'], true)) {
+            jsonResponse(['success' => false, 'error' => 'Apenas Administradores podem consultar a auditoria GPS e localização dos colaboradores.'], 403);
         }
         $missionId = trim($_GET['missionId'] ?? '');
         if ($missionId === '') {
@@ -576,7 +576,7 @@ if ($method === 'GET') {
 
     $resolvedUserMember = resolveMissionMemberForUser($db, $user);
     $roleUpperGet = strtoupper(trim($user['role'] ?? 'USER'));
-    $canViewPresenceAudit = in_array($roleUpperGet, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+    $canViewPresenceAudit = in_array($roleUpperGet, ['ADMIN', 'ADMINISTRADOR'], true);
     $presenceBatch = ['summaries' => [], 'myPresence' => []];
     try {
         $presenceBatch = getPresenceAuditBatchForMissions($db, $rawMissions, $resolvedUserMember['id'] ?? null, $canViewPresenceAudit);
@@ -1380,9 +1380,9 @@ if ($method === 'POST' && $action === 'checkpoint') {
     ]);
 }
 
-// AJUSTAR RAIO DA CERCA VIRTUAL GPS (GEOFENCE) DE UMA MISSÃO (ADMIN/GESTOR)
+// AJUSTAR RAIO DA CERCA VIRTUAL GPS (GEOFENCE) DE UMA MISSÃO (EXCLUSIVO ADMIN)
 if ($method === 'POST' && $action === 'update_presence_radius') {
-    $user = requireAuth(['ADMIN', 'MANAGER']);
+    $user = requireAuth(['ADMIN']);
     $data = getJsonInput();
     $missionId = trim($data['missionId'] ?? '');
     $radiusM = max(150, min(2000, (int) ($data['radiusM'] ?? 400)));
@@ -1405,9 +1405,9 @@ if ($method === 'POST' && $action === 'update_presence_radius') {
     jsonResponse(['success' => true, 'radiusM' => $radiusM, 'audit' => $audit]);
 }
 
-// HOMOLOGAR HORÁRIO REAL DE ENCERRAMENTO DA MISSÃO (OPÇÃO A: SAÍDA DO EVENTO + DESLOCAMENTO DE VOLTA)
+// HOMOLOGAR HORÁRIO REAL DE ENCERRAMENTO DA MISSÃO (OPÇÃO A: SAÍDA DO EVENTO + DESLOCAMENTO DE VOLTA - EXCLUSIVO ADMIN)
 if ($method === 'POST' && $action === 'homologate_end_time') {
-    $user = requireAuth(['ADMIN', 'MANAGER']);
+    $user = requireAuth(['ADMIN']);
     $data = getJsonInput();
     $missionId = trim($data['missionId'] ?? '');
     $source = trim($data['source'] ?? 'gps_geofence');
