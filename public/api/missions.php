@@ -401,12 +401,26 @@ if ($method === 'GET') {
         $hasPostProdCond = "edition_status IS NOT NULL AND edition_status != '' AND edition_status NOT IN ('Não se aplica', 'Não se aplica (Mega Print / Instalação)')";
         $noPostProdCond = "(edition_status IS NULL OR edition_status = '' OR edition_status IN ('Não se aplica', 'Não se aplica (Mega Print / Instalação)'))";
 
-        // 1. Qualquer missão de datas anteriores que não esteja cancelada:
+        // Expressão de horário e data final efetiva com suporte a virada de meia-noite (ex: saída 21:30 -> término 00:00 / retorno 00:16)
+        $endTimeExpr = "COALESCE(NULLIF(return_time_estimated, ''), NULLIF(arrival_time_estimated, ''), NULLIF(event_end_time, ''))";
+        $effectiveEndDateExpr = "(CASE WHEN COALESCE(NULLIF(end_date, ''), date) = date AND {$endTimeExpr} IS NOT NULL AND departure_time IS NOT NULL AND departure_time != '' AND {$endTimeExpr} <= departure_time THEN DATE_ADD(date, INTERVAL 1 DAY) ELSE COALESCE(NULLIF(end_date, ''), date) END)";
+
+        // 0. Autocorreção: missões noturnas (virada de meia-noite) cuja saída ainda NÃO ocorreu não podem ficar Finalizadas prematuramente
+        $db->exec("
+            UPDATE missions
+            SET mission_status = 'Agendada', updated_at = NOW()
+            WHERE date >= '{$todayDate}'
+              AND (date > '{$todayDate}' OR (date = '{$todayDate}' AND departure_time IS NOT NULL AND departure_time != '' AND departure_time > '{$nowTime}'))
+              AND {$effectiveEndDateExpr} > '{$todayDate}'
+              AND mission_status IN ('Finalizada', 'Finalizado')
+        ");
+
+        // 1. Qualquer missão cuja data final efetiva já ficou no passado (anterior a hoje):
         // - Se tem pós-produção e ainda não foi aprovada pela gestão -> vai para 'Pendente'
         $db->exec("
             UPDATE missions
             SET mission_status = 'Pendente', updated_at = NOW()
-            WHERE COALESCE(NULLIF(end_date, ''), date) < '{$todayDate}'
+            WHERE {$effectiveEndDateExpr} < '{$todayDate}'
               AND {$hasPostProdCond}
               AND (edition_history NOT LIKE '%\"type\":\"APPROVED\"%' OR edition_history IS NULL)
               AND mission_status NOT IN ('Pendente', 'Cancelada')
@@ -415,22 +429,19 @@ if ($method === 'GET') {
         $db->exec("
             UPDATE missions
             SET mission_status = 'Finalizada', updated_at = NOW()
-            WHERE COALESCE(NULLIF(end_date, ''), date) < '{$todayDate}'
+            WHERE {$effectiveEndDateExpr} < '{$todayDate}'
               AND {$noPostProdCond}
               AND mission_status NOT IN ('Finalizada', 'Finalizado', 'Cancelada')
         ");
 
-        // 2. Missões de hoje cujo horário previsto de retorno/término já chegou:
+        // 2. Missões cuja data final efetiva é hoje e cujo horário previsto de retorno/término já chegou:
         // - Se tem pós-produção e ainda não foi aprovada pela gestão -> vai para 'Pendente'
         $db->exec("
             UPDATE missions
             SET mission_status = 'Pendente', updated_at = NOW()
-            WHERE COALESCE(NULLIF(end_date, ''), date) = '{$todayDate}'
-              AND (
-                  (return_time_estimated IS NOT NULL AND return_time_estimated != '' AND return_time_estimated <= '{$nowTime}')
-                  OR
-                  ((return_time_estimated IS NULL OR return_time_estimated = '') AND arrival_time_estimated IS NOT NULL AND arrival_time_estimated != '' AND arrival_time_estimated <= '{$nowTime}')
-              )
+            WHERE {$effectiveEndDateExpr} = '{$todayDate}'
+              AND {$endTimeExpr} IS NOT NULL
+              AND {$endTimeExpr} <= '{$nowTime}'
               AND {$hasPostProdCond}
               AND (edition_history NOT LIKE '%\"type\":\"APPROVED\"%' OR edition_history IS NULL)
               AND mission_status NOT IN ('Pendente', 'Cancelada')
@@ -439,30 +450,36 @@ if ($method === 'GET') {
         $db->exec("
             UPDATE missions
             SET mission_status = 'Finalizada', updated_at = NOW()
-            WHERE COALESCE(NULLIF(end_date, ''), date) = '{$todayDate}'
-              AND (
-                  (return_time_estimated IS NOT NULL AND return_time_estimated != '' AND return_time_estimated <= '{$nowTime}')
-                  OR
-                  ((return_time_estimated IS NULL OR return_time_estimated = '') AND arrival_time_estimated IS NOT NULL AND arrival_time_estimated != '' AND arrival_time_estimated <= '{$nowTime}')
-              )
+            WHERE {$effectiveEndDateExpr} = '{$todayDate}'
+              AND {$endTimeExpr} IS NOT NULL
+              AND {$endTimeExpr} <= '{$nowTime}'
               AND {$noPostProdCond}
               AND mission_status NOT IN ('Finalizada', 'Finalizado', 'Cancelada')
         ");
 
         // 3. Missões em andamento (Em Execução):
-        // 3a. Missões iniciadas hoje cujo horário de saída já chegou:
+        // 3a. Missões iniciadas hoje (inclusive noturnas com virada de meia-noite) cujo horário de saída já chegou e ainda não encerraram:
         $db->exec("
             UPDATE missions
             SET mission_status = 'Em Execução', updated_at = NOW()
             WHERE date = '{$todayDate}'
               AND departure_time <= '{$nowTime}'
               AND (
-                  (COALESCE(NULLIF(end_date, ''), date) > '{$todayDate}')
-                  OR
-                  (return_time_estimated IS NOT NULL AND return_time_estimated != '' AND return_time_estimated > '{$nowTime}')
-                  OR
-                  ((return_time_estimated IS NULL OR return_time_estimated = '') AND (arrival_time_estimated IS NULL OR arrival_time_estimated = '' OR arrival_time_estimated > '{$nowTime}'))
+                  {$effectiveEndDateExpr} > '{$todayDate}'
+                  OR {$endTimeExpr} IS NULL
+                  OR {$endTimeExpr} > '{$nowTime}'
               )
+              AND mission_status IN ('Agendada', 'Finalizada', 'Finalizado')
+        ");
+
+        // 3a-extra. Missões noturnas iniciadas ontem que atravessam a meia-noite e ainda não atingiram o retorno hoje:
+        $db->exec("
+            UPDATE missions
+            SET mission_status = 'Em Execução', updated_at = NOW()
+            WHERE date < '{$todayDate}'
+              AND {$effectiveEndDateExpr} = '{$todayDate}'
+              AND {$endTimeExpr} IS NOT NULL
+              AND {$endTimeExpr} > '{$nowTime}'
               AND mission_status IN ('Agendada', 'Finalizada', 'Finalizado')
         ");
 

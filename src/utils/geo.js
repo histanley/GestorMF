@@ -442,10 +442,11 @@ export function computeMissionAutoStatus(mission, now = new Date(), forceRecompu
     }
   }
 
-  // Se a missão é multi-dia e ainda está no intervalo [startTime, endTime], ela NÃO pode estar finalizada prematuramente!
+  // Se a missão é multi-dia (ou noturna/ainda não iniciada) e ainda não encerrou, ela NÃO pode estar finalizada prematuramente!
   const isCurrentlyActiveMultiDay = isMultiDay && now >= startTime && now < endTime;
+  const isPrematurelyFinalized = now < endTime && (now < startTime || endTime.getDate() !== startTime.getDate());
 
-  if (!forceRecompute && !isCurrentlyActiveMultiDay && (currentStatus === 'Finalizada' || currentStatus === 'Finalizado' || currentStatus === 'Concluída')) {
+  if (!forceRecompute && !isCurrentlyActiveMultiDay && !isPrematurelyFinalized && (currentStatus === 'Finalizada' || currentStatus === 'Finalizado' || currentStatus === 'Concluída')) {
     if (hasPostProd && !isApprovedByAdmin) {
       return 'Pendente';
     }
