@@ -295,6 +295,7 @@ export default function MegaPrintManager({
   });
 
   // Formulário de Item em edição dentro do orçamento
+  const [editingQuoteItemIndex, setEditingQuoteItemIndex] = useState(null);
   const [newItemRow, setNewItemRow] = useState({
     item_id: '',
     name: '',
@@ -916,6 +917,7 @@ export default function MegaPrintManager({
     }
 
     // Reseta linha de novo item
+    setEditingQuoteItemIndex(null);
     setNewItemRow({
       item_id: '',
       name: '',
@@ -1413,14 +1415,62 @@ export default function MegaPrintManager({
       m2: Number(newItemRow.m2) || 0
     };
 
-    setQuoteForm((prev) => ({
-      ...prev,
-      items: [...prev.items, itemToAdd]
-    }));
+    setQuoteForm((prev) => {
+      if (editingQuoteItemIndex !== null && prev.items[editingQuoteItemIndex]) {
+        const updated = [...prev.items];
+        updated[editingQuoteItemIndex] = {
+          ...itemToAdd,
+          id: prev.items[editingQuoteItemIndex].id || itemToAdd.id,
+        };
+        return { ...prev, items: updated };
+      }
+      return {
+        ...prev,
+        items: [...prev.items, itemToAdd]
+      };
+    });
 
+    setEditingQuoteItemIndex(null);
     setShowItemSuggestions(false);
 
     // Limpa campos para o próximo item
+    setNewItemRow({
+      item_id: '',
+      name: '',
+      category: 'Impressão',
+      calc_type: 'm2',
+      width: '',
+      height: '',
+      m2: 0,
+      quantity: 1,
+      unit_price: 0,
+      finishing: '',
+      total: 0
+    });
+  };
+
+  const handleEditItemFromQuote = (index) => {
+    const it = quoteForm.items[index];
+    if (!it) return;
+    setEditingQuoteItemIndex(index);
+    setNewItemRow({
+      item_id: it.item_id || '',
+      name: it.name || '',
+      category: it.category || 'Impressão',
+      calc_type: it.calc_type || 'unit',
+      width: it.width !== undefined && it.width !== null ? String(it.width) : '',
+      height: it.height !== undefined && it.height !== null ? String(it.height) : '',
+      m2: Number(it.m2) || 0,
+      quantity: Number(it.quantity) || 1,
+      unit_price: Number(it.unit_price) || 0,
+      finishing: it.finishing || '',
+      total: Number(it.total) || 0
+    });
+    setShowItemSuggestions(false);
+  };
+
+  const handleCancelEditQuoteItem = () => {
+    setEditingQuoteItemIndex(null);
     setNewItemRow({
       item_id: '',
       name: '',
@@ -1442,6 +1492,11 @@ export default function MegaPrintManager({
       nextItems.splice(index, 1);
       return { ...prev, items: nextItems };
     });
+    if (editingQuoteItemIndex === index) {
+      handleCancelEditQuoteItem();
+    } else if (editingQuoteItemIndex !== null && index < editingQuoteItemIndex) {
+      setEditingQuoteItemIndex((prev) => (prev !== null ? prev - 1 : null));
+    }
   };
 
   // Subtotal e Total Geral do Orçamento em edição
@@ -3033,7 +3088,7 @@ export default function MegaPrintManager({
                               </span>
                             </td>
                             <td className="mp-td-val">
-                              <strong>R$ {Number(q.total).toFixed(2)}</strong>
+                              <strong style={{ whiteSpace: 'nowrap' }}>{formatBRL(q.total)}</strong>
                             </td>
                             <td>{renderStatusBadge(q.status, q.expiry_date)}</td>
                             <td style={{ textAlign: 'right' }}>
@@ -3117,12 +3172,12 @@ export default function MegaPrintManager({
                         <div className="mp-card-metrics-box">
                           <div className="mp-cm-item">
                             <span className="mp-cm-lbl">Total:</span>
-                            <strong className="mp-cm-val text-green">R$ {Number(q.total).toFixed(2)}</strong>
+                            <strong className="mp-cm-val text-green" style={{ whiteSpace: 'nowrap' }}>{formatBRL(q.total)}</strong>
                           </div>
                           {q.discount > 0 && (
                             <div className="mp-cm-item">
                               <span className="mp-cm-lbl">Desconto:</span>
-                              <span className="mp-cm-disc">R$ {Number(q.discount).toFixed(2)}</span>
+                              <span className="mp-cm-disc" style={{ whiteSpace: 'nowrap' }}>{formatBRL(q.discount)}</span>
                             </div>
                           )}
                         </div>
@@ -3346,7 +3401,7 @@ export default function MegaPrintManager({
                       <td>{formatDateBR(s.sale_date)}</td>
                       <td>{formatDateBR(s.delivery_date)}</td>
                       <td className="mp-td-val">
-                        <strong>R$ {Number(s.total).toFixed(2)}</strong>
+                        <strong style={{ whiteSpace: 'nowrap' }}>{formatBRL(s.total)}</strong>
                       </td>
                       <td>
                         <span className={`mp-badge ${s.payment_status === 'Pago' ? 'mp-badge-approved' : s.payment_status === 'Parcial' ? 'mp-badge-pending' : 'mp-badge-expired'}`}>
@@ -4266,7 +4321,7 @@ export default function MegaPrintManager({
 
                       <div className="mp-form-group mp-subtotal-preview">
                         <label>Subtotal do Item</label>
-                        <strong className="text-green">R$ {Number(newItemRow.total || 0).toFixed(2)}</strong>
+                        <strong className="text-green" style={{ whiteSpace: 'nowrap' }}>{formatBRL(newItemRow.total || 0)}</strong>
                       </div>
                     </div>
                   ) : (
@@ -4284,7 +4339,7 @@ export default function MegaPrintManager({
 
                       <div className="mp-form-group mp-subtotal-preview" style={{ flex: '1 1 150px' }}>
                         <label>Subtotal do Item</label>
-                        <strong className="text-green">R$ {Number(newItemRow.total || 0).toFixed(2)}</strong>
+                        <strong className="text-green" style={{ whiteSpace: 'nowrap' }}>{formatBRL(newItemRow.total || 0)}</strong>
                       </div>
                     </div>
                   )}
@@ -4300,13 +4355,29 @@ export default function MegaPrintManager({
                       />
                     </div>
 
-                    <button
-                      type="button"
-                      className="mp-btn-add-item"
-                      onClick={handleAddItemToQuote}
-                    >
-                      <Plus size={16} /> Inserir Item no Orçamento
-                    </button>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      {editingQuoteItemIndex !== null && (
+                        <button
+                          type="button"
+                          className="mp-btn-secondary"
+                          onClick={handleCancelEditQuoteItem}
+                          style={{ height: '42px', padding: '0 14px' }}
+                        >
+                          <X size={15} /> Cancelar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="mp-btn-add-item"
+                        onClick={handleAddItemToQuote}
+                      >
+                        {editingQuoteItemIndex !== null ? (
+                          <><Save size={16} /> Atualizar Item</>
+                        ) : (
+                          <><Plus size={16} /> Inserir Item no Orçamento</>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -4319,34 +4390,57 @@ export default function MegaPrintManager({
                           <th>Item</th>
                           <th>Dimensões / Área</th>
                           <th>Qtd</th>
-                          <th>Valor Unitário</th>
-                          <th>Subtotal</th>
-                          <th style={{ width: 50 }}></th>
+                          <th style={{ whiteSpace: 'nowrap' }}>Valor Unitário</th>
+                          <th style={{ whiteSpace: 'nowrap' }}>Subtotal</th>
+                          <th style={{ width: 88, textAlign: 'right' }}>Ações</th>
                         </tr>
                       </thead>
                       <tbody>
                         {quoteForm.items.map((it, idx) => (
-                          <tr key={it.id || idx}>
+                          <tr
+                            key={it.id || idx}
+                            style={editingQuoteItemIndex === idx ? { background: 'rgba(245, 158, 11, 0.1)' } : undefined}
+                          >
                             <td>
                               <strong>{it.name}</strong>
-                              {it.finishing && <small className="mp-client-doc">{it.finishing}</small>}
+                              {it.finishing && (
+                                <small className="mp-client-doc" style={{ display: 'block', marginTop: 2 }}>
+                                  {it.finishing}
+                                </small>
+                              )}
                             </td>
-                            <td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
                               {it.calc_type === 'm2'
                                 ? `${it.width}m × ${it.height}m (${it.m2} m²)`
                                 : '—'}
                             </td>
-                            <td>{it.quantity}</td>
-                            <td>R$ {Number(it.unit_price).toFixed(2)}</td>
-                            <td><strong className="text-green">R$ {Number(it.total).toFixed(2)}</strong></td>
-                            <td style={{ textAlign: 'right' }}>
-                              <button
-                                type="button"
-                                className="mp-btn-icon text-danger"
-                                onClick={() => handleRemoveItemFromQuote(idx)}
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                            <td style={{ whiteSpace: 'nowrap' }}>{it.quantity}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>{formatBRL(it.unit_price)}</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <strong className="text-green" style={{ whiteSpace: 'nowrap' }}>
+                                {formatBRL(it.total)}
+                              </strong>
+                            </td>
+                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                <button
+                                  type="button"
+                                  className="mp-btn-icon"
+                                  title="Editar este item"
+                                  onClick={() => handleEditItemFromQuote(idx)}
+                                  style={{ color: '#fbbf24' }}
+                                >
+                                  <Edit size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mp-btn-icon text-danger"
+                                  title="Remover este item"
+                                  onClick={() => handleRemoveItemFromQuote(idx)}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -5068,7 +5162,7 @@ function QuoteListItem({ quote, onPreview, onWhatsApp, onConvert, onEdit, onDele
 
       <div className="mp-lir-metric">
         <span className="mp-lir-lbl">TOTAL</span>
-        <strong className="mp-lir-val">R$ {Number(quote.total).toFixed(2)}</strong>
+        <strong className="mp-lir-val" style={{ whiteSpace: 'nowrap' }}>{formatBRL(quote.total)}</strong>
       </div>
 
       <div className="mp-lir-items">
