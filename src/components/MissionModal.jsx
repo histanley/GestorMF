@@ -2175,7 +2175,7 @@ export default function MissionModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="modal-form-scrollable mm-form-body">
+        <form id="mm-mission-form" onSubmit={handleSubmit} className="modal-form-scrollable mm-form-body">
           {/* ============================================================== */}
           {/* PASSO 1: INFORMAÇÕES DA MISSÃO                                 */}
           {/* ============================================================== */}
@@ -5755,17 +5755,18 @@ export default function MissionModal({
             )}
           </div>
 
-          {/* Rodapé com Ações */}
-          <div className="modal-footer mm-modal-footer">
-            <button type="button" className="btn-secondary" onClick={onClose}>
-              Cancelar
-            </button>
-            <button type="submit" className="btn-primary">
-              <Check size={16} />
-              <span>{editingMission ? 'Salvar Alterações' : 'Confirmar e Publicar na Tabela'}</span>
-            </button>
-          </div>
         </form>
+
+        {/* Rodapé Fixo com Ações (filho direto do container flex — sempre visível no celular e desktop) */}
+        <div className="modal-footer mm-modal-footer">
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" form="mm-mission-form" className="btn-primary">
+            <Check size={16} />
+            <span>{editingMission ? 'Salvar Alterações' : 'Confirmar e Publicar na Tabela'}</span>
+          </button>
+        </div>
 
         {/* Modal Interativo para Buscar no Mapa, Inserir Marcador e Fixar Coordenadas */}
         <MissionMapPickerModal
