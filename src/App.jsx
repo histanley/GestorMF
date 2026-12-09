@@ -1841,6 +1841,16 @@ export default function App() {
       return;
     }
 
+    // Regra de Negócio: Computadores/Notebooks do trabalho NUNCA transmitem GPS de campo
+    // (evita sobrescrever a localização real do celular quando o colaborador está logado nos dois)
+    const isMobileBrowser =
+      typeof navigator !== 'undefined' &&
+      (Boolean(navigator.userAgentData?.mobile) ||
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''));
+    if (!isNativeApp() && !isMobileBrowser) {
+      return;
+    }
+
     let isCancelled = false;
 
     // Leitura opcional do nível de bateria para acompanhamento da central
@@ -1899,6 +1909,8 @@ export default function App() {
         heading: Math.max(0, Number(heading) || 0),
         accuracy: Math.max(0, Number(accuracy) || 0),
         battery: batteryLevelRef.current,
+        deviceType: isNativeApp() ? 'native_mobile' : 'mobile_web',
+        platform: getAppPlatform(),
         isActive: true,
         capturedAt: capturedAt || new Date().toISOString()
       };

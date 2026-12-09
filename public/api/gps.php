@@ -56,8 +56,45 @@ function ensureGpsSchemaClean($db) {
             $pdo->exec("ALTER TABLE gps_locations ADD UNIQUE KEY uq_gps_member (member_id)");
         } catch (Exception $e) {}
     });
+
+    runVersionedMigration($db, 'schema_gps_device_priority_v1', function ($pdo) {
+        try {
+            $pdo->exec("ALTER TABLE gps_locations ADD COLUMN device_type VARCHAR(32) NULL DEFAULT 'mobile' AFTER battery_percent");
+        } catch (Exception $e) {}
+    });
 }
 ensureGpsSchemaClean($db);
+
+/**
+ * Classifica o tipo de dispositivo transmissor de GPS:
+ * - 'native_mobile': App Nativo Android/iOS (prioridade máxima)
+ * - 'mobile_web': Navegador de smartphone/tablet
+ * - 'desktop': Computador / Notebook (NUNCA deve sobrescrever ou poluir o GPS de campo)
+ */
+function resolveGpsDeviceType($data) {
+    $rawSource = strtolower(trim((string)($data['source'] ?? '')));
+    $rawType = strtolower(trim((string)($data['deviceType'] ?? ($data['device_type'] ?? ''))));
+    $rawPlatform = strtolower(trim((string)($data['platform'] ?? '')));
+
+    if ($rawSource === 'native' || $rawType === 'native_mobile' || in_array($rawPlatform, ['android', 'ios'], true)) {
+        return 'native_mobile';
+    }
+    if ($rawType === 'mobile_web' || $rawType === 'mobile') {
+        return 'mobile_web';
+    }
+    if ($rawType === 'desktop') {
+        return 'desktop';
+    }
+
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    if ($ua !== '' && preg_match('/Android|iPhone|iPad|iPod|Mobile|Capacitor/i', $ua)) {
+        return 'mobile_web';
+    }
+    if ($ua !== '' && preg_match('/Windows NT|Macintosh|X11|Linux x86_64/i', $ua)) {
+        return 'desktop';
+    }
+    return 'mobile_web';
+}
 
 // ------------------------------------------------------------------------------
 // ENVIAR PING DE GPS PELO SMARTPHONE DO COLABORADOR (POST)
@@ -146,6 +183,16 @@ if ($method === 'POST') {
     $battery = isset($data['battery']) && $data['battery'] !== '' ? (int)$data['battery'] : null;
     $isActive = isset($data['isActive']) ? ($data['isActive'] ? 1 : 0) : 1;
     $isSimulated = !empty($data['simulated']);
+    $deviceType = resolveGpsDeviceType($data);
+
+    // Regra de Negócio: Computadores/Notebooks do escritório NUNCA transmitem nem sobrescrevem o GPS de campo do celular
+    if ($deviceType === 'desktop') {
+        jsonResponse([
+            'success'        => true,
+            'ignoredDesktop' => true,
+            'message'        => 'Localização de computador ignorada: o rastreamento usa exclusivamente o celular do colaborador.'
+        ]);
+    }
 
     // Proteção Anti-Fraude: bloqueia localizações simuladas (Fake GPS / Mock Location)
     if ($isSimulated) {
@@ -250,16 +297,31 @@ if ($method === 'POST') {
     // Salva ou atualiza a posição do colaborador (Upsert seguro e ordenado por timestamp real)
     $gpsCols = getGpsTableColumns($db);
     $hasCapturedAtCol = isset($gpsCols['captured_at']);
+    $hasDeviceTypeCol = isset($gpsCols['device_type']);
 
     try {
+        $devColSql = $hasDeviceTypeCol ? ", device_type" : "";
         $selectCols = $hasCapturedAtCol
-            ? "id, COALESCE(captured_at, updated_at) AS ref_ts, TIMESTAMPDIFF(SECOND, COALESCE(captured_at, updated_at), NOW()) AS current_age_sec"
-            : "id, updated_at AS ref_ts, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS current_age_sec";
+            ? "id, COALESCE(captured_at, updated_at) AS ref_ts, TIMESTAMPDIFF(SECOND, COALESCE(captured_at, updated_at), NOW()) AS current_age_sec{$devColSql}"
+            : "id, updated_at AS ref_ts, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS current_age_sec{$devColSql}";
 
         $stmtCheck = $db->prepare("SELECT {$selectCols} FROM gps_locations WHERE member_id = ? ORDER BY updated_at DESC, id DESC");
         $stmtCheck->execute([$memberId]);
         $existingRows = $stmtCheck->fetchAll();
         $existingGps = $existingRows[0] ?? null;
+
+        // Prioridade de fonte: se o App Nativo (native_mobile) transmitiu nos últimos 5 min, ignora pings de navegador móvel
+        if ($existingGps && $hasDeviceTypeCol && ($existingGps['device_type'] ?? '') === 'native_mobile' && $deviceType !== 'native_mobile') {
+            $storedAgeSec = isset($existingGps['current_age_sec']) ? (int)$existingGps['current_age_sec'] : 9999;
+            if ($storedAgeSec <= 300) {
+                jsonResponse([
+                    'success'              => true,
+                    'ignoredLowerPriority' => true,
+                    'message'              => 'GPS do App Nativo do celular tem prioridade sobre navegador.',
+                    'timestamp'            => time()
+                ]);
+            }
+        }
 
         // Remove eventuais linhas duplicadas remanescentes para o mesmo colaborador
         if (count($existingRows) > 1 && $existingGps) {
@@ -291,6 +353,7 @@ if ($method === 'POST') {
                     heading = :heading,
                     accuracy = :accuracy,
                     battery_percent = :battery,
+                    " . ($hasDeviceTypeCol ? "device_type = :device_type," : "") . "
                     " . ($hasCapturedAtCol ? "captured_at = DATE_SUB(NOW(), INTERVAL :age_sec SECOND)," : "") . "
                     is_active = 1,
                     updated_at = DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
@@ -311,14 +374,20 @@ if ($method === 'POST') {
             if ($hasCapturedAtCol) {
                 $upParams[':age_sec'] = $ageSeconds;
             }
+            if ($hasDeviceTypeCol) {
+                $upParams[':device_type'] = $deviceType;
+            }
             $stmtUp = $db->prepare($upSql);
             $stmtUp->execute($upParams);
         } else {
+            $devColIns = $hasDeviceTypeCol ? "device_type, " : "";
+            $devValIns = $hasDeviceTypeCol ? ":device_type, " : "";
+            $devUpdIns = $hasDeviceTypeCol ? "device_type = VALUES(device_type),\n                    " : "";
             $insSql = $hasCapturedAtCol ? "
                 INSERT INTO gps_locations (
-                    member_id, member_name, mission_id, lat, lon, speed, heading, accuracy, battery_percent, captured_at, is_active, updated_at
+                    member_id, member_name, mission_id, lat, lon, speed, heading, accuracy, battery_percent, {$devColIns}captured_at, is_active, updated_at
                 ) VALUES (
-                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, DATE_SUB(NOW(), INTERVAL :age_sec SECOND), 1, DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
+                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, {$devValIns}DATE_SUB(NOW(), INTERVAL :age_sec SECOND), 1, DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
                 )
                 ON DUPLICATE KEY UPDATE
                     member_name = VALUES(member_name),
@@ -329,14 +398,14 @@ if ($method === 'POST') {
                     heading = VALUES(heading),
                     accuracy = VALUES(accuracy),
                     battery_percent = VALUES(battery_percent),
-                    captured_at = VALUES(captured_at),
+                    {$devUpdIns}captured_at = VALUES(captured_at),
                     is_active = 1,
                     updated_at = VALUES(updated_at)
             " : "
                 INSERT INTO gps_locations (
-                    member_id, member_name, mission_id, lat, lon, speed, heading, accuracy, battery_percent, is_active, updated_at
+                    member_id, member_name, mission_id, lat, lon, speed, heading, accuracy, battery_percent, {$devColIns}is_active, updated_at
                 ) VALUES (
-                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, 1, DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
+                    :member_id, :member_name, :mission_id, :lat, :lon, :speed, :heading, :accuracy, :battery, {$devValIns}1, DATE_SUB(NOW(), INTERVAL :age_sec_upd SECOND)
                 )
                 ON DUPLICATE KEY UPDATE
                     member_name = VALUES(member_name),
@@ -347,7 +416,7 @@ if ($method === 'POST') {
                     heading = VALUES(heading),
                     accuracy = VALUES(accuracy),
                     battery_percent = VALUES(battery_percent),
-                    is_active = 1,
+                    {$devUpdIns}is_active = 1,
                     updated_at = VALUES(updated_at)
             ";
             $insParams = [
@@ -364,6 +433,9 @@ if ($method === 'POST') {
             ];
             if ($hasCapturedAtCol) {
                 $insParams[':age_sec'] = $ageSeconds;
+            }
+            if ($hasDeviceTypeCol) {
+                $insParams[':device_type'] = $deviceType;
             }
             $stmtIns = $db->prepare($insSql);
             $stmtIns->execute($insParams);
