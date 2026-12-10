@@ -2923,6 +2923,20 @@ export default function TeamPayoutsDashboard({
         mode="admin"
         initialMonth="all"
         onClose={() => setIsPaymentHistoryOpen(false)}
+        onPaymentCancelled={(monthKey, memberId, updatedClosure) => {
+          if (monthKey === selectedMonth && updatedClosure) {
+            setClosures((prev) => ({
+              ...prev,
+              [memberId]: updatedClosure,
+            }));
+          }
+          if (updatedClosure) {
+            setClosuresByMonth((prev) => ({
+              ...prev,
+              [monthKey]: { ...(prev[monthKey] || {}), [memberId]: updatedClosure },
+            }));
+          }
+        }}
       />
 
       {/* Modal de Pagamento ao Colaborador (Total ou Parcial com Saldo Remanescente) */}

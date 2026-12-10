@@ -9,9 +9,11 @@ import {
   CreditCard,
   Users,
   Building2,
+  Trash2,
 } from 'lucide-react';
-import { apiGetPayoutHistory } from '../utils/api';
+import { apiGetPayoutHistory, apiDeletePayoutPayment } from '../utils/api';
 import { formatFinancialMonthLabel } from '../utils/collaboratorFinance';
+import { confirmDialog, alertDialog } from '../utils/dialog';
 
 function formatBRL(v) {
   return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -37,11 +39,13 @@ export default function PaymentHistoryModal({
   initialMonth = 'all',
   collaboratorName = '',
   onClose = () => {},
+  onPaymentCancelled = null,
 }) {
   const isAdminMode = mode === 'admin';
   const [records, setRecords] = useState([]);
   const [availableMonths, setAvailableMonths] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [cancellingId, setCancellingId] = useState(null);
 
   const [monthFilter, setMonthFilter] = useState(initialMonth || 'all');
   const [companyFilter, setCompanyFilter] = useState('all');
@@ -99,6 +103,53 @@ export default function PaymentHistoryModal({
       uniqueMonths,
     };
   }, [filteredRecords]);
+
+  const handleCancelPayment = async (rec) => {
+    if (!isAdminMode || !rec) return;
+    const ok = await confirmDialog({
+      title: 'Cancelar / Estornar Lançamento',
+      message: `Cancelar o pagamento de ${formatBRL(rec.amount)} para ${rec.memberName} (${formatFinancialMonthLabel(rec.monthKey)})?`,
+      description: 'O lançamento será removido do histórico e o saldo a receber do colaborador será recalculado imediatamente.',
+      variant: 'danger',
+      confirmText: 'Sim, Cancelar Lançamento',
+      cancelText: 'Voltar',
+    });
+    if (!ok) return;
+
+    setCancellingId(rec.id);
+    try {
+      const res = await apiDeletePayoutPayment({
+        monthKey: rec.monthKey,
+        memberId: rec.memberId,
+        paymentId: rec.id,
+      });
+      if (res && res.success) {
+        setRecords((prev) => prev.filter((item) => item.id !== rec.id));
+        if (typeof onPaymentCancelled === 'function') {
+          onPaymentCancelled(rec.monthKey, rec.memberId, res.closure);
+        }
+        await alertDialog({
+          title: 'Lançamento Cancelado',
+          message: `Pagamento de ${formatBRL(rec.amount)} para ${rec.memberName} estornado com sucesso.`,
+          variant: 'success',
+        });
+      } else {
+        await alertDialog({
+          title: 'Erro ao Cancelar',
+          message: res?.error || 'Não foi possível cancelar este lançamento.',
+          variant: 'danger',
+        });
+      }
+    } catch (err) {
+      await alertDialog({
+        title: 'Erro',
+        message: 'Falha de comunicação ao cancelar o lançamento.',
+        variant: 'danger',
+      });
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -241,8 +292,33 @@ export default function PaymentHistoryModal({
                       </div>
                     </div>
 
-                    <div className="phm-row-val">
+                    <div className="phm-row-val" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <strong>{formatBRL(rec.amount)}</strong>
+                      {isAdminMode && (
+                        <button
+                          type="button"
+                          disabled={cancellingId === rec.id}
+                          onClick={() => handleCancelPayment(rec)}
+                          title="Cancelar / estornar este lançamento de pagamento"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '5px 9px',
+                            borderRadius: '7px',
+                            border: '1px solid rgba(244, 63, 94, 0.45)',
+                            background: 'rgba(244, 63, 94, 0.12)',
+                            color: '#fda4af',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: cancellingId === rec.id ? 'wait' : 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <Trash2 size={12} />
+                          <span>{cancellingId === rec.id ? 'Cancelando...' : 'Cancelar'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

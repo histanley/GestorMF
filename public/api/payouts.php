@@ -407,7 +407,7 @@ if ($method === 'POST') {
 
         $stmtUp = $db->prepare("
             UPDATE payout_closures
-            SET status = ?, paid_at = ?, paid_amount = ?, hours_cleared = ?, cleared_at = ?, payments_json = ?
+            SET status = ?, paid_at = ?, paid_amount = ?, hours_cleared = ?, cleared_at = ?, payments_json = ?, notes = CASE WHEN ? <= 0 THEN '' ELSE notes END
             WHERE id = ?
         ");
         $stmtUp->execute([
@@ -417,8 +417,22 @@ if ($method === 'POST') {
             $hoursCleared,
             $clearedAt,
             json_encode($filtered, JSON_UNESCAPED_UNICODE),
+            $totalPaid,
             $curRow['id'],
         ]);
+
+        // Se o mês foi totalmente estornado (voltou a Pendente), libera eventual marcação CARRYOVER_SETTLED_IN no mês anterior
+        if ($totalPaid <= 0) {
+            try {
+                $stmtRel = $db->prepare("
+                    UPDATE payout_closures
+                    SET notes = '',
+                        status = CASE WHEN paid_amount > 0 THEN 'Pago' ELSE 'Pendente' END
+                    WHERE member_id = ? AND notes = ?
+                ");
+                $stmtRel->execute([$memberId, "CARRYOVER_SETTLED_IN:{$monthKey}"]);
+            } catch (Exception $eRel) {}
+        }
 
         logAudit('PAYOUT_PAYMENT_DELETE', 'FINANCE', $curRow['id'], "Pagamento {$paymentId} estornado para {$memberId} em {$monthKey} (novo acumulado: R$ {$totalPaid}, status: {$newStatus}).", $user['id'], $user['name']);
 
