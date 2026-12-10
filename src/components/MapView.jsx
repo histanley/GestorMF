@@ -824,6 +824,64 @@ export default function MapView({
   };
 
   const activeMission = missions.find((m) => m.id === selectedMissionId);
+
+  // Diagnóstico do Radar: colaboradores escalados em missões Em Execução / Em Preparo que estão SEM sinal GPS
+  const offlineActiveCrew = React.useMemo(() => {
+    if (!canViewStaffGps || !Array.isArray(missions)) return [];
+    const activeIds = new Set(activeGpsLocations.map((l) => String(l.memberId || '').trim()).filter(Boolean));
+    const activeNames = new Set(
+      activeGpsLocations.map((l) => String(l.memberName || '').trim().toLowerCase()).filter(Boolean)
+    );
+
+    const seen = new Map();
+    missions.forEach((m) => {
+      if (m.missionStatus !== 'Em Execução' && m.missionStatus !== 'Em Preparo') return;
+      const addCandidate = (id, name, role = '', photoUrl = null) => {
+        const cleanName = String(name || '').trim();
+        const cleanId = id ? String(id).trim() : '';
+        if (!cleanName && !cleanId) return;
+        const nameKey = cleanName.toLowerCase();
+        if (cleanId && activeIds.has(cleanId)) return;
+        if (nameKey && activeNames.has(nameKey)) return;
+        // Evita duplicar por primeiro nome se já estiver ativo
+        if (nameKey && [...activeNames].some((an) => an === nameKey || an.startsWith(nameKey + ' ') || nameKey.startsWith(an + ' '))) {
+          return;
+        }
+        const dedupKey = cleanId || nameKey;
+        if (seen.has(dedupKey)) return;
+        seen.set(dedupKey, {
+          key: dedupKey,
+          name: cleanName || cleanId,
+          role: role || 'Equipe de Campo',
+          photoUrl,
+          missionTitle: m.description || 'Missão Ativa',
+          missionStatus: m.missionStatus,
+        });
+      };
+
+      if (Array.isArray(m.teamMembers) && m.teamMembers.length > 0) {
+        m.teamMembers.forEach((tm) => addCandidate(tm.id, tm.name, tm.role, tm.photoUrl || tm.photo_url));
+      } else if (m.teamNamesDisplay) {
+        String(m.teamNamesDisplay)
+          .split(/[,•+]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((nm) => addCandidate(null, nm, 'Equipe de Campo', null));
+      }
+      if (m.driverId || m.driverName) {
+        addCandidate(m.driverId, m.driverName, 'Motorista', null);
+      }
+      if (Array.isArray(m.vehicleAllocations)) {
+        m.vehicleAllocations.forEach((al) => {
+          if (al?.driverId || al?.driverName) {
+            addCandidate(al.driverId, al.driverName, 'Motorista', null);
+          }
+        });
+      }
+    });
+
+    return Array.from(seen.values());
+  }, [canViewStaffGps, missions, activeGpsLocations]);
   const navLinks = activeMission && baseLocation
     ? getNavigationLinks(baseLocation.lat, baseLocation.lon, activeMission.lat, activeMission.lon)
     : null;
@@ -1065,6 +1123,74 @@ export default function MapView({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Seção Diagnóstica: Escalados em Missão Ativa sem Sinal GPS */}
+          {offlineActiveCrew.length > 0 && (
+            <div
+              style={{
+                marginTop: '10px',
+                paddingTop: '10px',
+                borderTop: '1px dashed rgba(148, 163, 184, 0.25)',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '6px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  color: '#fca5a5',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                <span>⚠️ Escalados em Missão sem Sinal</span>
+                <span>{offlineActiveCrew.length}</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {offlineActiveCrew.map((oc) => (
+                  <div
+                    key={oc.key}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      padding: '7px 9px',
+                      borderRadius: '8px',
+                      background: 'rgba(239, 68, 68, 0.08)',
+                      border: '1px solid rgba(239, 68, 68, 0.25)',
+                      fontSize: '0.75rem',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ display: 'block', color: '#f8fafc', fontSize: '0.8rem' }}>
+                        {oc.name}
+                      </strong>
+                      <small style={{ color: '#94a3b8', fontSize: '0.7rem' }}>
+                        📍 {oc.missionTitle}
+                      </small>
+                    </div>
+                    <span
+                      style={{
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        background: 'rgba(239, 68, 68, 0.16)',
+                        color: '#fca5a5',
+                        fontSize: '0.67rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      ⚫ Sem sinal
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
