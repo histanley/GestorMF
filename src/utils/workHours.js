@@ -2,16 +2,51 @@
  * Utilitário de Cálculo de Horário Comercial vs. Banco de Horas (Horas Extras)
  * 
  * Regras do MegaGestão:
- * - Horário Comercial / Expediente Normal:
- *   - Segunda a Sexta: 08:00 às 18:00 (10 horas)
+ * - Até 31/12/2026 (Regra anterior 44h/sem):
+ *   - Segunda a Sexta: 08:00 às 18:00 (almoço 12h–14h)
  *   - Sábado: 08:00 às 12:00 (4 horas)
- *   - Domingo: Sem expediente (o dia todo é considerado fora do expediente)
+ *   - Domingo: 100% fora do expediente
  * 
- * - Fora do Expediente (Banco de Horas):
- *   - Segunda a Sexta: antes das 08:00 e após as 18:00
- *   - Sábado: antes das 08:00 e após as 12:00
- *   - Domingo: 100% das horas (dia todo)
+ * - A partir de 01/01/2027 (EC nº 141/2026 — Escala 5x2 / 2 dias de repouso semanal remunerado):
+ *   - Segunda a Sexta: 08:00 às 18:00 (almoço 12h–14h)
+ *   - Sábado: 100% fora do expediente (repouso semanal)
+ *   - Domingo: 100% fora do expediente (repouso semanal)
+ * 
+ * - Benefício Exclusivo MegaFilmes (Domingos a partir de 11/12/2026):
+ *   - Por padrão, missões no domingo contabilizam +1h de antecedência e +1h de pós-evento
+ *     (ex.: evento 10:00–12:00 conta de 09:00 às 13:00 = 4h extras).
+ *   - Nos demais dias permanece estritamente início do evento até final do evento.
  */
+
+export const EC_141_2026_START_DATE = '2027-01-01';
+export const SUNDAY_MEGAFILMES_BONUS_START_DATE = '2026-12-11';
+
+export function isEc141Scale5x2Date(dateStr) {
+  if (!dateStr) return false;
+  return String(dateStr).slice(0, 10) >= EC_141_2026_START_DATE;
+}
+
+export function getDayOfWeekFromIso(dateStr) {
+  if (!dateStr) return -1;
+  const parts = String(dateStr).slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return -1;
+  return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).getDay();
+}
+
+export function isSundayBenefitEligibleDate(dateStr) {
+  if (!dateStr) return false;
+  const iso = String(dateStr).slice(0, 10);
+  if (iso < SUNDAY_MEGAFILMES_BONUS_START_DATE) return false;
+  return getDayOfWeekFromIso(iso) === 0;
+}
+
+export function shiftTimeStringMinutes(timeStr, deltaMin) {
+  if (!timeStr || !String(timeStr).includes(':')) return timeStr;
+  const [h, m] = String(timeStr).split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return timeStr;
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, h * 60 + m + deltaMin));
+  return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+}
 
 /**
  * Resolve com precisão os horários de início e fim do evento no local,
@@ -115,10 +150,67 @@ export function calculateEventOnlyOffHours(missionOrData) {
     effectiveHasLunchBreak = false;
   }
 
-  return calculateMissionOffHours(startDateStr, startTime, endDateStr, endTime, isMultiDay, {
+  // Benefício Exclusivo MegaFilmes (Domingo): +1h de antecedência e +1h de pós-evento por padrão
+  // Ex.: evento no domingo das 10:00 às 12:00 → contabiliza das 09:00 às 13:00 (4h extras).
+  const applySundayBonus = Boolean(
+    !isMultiDay &&
+    startTime &&
+    endTime &&
+    isSundayBenefitEligibleDate(startDateStr)
+  );
+
+  const countedStartTime = applySundayBonus ? shiftTimeStringMinutes(startTime, -60) : startTime;
+  const countedEndTime = applySundayBonus ? shiftTimeStringMinutes(endTime, 60) : endTime;
+
+  const baseResult = calculateMissionOffHours(startDateStr, countedStartTime, endDateStr, countedEndTime, isMultiDay, {
     hasLunchBreak: effectiveHasLunchBreak,
     lunchBreakOption: effectiveLunchOption,
   });
+
+  const isEc141 = isEc141Scale5x2Date(startDateStr);
+  const isSaturday5x2 = Boolean(isEc141 && getDayOfWeekFromIso(startDateStr) === 6);
+
+  if (applySundayBonus && baseResult.offHoursMinutes > 0) {
+    const rawEventRes = calculateMissionOffHours(startDateStr, startTime, endDateStr, endTime, isMultiDay, {
+      hasLunchBreak: effectiveHasLunchBreak,
+      lunchBreakOption: effectiveLunchOption,
+    });
+    const bonusMin = Math.max(0, baseResult.offHoursMinutes - rawEventRes.offHoursMinutes);
+    const bonusHours = Number((bonusMin / 60).toFixed(1));
+    const segments = Array.isArray(baseResult.offHoursSegments) ? [...baseResult.offHoursSegments] : [];
+    if (bonusHours > 0) {
+      segments.push({
+        label: `🎁 Benefício Domingo MegaFilmes (+1h pré +1h pós: ${countedStartTime}–${countedEndTime})`,
+        hours: bonusHours,
+        minutes: bonusMin,
+        type: 'sunday_bonus',
+      });
+    }
+    return {
+      ...baseResult,
+      offHoursSegments: segments,
+      hasSundayBonus: true,
+      sundayBonusHours: bonusHours,
+      sundayEventStart: startTime,
+      sundayEventEnd: endTime,
+      sundayCountedStart: countedStartTime,
+      sundayCountedEnd: countedEndTime,
+      isEc141Scale5x2: isEc141,
+      isSaturday5x2,
+    };
+  }
+
+  return {
+    ...baseResult,
+    hasSundayBonus: false,
+    sundayBonusHours: 0,
+    sundayEventStart: startTime,
+    sundayEventEnd: endTime,
+    sundayCountedStart: startTime,
+    sundayCountedEnd: endTime,
+    isEc141Scale5x2: isEc141,
+    isSaturday5x2,
+  };
 }
 
 /**
@@ -417,9 +509,14 @@ export function calculateMissionOffHours(
         isWorkHour = true;
       }
     } else if (dayOfWeek === 6) {
-      // Sábado: 08:00 (480 min) às 12:00 (720 min)
-      if (minuteOfDay >= 480 && minuteOfDay < 720) {
+      // Sábado:
+      // - Até 31/12/2026: expediente comercial das 08:00 às 12:00 (regra antiga 44h/sem)
+      // - A partir de 01/01/2027 (EC nº 141/2026 — Escala 5x2): 100% fora do expediente (repouso semanal)
+      const curIsoDate = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+      if (curIsoDate < EC_141_2026_START_DATE && minuteOfDay >= 480 && minuteOfDay < 720) {
         isWorkHour = true;
+      } else {
+        isWorkHour = false;
       }
     } else {
       // Domingo: 100% fora do expediente

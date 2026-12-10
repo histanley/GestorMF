@@ -453,7 +453,7 @@ export function computeMissionMemberDetails(member, m) {
     categoryLabel: 'Horas Extras',
     badgeColor: '#f59e0b',
     title: m.title || m.description || 'Atuação Fora do Expediente',
-    detail: `${offHoursTotal.toFixed(1)}h extras @ ${formatBRL(rate)}/hora extra`,
+    detail: `${offHoursTotal.toFixed(1)}h extras @ ${formatBRL(rate)}/hora extra${offHoursInfo.hasSundayBonus ? ` • 🎁 Benefício Domingo MegaFilmes (+1h pré +1h pós: ${offHoursInfo.sundayCountedStart}–${offHoursInfo.sundayCountedEnd})` : ''}`,
     formulaText: remun.formulaText,
     isOnlyEditor: false,
     isEligibleForExtras: true,

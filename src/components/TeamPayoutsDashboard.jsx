@@ -660,6 +660,7 @@ export default function TeamPayoutsDashboard({
             extraHoursApproved: isEligibleForExtras ? (Number(m.extraHoursApproved) || 0) : 0,
             inHoursWorked,
             isOffHours: offHoursInfo.isOffHours,
+            offHoursInfo,
             offHoursSegments: offHoursInfo.offHoursSegments || [],
             effectiveHourlyRate,
             effectiveDailyRate,
@@ -2627,7 +2628,13 @@ export default function TeamPayoutsDashboard({
                                     <div className="sxb-line">
                                       <Clock size={11} className="text-amber" />
                                       <span>
-                                        <strong>{item.offHoursWorked}h</strong> fora do expediente normal (seg-sex 08h-18h / sáb 08h-12h). Saída às <strong>{item.departureTime}</strong> e retorno às <strong>{item.returnTimeEstimated}</strong>.
+                                        <strong>{item.offHoursWorked}h</strong> fora do expediente normal{' '}
+                                        {String(item.date || '').slice(0, 10) >= '2027-01-01'
+                                          ? '(seg-sex 08h-18h • sáb/dom 100% extra — EC 141/2026)'
+                                          : '(seg-sex 08h-18h / sáb 08h-12h)'}.
+                                        {item.offHoursInfo?.hasSundayBonus
+                                          ? <> 🎁 <strong>Benefício Domingo MegaFilmes</strong> (+1h pré +1h pós: <strong>{item.offHoursInfo.sundayCountedStart}–{item.offHoursInfo.sundayCountedEnd}</strong>).</>
+                                          : <> Saída às <strong>{item.departureTime}</strong> e retorno às <strong>{item.returnTimeEstimated}</strong>.</>}
                                       </span>
                                     </div>
                                   )}

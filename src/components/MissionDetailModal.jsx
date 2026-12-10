@@ -423,6 +423,21 @@ export default function MissionDetailModal({
                   </span>
                 )}
 
+                {/* Selo de Benefício Exclusivo MegaFilmes (Domingo: +1h pré +1h pós) */}
+                {offHoursInfo.hasSundayBonus && (
+                  <span
+                    className="mdm-lunch-badge-detail"
+                    style={{
+                      background: 'rgba(16, 185, 129, 0.16)',
+                      border: '1px solid rgba(16, 185, 129, 0.45)',
+                      color: '#6ee7b7',
+                    }}
+                    title={`Benefício MegaFilmes de Domingo: +1h antes (${offHoursInfo.sundayCountedStart}) e +1h após (${offHoursInfo.sundayCountedEnd}) = ${offHoursInfo.offHours}h extras`}
+                  >
+                    🎁 Benefício Domingo (+1h pré +1h pós)
+                  </span>
+                )}
+
                 {/* Selo de Intervalo de Almoço */}
                 {isContinuousLunch && (
                   <span className="mdm-lunch-badge-detail pill-lunch-extra" title="Trabalho contínuo sem intervalo: 12h às 14h computadas como Horas Extras para a equipe!">
@@ -600,6 +615,52 @@ export default function MissionDetailModal({
                         </>
                       )}
                     </div>
+
+                    {/* AVISO EXPLÍCITO DE BENEFÍCIO EXCLUSIVO MEGAFILMES AOS DOMINGOS */}
+                    {offHoursInfo.hasSundayBonus && (
+                      <div
+                        style={{
+                          marginTop: '10px',
+                          padding: '10px 14px',
+                          borderRadius: '10px',
+                          background: 'rgba(16, 185, 129, 0.12)',
+                          border: '1px solid rgba(16, 185, 129, 0.42)',
+                          color: '#d1fae5',
+                          fontSize: '0.8rem',
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <strong style={{ display: 'block', color: '#34d399', marginBottom: '4px' }}>
+                          🎁 Benefício Exclusivo MegaFilmes — Domingo (+1h de antecedência + 1h de pós-evento)
+                        </strong>
+                        <div>
+                          Evento das <strong>{offHoursInfo.sundayEventStart}</strong> às <strong>{offHoursInfo.sundayEventEnd}</strong> → Contabilizado automaticamente das{' '}
+                          <strong style={{ color: '#f8fafc' }}>{offHoursInfo.sundayCountedStart} às {offHoursInfo.sundayCountedEnd}</strong>{' '}
+                          (<strong>{offHoursInfo.offHours}h extras</strong>).
+                        </div>
+                        <small style={{ display: 'block', marginTop: '3px', color: '#94a3b8' }}>
+                          Benefício oferecido pela MegaFilmes exclusivamente para atuações aos domingos. De segunda a sábado permanece a política padrão (início e final do evento).
+                        </small>
+                      </div>
+                    )}
+
+                    {/* AVISO DE ESCALA 5x2 (EC Nº 141/2026) PARA SÁBADOS A PARTIR DE JANEIRO/2027 */}
+                    {offHoursInfo.isSaturday5x2 && (
+                      <div
+                        style={{
+                          marginTop: '10px',
+                          padding: '9px 14px',
+                          borderRadius: '10px',
+                          background: 'rgba(56, 189, 248, 0.1)',
+                          border: '1px solid rgba(56, 189, 248, 0.35)',
+                          color: '#e0f2fe',
+                          fontSize: '0.78rem',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <strong style={{ color: '#38bdf8' }}>📅 Escala 5x2 (EC nº 141/2026):</strong> A partir de janeiro de 2027, sábados e domingos são dias de repouso semanal remunerado (100% das horas do evento contabilizadas como hora extra).
+                      </div>
+                    )}
 
                     {/* AVISO EXPLÍCITO DE HORÁRIO AJUSTADO AUTOMATICAMENTE PELO GPS OU AUDITORIA ADM */}
                     {effActualEnd && (

@@ -2469,8 +2469,33 @@ export default function MissionModal({
                     </span>
                   </div>
                   <p className="mm-offhours-banner-desc">
-                    Esta missão se inicia ou ultrapassa o horário comercial da empresa (Seg a Sex das 08h às 18h, Sáb até 12h e Domingos). Os colaboradores escalados estarão fora do expediente e as <strong>{missionOffHours.offHours}h excedentes</strong> serão acrescidas ao Banco de Horas / Folha com seus respectivos valores.
+                    {missionOffHours.isEc141Scale5x2
+                      ? 'Esta missão ocorre fora do expediente comercial da Escala 5x2 (Seg a Sex das 08h às 18h; Sábados e Domingos 100% repouso remunerado — EC nº 141/2026). '
+                      : 'Esta missão se inicia ou ultrapassa o horário comercial da empresa (Seg a Sex das 08h às 18h, Sáb até 12h e Domingos). '}
+                    Os colaboradores escalados estarão fora do expediente e as <strong>{missionOffHours.offHours}h excedentes</strong> serão acrescidas ao Banco de Horas / Folha com seus respectivos valores.
                   </p>
+                  {missionOffHours.hasSundayBonus && (
+                    <div
+                      style={{
+                        marginTop: '8px',
+                        padding: '9px 12px',
+                        borderRadius: '8px',
+                        background: 'rgba(16, 185, 129, 0.14)',
+                        border: '1px solid rgba(16, 185, 129, 0.42)',
+                        color: '#d1fae5',
+                        fontSize: '0.78rem',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <strong style={{ color: '#34d399', display: 'block', marginBottom: '2px' }}>
+                        🎁 Benefício Exclusivo MegaFilmes — Domingo (+1h antes + 1h pós-evento)
+                      </strong>
+                      <span>
+                        Evento das <strong>{missionOffHours.sundayEventStart}</strong> às <strong>{missionOffHours.sundayEventEnd}</strong> → Contabilizado automaticamente das{' '}
+                        <strong>{missionOffHours.sundayCountedStart}</strong> às <strong>{missionOffHours.sundayCountedEnd}</strong> ({missionOffHours.offHours}h extras). Benefício concedido pela MegaFilmes exclusivamente aos domingos; nos demais dias permanece o horário de início e término do evento.
+                      </span>
+                    </div>
+                  )}
                   {missionOffHours.offHoursSegments && missionOffHours.offHoursSegments.length > 0 && (
                     <div className="mm-offhours-segments-chips">
                       {missionOffHours.offHoursSegments.map((seg, idx) => (
