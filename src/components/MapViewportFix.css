@@ -49,20 +49,21 @@
 }
 
 /* ==========================================================================
-   PROPORÇÃO HARMÔNICA DESKTOP EM 100% DE ZOOM (EQUIVALENTE AO VISUAL 90%)
-   Ajusta escala tipográfica em rem e espaçamento do menu superior sem afetar
-   coordenadas do mapa Leaflet e sem cortar nenhum botão nas bordas.
+   PROPORÇÃO HARMÔNICA FLUIDA EM 100% DE ZOOM (MONITOR 1920px E NOTEBOOKS)
+   Escala tipográfica em rem + menu superior 100% fluido via clamp(),
+   garantindo encaixe integral sem cortes de 1200px até 1960px em 100% zoom,
+   sem usar CSS zoom/transform (preserva 100% a precisão do mapa Leaflet).
    ========================================================================== */
-@media (min-width: 1024px) and (max-width: 1680px) {
+@media (min-width: 1024px) and (max-width: 1960px) {
   html {
-    font-size: 14.4px; /* 90% exato de 16px — proporção natural em 100% de zoom */
+    font-size: clamp(11.6px, 0.75vw, 14.4px);
   }
 
   .app-header {
-    padding: 0 14px !important;
-    gap: 8px !important;
-    min-height: 60px !important;
-    height: 60px !important;
+    padding: 0 clamp(8px, 0.85vw, 16px) !important;
+    gap: clamp(4px, 0.45vw, 10px) !important;
+    min-height: 3.85rem !important;
+    height: 3.85rem !important;
     overflow: visible !important;
   }
 
@@ -71,78 +72,82 @@
   }
 
   .app-header .brand-logo-img {
-    height: 30px !important;
-    max-width: 140px !important;
+    height: clamp(22px, 1.75vw, 31px) !important;
+    max-width: clamp(92px, 7.6vw, 138px) !important;
     width: auto !important;
   }
 
   .app-header .nav-tabs-container {
-    gap: 4px !important;
-    padding: 4px 6px !important;
+    gap: clamp(2px, 0.25vw, 5px) !important;
+    padding: 0.22rem 0.32rem !important;
     flex-shrink: 1 !important;
     min-width: 0 !important;
   }
 
   .app-header .tab-btn {
-    padding: 6px 10px !important;
-    gap: 5px !important;
-    font-size: 0.82rem !important;
+    padding: 0.36rem clamp(5px, 0.52vw, 10px) !important;
+    gap: clamp(3px, 0.28vw, 5px) !important;
+    font-size: clamp(10.5px, 0.71vw, 13px) !important;
     white-space: nowrap !important;
   }
 
+  .app-header .tab-icon-box {
+    width: clamp(16px, 1.2vw, 21px) !important;
+    height: clamp(16px, 1.2vw, 21px) !important;
+  }
+
+  .app-header .tab-icon-box svg {
+    width: clamp(12px, 0.85vw, 15px) !important;
+    height: clamp(12px, 0.85vw, 15px) !important;
+  }
+
+  .app-header .tab-badge {
+    padding: 0.1rem clamp(4px, 0.35vw, 7px) !important;
+    font-size: clamp(9px, 0.6vw, 11px) !important;
+  }
+
   .app-header .header-right {
-    gap: 6px !important;
+    gap: clamp(4px, 0.4vw, 8px) !important;
     flex-shrink: 0 !important;
   }
 
   .app-header .btn-new-mission,
   .app-header .header-cta-btn {
-    padding: 7px 12px !important;
-    font-size: 0.82rem !important;
+    padding: 0.4rem clamp(7px, 0.65vw, 12px) !important;
+    gap: 0.3rem !important;
+    font-size: clamp(10.5px, 0.71vw, 13px) !important;
     white-space: nowrap !important;
+  }
+
+  .app-header .btn-notifications-header,
+  .app-header .btn-theme-toggle,
+  .app-header .btn-settings-header,
+  .app-header .header-icon-btn {
+    width: clamp(28px, 1.95vw, 36px) !important;
+    height: clamp(28px, 1.95vw, 36px) !important;
+    min-width: clamp(28px, 1.95vw, 36px) !important;
+    padding: 0 !important;
   }
 
   .app-header .user-menu-trigger,
   .app-header .user-profile-pill {
-    padding: 4px 9px 4px 5px !important;
-    max-width: 185px !important;
+    padding: 0.2rem 0.5rem 0.2rem 0.25rem !important;
+    gap: 0.35rem !important;
+    max-width: clamp(120px, 9.5vw, 178px) !important;
   }
 
   .app-container.is-map-tab .map-missions-sidebar {
-    width: 300px !important;
-    min-width: 280px !important;
+    width: clamp(255px, 18.5vw, 315px) !important;
+    min-width: clamp(250px, 18vw, 300px) !important;
   }
 }
 
-@media (min-width: 1024px) and (max-width: 1400px) {
-  html {
-    font-size: 13.5px; /* Notebooks 1366px / 1280px: encaixe integral sem cortes */
-  }
-
-  .app-header {
-    padding: 0 10px !important;
-    gap: 6px !important;
-  }
-
-  .app-header .brand-logo-img {
-    height: 27px !important;
-    max-width: 124px !important;
-  }
-
-  .app-header .tab-btn {
-    padding: 5px 8px !important;
-    gap: 4px !important;
-    font-size: 0.78rem !important;
-  }
-
-  .app-header .btn-new-mission,
-  .app-header .header-cta-btn {
-    padding: 6px 10px !important;
-    font-size: 0.78rem !important;
-  }
-
-  .app-container.is-map-tab .map-missions-sidebar {
-    width: 280px !important;
-    min-width: 265px !important;
+/* Em notebooks muito compactos (<= 1380px CSS), oculta apenas os sub-selos decorativos
+   ("Acervo", "Vendas", "Gestão") para o menu ficar super limpo e folgado em 100% zoom */
+@media (min-width: 1024px) and (max-width: 1380px) {
+  .app-header .tab-badge-rentals,
+  .app-header .tab-badge-orange,
+  .app-header .tab-badge-admin {
+    display: none !important;
   }
 }
