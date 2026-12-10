@@ -119,6 +119,57 @@ function ensureMissionPresenceAuditTable($db) {
             } catch (Exception $e) {}
         }
     });
+
+    // Autocorreção: desfaz qualquer auto-ajuste GPS corrompido cujo horário de saída ficou ANTES do início do evento (ex: 08:47 < 09:00)
+    runVersionedMigration($db, 'fix_corrupted_auto_gps_end_before_start_v1', function ($pdo) {
+        try {
+            $stmt = $pdo->query("
+                SELECT id, event_start_time, planned_event_end_time, planned_return_time, actual_event_end_time, closing_source
+                FROM missions
+                WHERE closing_source = 'auto_gps_geofence'
+                  AND actual_event_end_time IS NOT NULL
+                  AND event_start_time IS NOT NULL
+                  AND event_start_time != ''
+            ");
+            if ($stmt) {
+                $rows = $stmt->fetchAll();
+                $up = $pdo->prepare("
+                    UPDATE missions
+                    SET event_end_time = COALESCE(NULLIF(planned_event_end_time, ''), event_end_time),
+                        return_time_estimated = COALESCE(NULLIF(planned_return_time, ''), return_time_estimated),
+                        actual_event_end_time = NULL,
+                        actual_return_time = NULL,
+                        closing_source = NULL,
+                        closing_homologated_at = NULL,
+                        closing_homologated_by = NULL,
+                        version = version + 1,
+                        updated_at = NOW()
+                    WHERE id = ?
+                ");
+                foreach ($rows as $r) {
+                    $st = trim((string) $r['event_start_time']);
+                    $ae = trim((string) $r['actual_event_end_time']);
+                    $pe = trim((string) ($r['planned_event_end_time'] ?? ''));
+                    if (strpos($st, ':') === false || strpos($ae, ':') === false) continue;
+                    [$sh, $sm] = array_map('intval', explode(':', $st));
+                    [$ah, $am] = array_map('intval', explode(':', $ae));
+                    $startMin = $sh * 60 + $sm;
+                    $actualMin = $ah * 60 + $am;
+                    // Se o horário planejado original era no mesmo dia (>= startMin) mas o GPS gravou ANTES do início + 15min
+                    $isPlannedOvernight = false;
+                    if ($pe !== '' && strpos($pe, ':') !== false) {
+                        [$ph, $pm] = array_map('intval', explode(':', $pe));
+                        $isPlannedOvernight = (($ph * 60 + $pm) < $startMin);
+                    }
+                    if (!$isPlannedOvernight && $actualMin < ($startMin + 15)) {
+                        $up->execute([$r['id']]);
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            error_log('[GestorMF Auto-Heal GPS] ' . $e->getMessage());
+        }
+    });
 }
 
 /**
@@ -392,8 +443,10 @@ function applyPingToMissionPresenceRow($db, $missionRow, $memberId, $memberName,
         }
         $lastSeenSiteAt = $pingDt;
     } else {
+        // Só registra saída do local APÓS o evento ter efetivamente iniciado (evita falso-positivo de pulo de GPS antes do início)
+        $eventAlreadyStarted = (!$win['eventStartTs'] || $pingTs >= ($win['eventStartTs'] + 300));
         $wasAtEvent = ($arrivedSiteAt !== null || $manualCheckinAt !== null);
-        if ($wasAtEvent) {
+        if ($wasAtEvent && $eventAlreadyStarted) {
             if (!$leftCandidateAt) {
                 $leftCandidateAt = $pingDt;
                 appendPresenceTimeline(
@@ -429,9 +482,9 @@ function applyPingToMissionPresenceRow($db, $missionRow, $memberId, $memberName,
         if ($zone === 'at_base') {
             $prevZone = $row['last_zone'] ?? 'unknown';
             $missionStarted = (!$win['departureTs'] || $pingTs >= ($win['departureTs'] + 600));
-            $returnedFromField = ($prevZone === 'in_transit' || $prevZone === 'on_site')
-                && (!$win['eventStartTs'] || $pingTs >= ($win['eventStartTs'] + 1800));
-            $afterLeavingOrEnd = ($wasAtEvent || $returnedFromField || ($win['eventEndTs'] && $pingTs >= ($win['eventEndTs'] - 1800)));
+            $afterEventStart30m = (!$win['eventStartTs'] || $pingTs >= ($win['eventStartTs'] + 1800));
+            $returnedFromField = ($prevZone === 'in_transit' || $prevZone === 'on_site') && $afterEventStart30m;
+            $afterLeavingOrEnd = (($wasAtEvent && $afterEventStart30m) || $returnedFromField || ($win['eventEndTs'] && $pingTs >= ($win['eventEndTs'] - 1800)));
             if ($missionStarted && $afterLeavingOrEnd) {
                 $candTs = $leftCandidateAt ? parseBvTimestamp($leftCandidateAt) : null;
                 $prevBaseTs = $arrivedBaseAt ? parseBvTimestamp($arrivedBaseAt) : null;
@@ -558,6 +611,12 @@ function maybeAutoHomologateMissionEndTime($db, $missionRow) {
     $nowTs = parseBvTimestamp(presenceNowBv(0));
     $estExitTs = strtotime($estExitAt);
     $win = resolveMissionPlannedEventWindow($missionRow);
+
+    // Proteção Anti-Glitch: NUNCA auto-ajusta para um horário anterior ao início do evento + 15 min
+    // (evita que um salto de GPS antes do evento gere horário < início e cause cálculo de virada de 24h!)
+    if ($win['eventStartTs'] && $estExitTs && $estExitTs < ($win['eventStartTs'] + 900)) {
+        return false;
+    }
     $status = trim((string) ($missionRow['mission_status'] ?? 'Agendada'));
     $isMissionEndedOrPast = in_array($status, ['Pendente', 'Finalizada', 'Finalizado', 'Concluída'], true)
         || ($win['eventEndTs'] && $nowTs && $nowTs >= $win['eventEndTs']);
@@ -854,7 +913,12 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
         }
 
         if ($bestDepartureTs) {
-            $confirmedExitTsList[] = $bestDepartureTs;
+            // Descarta saídas registradas antes do início do evento (salto de GPS pré-evento)
+            if (!$win['eventStartTs'] || $bestDepartureTs >= ($win['eventStartTs'] + 900)) {
+                $confirmedExitTsList[] = $bestDepartureTs;
+            } else {
+                $bestDepartureTs = null;
+            }
         }
         if ($lastSiteTs) {
             $lastSiteTsList[] = $lastSiteTs;

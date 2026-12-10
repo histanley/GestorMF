@@ -31,7 +31,28 @@ export function resolveEventTimes(data) {
 
   // 2. Término do evento:
   // Prioridade: actualEventEndTime (homologado via GPS/Admin) -> eventEndTime -> dedução subtraindo viagem de volta
+  // Proteção contra anomalia de GPS pré-evento (ex: actualEventEndTime 08:47 < startTime 09:00 em missão diurna)
   let endTime = data.actualEventEndTime || data.eventEndTime || null;
+  if (
+    data.actualEventEndTime &&
+    startTime &&
+    String(startTime).includes(':') &&
+    String(data.actualEventEndTime).includes(':')
+  ) {
+    const [sh, sm] = String(startTime).split(':').map(Number);
+    const [ah, am] = String(data.actualEventEndTime).split(':').map(Number);
+    const startMin = sh * 60 + sm;
+    const actualMin = ah * 60 + am;
+    const plannedRef = data.plannedEventEndTime || data.eventEndTime || null;
+    let isPlannedOvernight = false;
+    if (plannedRef && String(plannedRef).includes(':')) {
+      const [ph, pm] = String(plannedRef).split(':').map(Number);
+      isPlannedOvernight = (ph * 60 + pm) < startMin;
+    }
+    if (!isPlannedOvernight && actualMin < startMin) {
+      endTime = data.plannedEventEndTime || (data.eventEndTime !== data.actualEventEndTime ? data.eventEndTime : null);
+    }
+  }
   if (!endTime && data.returnTimeEstimated) {
     const returnTime = data.returnTimeEstimated;
     const oneWayMin = Number(data.drivingDurationMinutes) || (Number(data.roundTripDurationMinutes) ? Math.round(Number(data.roundTripDurationMinutes) / 2) : 0);
