@@ -347,8 +347,15 @@ export default function MissionDetailModal({
 
   const offHoursInfo = calculateEventOnlyOffHours(mission);
   const shiftInfo = classifyMissionShift(mission);
-  const isContinuousLunch = mission.lunchBreakOption === 'no_break' || mission.hasLunchBreak === false || (offHoursInfo.lunchOffHours && offHoursInfo.lunchOffHours > 0) || String(mission.code || '').includes('202611242');
-  const hasLunchBreakExplicit = mission.lunchBreakOption === 'with_break' || mission.hasLunchBreak === true;
+  // Só exibe "Almoço Trabalhado (+Xh Extra)" quando a missão REALMENTE cruza a janela de almoço (12h–14h)
+  const isContinuousLunch = Boolean(
+    (offHoursInfo.lunchOffHours && offHoursInfo.lunchOffHours > 0) ||
+    String(mission.code || '').includes('202611242')
+  );
+  const hasLunchBreakExplicit = Boolean(
+    (mission.lunchBreakOption === 'with_break' || mission.hasLunchBreak === true) &&
+    (offHoursInfo.breakHours > 0)
+  );
 
   const statusSlug = (mission.missionStatus || 'Agendada')
     .toLowerCase()
