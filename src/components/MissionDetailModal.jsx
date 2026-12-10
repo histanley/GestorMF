@@ -517,144 +517,135 @@ export default function MissionDetailModal({
                 })()}
               </div>
 
-              <div className={`mdm-timeline-grid ${detailEventStartTime ? 'has-event-slot-5' : ''}`}>
-                <div className="mdm-time-box">
-                  <span className="t-label">Início do Preparo (-1h)</span>
-                  <strong className="t-val text-amber">{prepTimeStr}</strong>
-                  <small>Viatura e equipe ficam ocupadas</small>
-                </div>
+              {(() => {
+                const effActualEnd = presenceAudit?.actualEventEndTime || mission.actualEventEndTime || null;
+                const effActualRet = presenceAudit?.actualReturnTime || mission.actualReturnTime || null;
+                const effPlannedEnd = presenceAudit?.plannedEventEndTime || mission.plannedEventEndTime || null;
+                const effPlannedRet = presenceAudit?.plannedReturnTime || mission.plannedReturnTime || null;
+                const effClosingSrc = presenceAudit?.closingSource || mission.closingSource || null;
+                const isAutoGps = effClosingSrc === 'auto_gps_geofence' || effClosingSrc === 'gps_geofence' || effClosingSrc === 'gps_consensus';
+                const displayEventEnd = effActualEnd || mission.eventEndTime || (mission.returnTimeEstimated && oneWayMin > 0 ? addMinutesToTime(mission.returnTimeEstimated, -oneWayMin) : mission.returnTimeEstimated) || '--:--';
+                const displayReturnTime = effActualRet || mission.returnTimeEstimated || '--:--';
+                const displayEventStart = detailEventStartTime || mission.arrivalTimeEstimated || mission.departureTime || '--:--';
 
-                <div className="mdm-time-box highlight-departure">
-                  <span className="t-label">Saída da Base</span>
-                  <strong className="t-val">{mission.departureTime || '--:--'}</strong>
-                  <small>{detailSuggestedDep ? `Máx. Sugerido: ${detailSuggestedDep}` : 'Início da execução da missão'}</small>
-                </div>
+                return (
+                  <>
+                    {/* 4 CARDS OBJETIVOS PRINCIPAIS: SAÍDA DA BASE • INÍCIO DO EVENTO • FINAL DO EVENTO • RETORNO À BASE */}
+                    <div className="mdm-timeline-grid mdm-timeline-grid-4">
+                      <div className="mdm-time-box highlight-departure">
+                        <span className="t-label">Saída da Base</span>
+                        <strong className="t-val">{mission.departureTime || '--:--'}</strong>
+                        <small>Partida da viatura</small>
+                      </div>
 
-                <div className="mdm-time-box">
-                  <span className="t-label">Chegada Estimada</span>
-                  <strong className="t-val text-cyan">{mission.arrivalTimeEstimated || '--:--'}</strong>
-                  <small>~{oneWayMin} min de deslocamento (ida)</small>
-                </div>
+                      <div className="mdm-time-box highlight-event">
+                        <span className="t-label">Início do Evento</span>
+                        <strong className="t-val text-amber">{displayEventStart}</strong>
+                        <small>{detailEventStartTime ? `${detailAntecedenceMin} min de antecedência` : 'Início no local'}</small>
+                      </div>
 
-                {detailEventStartTime && (
-                  <div className="mdm-time-box highlight-event">
-                    <span className="t-label">Início do Evento</span>
-                    <strong className="t-val text-amber">{detailEventStartTime}</strong>
-                    <small>{detailAntecedenceMin} min de antecedência no local</small>
-                  </div>
-                )}
-
-                <div className="mdm-time-box">
-                  <span className="t-label">Retorno &amp; Encerramento</span>
-                  {(() => {
-                    const effActualEnd = presenceAudit?.actualEventEndTime || mission.actualEventEndTime || null;
-                    const effActualRet = presenceAudit?.actualReturnTime || mission.actualReturnTime || null;
-                    const effClosingSrc = presenceAudit?.closingSource || mission.closingSource || null;
-                    const effPlannedRet = presenceAudit?.plannedReturnTime || mission.plannedReturnTime || null;
-                    const isAutoGps = effClosingSrc === 'auto_gps_geofence' || effClosingSrc === 'gps_geofence' || effClosingSrc === 'gps_consensus';
-                    return (
-                      <>
+                      <div className="mdm-time-box highlight-event-end">
+                        <span className="t-label">Final do Evento</span>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' }}>
-                          <strong className="t-val text-green">
-                            {effActualRet || mission.returnTimeEstimated || '--:--'}
-                          </strong>
-                          {effActualEnd && effPlannedRet && effPlannedRet !== (effActualRet || mission.returnTimeEstimated) && (
+                          <strong className="t-val text-cyan">{displayEventEnd}</strong>
+                          {effActualEnd && effPlannedEnd && effPlannedEnd !== displayEventEnd && (
                             <span style={{ fontSize: '0.72rem', color: '#94a3b8', textDecoration: 'line-through' }} title="Horário original previsto na criação da missão">
-                              {effPlannedRet}
+                              {effPlannedEnd}
                             </span>
                           )}
                         </div>
                         <small style={{ color: effActualEnd ? (isAutoGps ? '#38bdf8' : '#34d399') : undefined, fontWeight: effActualEnd ? 600 : undefined }}>
                           {effActualEnd
-                            ? (isAutoGps
-                              ? `🛰️ Ajustado pelo GPS (saída ${effActualEnd})`
-                              : `✅ Auditoria ADM (saída ${effActualEnd})`)
-                            : 'Finalização automática no horário'}
+                            ? (isAutoGps ? '🛰️ Ajustado pelo GPS' : '✅ Auditoria ADM')
+                            : 'Término no local'}
                         </small>
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
+                      </div>
 
-              {/* AVISO EXPLÍCITO DE HORÁRIO AJUSTADO AUTOMATICAMENTE PELO GPS OU AUDITORIA ADM */}
-              {(() => {
-                const effActualEnd = presenceAudit?.actualEventEndTime || mission.actualEventEndTime || null;
-                const effActualRet = presenceAudit?.actualReturnTime || mission.actualReturnTime || mission.returnTimeEstimated || null;
-                const effPlannedEnd = presenceAudit?.plannedEventEndTime || mission.plannedEventEndTime || null;
-                const effPlannedRet = presenceAudit?.plannedReturnTime || mission.plannedReturnTime || null;
-                const effClosingSrc = presenceAudit?.closingSource || mission.closingSource || null;
-                if (!effActualEnd) return null;
-                const isAutoGps = effClosingSrc === 'auto_gps_geofence' || effClosingSrc === 'gps_geofence' || effClosingSrc === 'gps_consensus';
-                return (
-                  <div
-                    style={{
-                      marginTop: '10px',
-                      padding: '10px 14px',
-                      borderRadius: '10px',
-                      background: isAutoGps ? 'rgba(14, 165, 233, 0.12)' : 'rgba(16, 185, 129, 0.12)',
-                      border: isAutoGps ? '1px solid rgba(56, 189, 248, 0.42)' : '1px solid rgba(16, 185, 129, 0.42)',
-                      color: isAutoGps ? '#e0f2fe' : '#d1fae5',
-                      fontSize: '0.8rem',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    <strong style={{ display: 'block', color: isAutoGps ? '#38bdf8' : '#34d399', marginBottom: '4px' }}>
-                      {isAutoGps
-                        ? '🛰️ Horário de Encerramento Ajustado Automaticamente pelo Sistema (GPS)'
-                        : '✅ Horário de Encerramento Ajustado via Auditoria Administrativa'}
-                    </strong>
-                    <div>
-                      {effPlannedEnd && (
+                      <div className="mdm-time-box">
+                        <span className="t-label">Retorno à Base</span>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' }}>
+                          <strong className="t-val text-green">{displayReturnTime}</strong>
+                          {effActualEnd && effPlannedRet && effPlannedRet !== displayReturnTime && (
+                            <span style={{ fontSize: '0.72rem', color: '#94a3b8', textDecoration: 'line-through' }} title="Retorno original previsto na criação da missão">
+                              {effPlannedRet}
+                            </span>
+                          )}
+                        </div>
+                        <small>
+                          {oneWayMin > 0 ? `~${oneWayMin} min de volta` : 'Encerramento na base'}
+                        </small>
+                      </div>
+                    </div>
+
+                    {/* FAIXA COMPACTA AUXILIAR (INÍCIO DO PREPARO • CHEGADA ESTIMADA • SAÍDA MÁX. SUGERIDA) */}
+                    <div className="mdm-schedule-aux-strip">
+                      <div className="mdm-aux-item">
+                        <span className="mdm-aux-label">Início do Preparo (-1h):</span>
+                        <strong className="mdm-aux-val text-amber">{prepTimeStr}</strong>
+                      </div>
+                      <span className="mdm-aux-sep">•</span>
+                      <div className="mdm-aux-item">
+                        <span className="mdm-aux-label">Chegada Estimada:</span>
+                        <strong className="mdm-aux-val text-cyan">{mission.arrivalTimeEstimated || '--:--'}</strong>
+                        {oneWayMin > 0 && <span className="mdm-aux-note">(~{oneWayMin} min ida)</span>}
+                      </div>
+                      {detailSuggestedDep && (
                         <>
-                          Horário original previsto:{' '}
-                          <span style={{ textDecoration: 'line-through', color: '#94a3b8' }}>
-                            {effPlannedEnd}{effPlannedRet ? ` (retorno ${effPlannedRet})` : ''}
-                          </span>
-                          {' → '}
+                          <span className="mdm-aux-sep">•</span>
+                          <div className="mdm-aux-item">
+                            <Sparkles size={12} className="text-amber" />
+                            <span className="mdm-aux-label">Saída Máx. Sugerida:</span>
+                            <strong className="mdm-aux-val">{detailSuggestedDep}</strong>
+                          </div>
                         </>
                       )}
-                      Horário real contabilizado:{' '}
-                      <strong style={{ color: '#f8fafc' }}>
-                        {effActualEnd}{effActualRet ? ` (retorno ${effActualRet})` : ''}
-                      </strong>
                     </div>
-                    <small style={{ display: 'block', marginTop: '3px', color: '#94a3b8' }}>
-                      As horas extras desta missão estão sendo contabilizadas pelo horário corrigido acima (o horário original foi preservado para histórico). Em caso de divergência, solicite auditoria ao Administrador.
-                    </small>
-                  </div>
+
+                    {/* AVISO EXPLÍCITO DE HORÁRIO AJUSTADO AUTOMATICAMENTE PELO GPS OU AUDITORIA ADM */}
+                    {effActualEnd && (
+                      <div
+                        style={{
+                          marginTop: '10px',
+                          padding: '10px 14px',
+                          borderRadius: '10px',
+                          background: isAutoGps ? 'rgba(14, 165, 233, 0.12)' : 'rgba(16, 185, 129, 0.12)',
+                          border: isAutoGps ? '1px solid rgba(56, 189, 248, 0.42)' : '1px solid rgba(16, 185, 129, 0.42)',
+                          color: isAutoGps ? '#e0f2fe' : '#d1fae5',
+                          fontSize: '0.8rem',
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <strong style={{ display: 'block', color: isAutoGps ? '#38bdf8' : '#34d399', marginBottom: '4px' }}>
+                          {isAutoGps
+                            ? '🛰️ Horário de Encerramento Ajustado Automaticamente pelo Sistema (GPS)'
+                            : '✅ Horário de Encerramento Ajustado via Auditoria Administrativa'}
+                        </strong>
+                        <div>
+                          {effPlannedEnd && (
+                            <>
+                              Horário original previsto:{' '}
+                              <span style={{ textDecoration: 'line-through', color: '#94a3b8' }}>
+                                {effPlannedEnd}{effPlannedRet ? ` (retorno ${effPlannedRet})` : ''}
+                              </span>
+                              {' → '}
+                            </>
+                          )}
+                          Horário real contabilizado:{' '}
+                          <strong style={{ color: '#f8fafc' }}>
+                            {effActualEnd}{displayReturnTime && displayReturnTime !== '--:--' ? ` (retorno ${displayReturnTime})` : ''}
+                          </strong>
+                        </div>
+                        <small style={{ display: 'block', marginTop: '3px', color: '#94a3b8' }}>
+                          As horas extras desta missão estão sendo contabilizadas pelo horário corrigido acima (o horário original foi preservado para histórico). Em caso de divergência, solicite auditoria ao Administrador.
+                        </small>
+                      </div>
+                    )}
+                  </>
                 );
               })()}
 
-              {/* BANNER / BADGE INFORMATIVO DE HORÁRIO SUGERIDO DE SAÍDA */}
-              {detailEventStartTime ? (
-                <div className="mdm-smart-schedule-badge">
-                  <Sparkles size={14} className="text-amber" />
-                  <div>
-                    <span>
-                      Horário Máximo Sugerido de Saída da Base: <strong>{detailSuggestedDep || mission.departureTime}</strong>
-                    </span>
-                    <span className="mdm-smart-schedule-desc">
-                      (Início do evento às <strong>{detailEventStartTime}</strong> − <strong>{detailAntecedenceMin} min</strong> de antecedência no local − <strong>~{oneWayMin} min</strong> de trajeto de ida = <strong>{detailSuggestedDep}</strong>)
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="mdm-smart-schedule-badge mdm-badge-info">
-                  <Sparkles size={14} className="text-cyan" />
-                  <div>
-                    <span>
-                      Deslocamento estimado até o cliente: <strong>~{oneWayMin} min</strong>
-                    </span>
-                    <span className="mdm-smart-schedule-desc">
-                      Para eventos com 30 min de antecedência na montagem, saia da base no máximo <strong>~{oneWayMin + 30} min</strong> antes do horário marcado com o cliente.
-                    </span>
-                  </div>
-                </div>
-              )}
-
               {/* BANNER INFORMATIVO DE ALMOÇO & REFEIÇÃO DE CAMPO */}
-              {(isContinuousLunch || mission.mealAllowanceOption || hasLunchBreakExplicit) && (
+              {(isContinuousLunch || hasLunchBreakExplicit || (mission.mealAllowanceOption && mission.mealAllowanceOption !== 'none')) && (
                 <div className={`mdm-lunch-info-card ${isContinuousLunch ? 'is-continuous' : ''}`}>
                   <div className="mdm-lunch-info-left">
                     <span className="mdm-lunch-info-emoji">🍱</span>
