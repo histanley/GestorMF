@@ -879,9 +879,8 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
   entries.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   const closure = mergedClosuresByMonth?.[monthKey]?.[member.id] || null;
-  const isPaid = closure?.status === 'Pago';
+  const rawIsPaidStatus = closure?.status === 'Pago';
   const paidAmount = Number(closure?.paidAmount || 0);
-  const isPartial = !isPaid && (closure?.status === 'Parcial' || paidAmount > 0);
   const payments = Array.isArray(closure?.payments) ? closure.payments : [];
   const currentMonthGross = Number((totalHoursVal + totalDaysVal + totalCustomVal + totalReimbursementsVal).toFixed(2));
   const previousBalanceAmount = carryoverInfo.totalCarryoverAmount;
@@ -890,7 +889,18 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
     advancesList.reduce((acc, a) => acc + (Number(a.amount) || 0), 0).toFixed(2)
   );
   const netTotal = Number((grossTotal - totalAdvancesVal).toFixed(2));
-  const remainingBalance = isPaid ? 0 : Number((netTotal - paidAmount).toFixed(2));
+
+  // Se o mês está aberto (não passou do Dia 05 do mês seguinte) e surgiram novos ganhos após o pagamento anterior
+  // (netTotal > paidAmount), o saldo NÃO está quitado: exibe automaticamente o restante real a receber!
+  const nextMonthKeyForCheck = shiftFinancialMonthKey(monthKey, 1);
+  const todayStrNow = toLocalDateISO(referenceNow);
+  const isMonthPastClosingDeadline = monthKey >= PAYROLL_CARRYOVER_START_MONTH && todayStrNow > `${nextMonthKeyForCheck}-05`;
+  const rawRemaining = Number((netTotal - paidAmount).toFixed(2));
+  const hasNewBalanceAfterPayment = rawIsPaidStatus && paidAmount > 0 && rawRemaining > 0.01 && !isMonthPastClosingDeadline;
+
+  const isPaid = rawIsPaidStatus && !hasNewBalanceAfterPayment;
+  const isPartial = !isPaid && (closure?.status === 'Parcial' || paidAmount > 0);
+  const remainingBalance = isPaid ? 0 : rawRemaining;
   const resolvedPaidDisplay = isPaid && paidAmount > 0 ? paidAmount : netTotal;
 
   return {

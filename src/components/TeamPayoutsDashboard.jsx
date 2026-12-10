@@ -705,13 +705,10 @@ export default function TeamPayoutsDashboard({
 
       // Fechamento salvo no backend (se houver)
       const closure = closures[member.id] || null;
-      const status = closure?.status || 'Pendente';
+      const rawStatus = closure?.status || 'Pendente';
       const paidAt = closure?.paidAt || null;
       const paidAmount = Number(closure?.paidAmount || 0);
       const payments = Array.isArray(closure?.payments) ? closure.payments : [];
-      const isPartial = status === 'Parcial' || (status !== 'Pago' && paidAmount > 0);
-      const hoursCleared = closure?.hoursCleared ?? (status === 'Pago' ? Number(totalHours.toFixed(1)) : 0);
-      const clearedAt = closure?.clearedAt || (status === 'Pago' ? paidAt : null);
 
       // Vales e Adiantamentos Salariais (FIN-05)
       const memberAdvances = advancesMap[memIdStr] || advancesMap[member.id] || [];
@@ -727,7 +724,21 @@ export default function TeamPayoutsDashboard({
 
       // Saldo líquido = (Bruto mês + Saldo Anterior) - Vales concedidos (pode ser negativo caso vales > créditos)
       const netAmount = Number((grossWithCarryover - totalAdvancesAmount).toFixed(2));
-      const remainingAmount = status === 'Pago' ? 0 : Number((netAmount - paidAmount).toFixed(2));
+
+      // Se o mês ainda está aberto (antes do dia 05 do mês seguinte) e surgiram novos ganhos após o pagamento anterior
+      // (netAmount > paidAmount), o colaborador NÃO está quitado: reabre automaticamente como Parcial com o saldo real a receber!
+      const nextMonthKeyCheck = shiftFinancialMonthKey(selectedMonth, 1);
+      const nowD = new Date();
+      const todayIsoLocal = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+      const isSelectedPastDeadline = selectedMonth >= PAYROLL_CARRYOVER_START_MONTH && todayIsoLocal > `${nextMonthKeyCheck}-05`;
+      const rawRemaining = Number((netAmount - paidAmount).toFixed(2));
+      const hasNewBalanceAfterPayment = rawStatus === 'Pago' && paidAmount > 0 && rawRemaining > 0.01 && !isSelectedPastDeadline;
+
+      const status = hasNewBalanceAfterPayment ? 'Parcial' : rawStatus;
+      const isPartial = status === 'Parcial' || (status !== 'Pago' && paidAmount > 0);
+      const hoursCleared = closure?.hoursCleared ?? (status === 'Pago' ? Number(totalHours.toFixed(1)) : 0);
+      const clearedAt = closure?.clearedAt || (status === 'Pago' ? paidAt : null);
+      const remainingAmount = status === 'Pago' ? 0 : rawRemaining;
       const plannedNetAmount = Number(((grossWithCarryover + plannedTotalAmount) - totalAdvancesAmount).toFixed(2));
 
       return {

@@ -1565,7 +1565,11 @@ export default function CollaboratorSpace({
           >
             <div className="cs-card-header">
               <span className="cs-card-lbl">
-                {financialSummary.isPaid ? 'Total Quitado' : (financialSummary.totalAdvancesVal > 0 ? 'Total Líquido a Receber' : 'Total Apurado (Pendente)')}
+                {financialSummary.isPaid
+                  ? 'Total Quitado'
+                  : financialSummary.isPartial
+                    ? 'Saldo a Receber (Restante)'
+                    : (financialSummary.totalAdvancesVal > 0 ? 'Total Líquido a Receber' : 'Saldo a Receber no Mês')}
               </span>
               {financialSummary.isPaid ? <CheckCircle2 size={18} className="text-green" /> : <DollarSign size={18} className="text-gold" />}
             </div>
@@ -1575,13 +1579,15 @@ export default function CollaboratorSpace({
             <span className="cs-card-sub">
               {financialSummary.isPaid
                 ? '✅ Saldo já quitado e zerado'
-                : (financialSummary.totalAdvancesVal > 0 || financialSummary.previousBalanceAmount > 0
-                  ? [
-                      financialSummary.previousBalanceAmount > 0 ? `Saldo Ant.: +${formatBRL(financialSummary.previousBalanceAmount)}` : null,
-                      `Bruto: ${formatBRL(financialSummary.grossTotal)}`,
-                      financialSummary.totalAdvancesVal > 0 ? `Vales: -${formatBRL(financialSummary.totalAdvancesVal)}` : null,
-                    ].filter(Boolean).join(' • ')
-                  : '⏳ Previsão de quitação até dia 05')}
+                : financialSummary.isPartial
+                  ? `Já pago: ${formatBRL(financialSummary.paidAmount)} • Total do mês: ${formatBRL(financialSummary.netTotal)}`
+                  : (financialSummary.totalAdvancesVal > 0 || financialSummary.previousBalanceAmount > 0
+                    ? [
+                        financialSummary.previousBalanceAmount > 0 ? `Saldo Ant.: +${formatBRL(financialSummary.previousBalanceAmount)}` : null,
+                        `Bruto: ${formatBRL(financialSummary.grossTotal)}`,
+                        financialSummary.totalAdvancesVal > 0 ? `Vales: -${formatBRL(financialSummary.totalAdvancesVal)}` : null,
+                      ].filter(Boolean).join(' • ')
+                    : '⏳ Previsão de quitação até dia 05')}
             </span>
           </div>
         </div>
