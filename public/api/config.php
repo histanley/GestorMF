@@ -3,6 +3,9 @@
 // GestorMF API - Configuração de Banco de Dados e Utilitários de Segurança
 // ==============================================================================
 
+// Fuso horário oficial da operação MegaFilmes / MegaPrint (Boa Vista - RR, UTC-4)
+date_default_timezone_set('America/Boa_Vista');
+
 // Forçar captura de erros e converter para JSON limpo
 ini_set('display_errors', 0);
 error_reporting(E_ALL);

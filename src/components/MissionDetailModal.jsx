@@ -2029,6 +2029,17 @@ export default function MissionDetailModal({
                               <span style={{ color: '#94a3b8' }}>Chegada na Base: </span>
                               <strong style={{ color: '#38bdf8' }}>{pm.arrivedBaseTime || '—'}</strong>
                             </div>
+                            <div>
+                              <span style={{ color: '#94a3b8' }}>Último Sinal GPS: </span>
+                              <strong style={{ color: '#e2e8f0' }}>
+                                {pm.lastPingTime || '—'}
+                                {pm.lastDistanceSiteM !== null && pm.lastDistanceSiteM !== undefined && (
+                                  <small style={{ color: '#94a3b8', fontWeight: 500 }}>
+                                    {' '}(a {pm.lastDistanceSiteM >= 1000 ? `${(pm.lastDistanceSiteM / 1000).toFixed(1)}km` : `${pm.lastDistanceSiteM}m`} do local)
+                                  </small>
+                                )}
+                              </strong>
+                            </div>
                           </div>
 
                           {Array.isArray(pm.timeline) && pm.timeline.length > 0 && (

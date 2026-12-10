@@ -442,10 +442,11 @@ if ($method === 'GET') {
         ]);
     }
 
-    // Auto-finalização e atualização de status em tempo real baseado nos horários da escala
+    // Auto-finalização e atualização de status em tempo real baseado nos horários da escala (fuso America/Boa_Vista, UTC-4)
     try {
-        $todayDate = date('Y-m-d');
-        $nowTime = date('H:i:s');
+        $bvNowObj = new DateTimeImmutable('now', new DateTimeZone('America/Boa_Vista'));
+        $todayDate = $bvNowObj->format('Y-m-d');
+        $nowTime = $bvNowObj->format('H:i:s');
 
         // Condições de pós-produção:
         // Missões com pós-produção (vídeo/edição) exigem validação e aprovação explícita do administrador para serem finalizadas.
