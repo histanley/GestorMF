@@ -1132,15 +1132,17 @@ export default function TeamPayoutsDashboard({
           [selectedMonth]: { ...(prev[selectedMonth] || {}), [payingMember.id]: res.closure },
         }));
 
-        // Se quitou o saldo total e havia saldo não pago do mês anterior, marca o mês anterior como quitado via carryover
+        // Se quitou o saldo total e havia saldo não pago (ou lançamento retroativo) do mês anterior, marca o mês anterior como quitado via carryover preservando o valor já pago lá
         if (res.isFullSettled && (payingMember.unpaidPrevMonthAmount || 0) !== 0 && prevKey >= PAYROLL_CARRYOVER_START_MONTH) {
+          const existingPrevClosure = closuresByMonth?.[prevKey]?.[payingMember.id] || null;
+          const preservedPrevPaid = Number(existingPrevClosure?.paidAmount || 0);
           const prevRes = await apiSavePayout({
             monthKey: prevKey,
             memberId: payingMember.id,
             status: 'Pago',
-            paidAmount: 0,
-            hoursCleared: 0,
-            clearedAt: new Date().toISOString(),
+            paidAmount: preservedPrevPaid,
+            hoursCleared: Number(existingPrevClosure?.hoursCleared || 0),
+            clearedAt: existingPrevClosure?.clearedAt || new Date().toISOString(),
             notes: `CARRYOVER_SETTLED_IN:${selectedMonth}`,
           });
           if (prevRes.success && prevRes.closure) {

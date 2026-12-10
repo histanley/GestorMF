@@ -595,7 +595,13 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
   let unpaidPrevCustom = 0;
   let pendingWindowPrevMonth = null;
 
-  if (prevClosure?.status !== 'Pago' || wasSettledTogetherHere) {
+  const hasRecordedPrevPaidAmount = Number(prevClosure?.paidAmount || 0) > 0;
+  const shouldInspectPrevMonth =
+    prevClosure?.status !== 'Pago' ||
+    wasSettledTogetherHere ||
+    hasRecordedPrevPaidAmount;
+
+  if (shouldInspectPrevMonth) {
     const prevAdvancesAll = advancesByMonth?.[prevMonthKey] || [];
     const prevMemberAdvances = Array.isArray(prevAdvancesAll)
       ? prevAdvancesAll.filter((a) => String(a.memberId) === String(member.id))
@@ -615,11 +621,12 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
       }
     );
 
-    const prevPaidSoFar = (!wasSettledTogetherHere && prevClosure?.status === 'Parcial')
+    const prevPaidSoFar = hasRecordedPrevPaidAmount
       ? Number(prevClosure?.paidAmount || 0)
       : 0;
     const prevPendingNet = Number((Number(prevData?.summary?.netTotal || 0) - prevPaidSoFar).toFixed(2));
-    if (prevPendingNet > 0) {
+
+    if (prevPendingNet > 0.01) {
       if (isPastClosingDeadline || wasSettledTogetherHere) {
         unpaidPrevMonthAmount = prevPendingNet;
         unpaidPrevHours = prevData.summary.totalHours || 0;
@@ -634,8 +641,8 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
           deadlineStr: prevClosingDeadline,
         };
       }
-    } else if (prevPendingNet < 0) {
-      // Saldo devedor (vales > créditos no mês anterior): abate automaticamente no mês seguinte
+    } else if (prevPendingNet < -0.01 && prevClosure?.status !== 'Pago') {
+      // Saldo devedor (vales > créditos no mês anterior não quitado): abate automaticamente no mês seguinte
       unpaidPrevMonthAmount = prevPendingNet;
     }
   }
