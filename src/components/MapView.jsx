@@ -833,7 +833,9 @@ export default function MapView({
       activeGpsLocations.map((l) => String(l.memberName || '').trim().toLowerCase()).filter(Boolean)
     );
 
-    const seen = new Map();
+    const seenById = new Set();
+    const seenByName = new Set();
+    const result = [];
     missions.forEach((m) => {
       if (m.missionStatus !== 'Em Execução' && m.missionStatus !== 'Em Preparo') return;
       const addCandidate = (id, name, role = '', photoUrl = null) => {
@@ -847,10 +849,13 @@ export default function MapView({
         if (nameKey && [...activeNames].some((an) => an === nameKey || an.startsWith(nameKey + ' ') || nameKey.startsWith(an + ' '))) {
           return;
         }
-        const dedupKey = cleanId || nameKey;
-        if (seen.has(dedupKey)) return;
-        seen.set(dedupKey, {
-          key: dedupKey,
+        // Deduplica por ID E por nome normalizado (evita motorista + equipe aparecerem 2x)
+        if (cleanId && seenById.has(cleanId)) return;
+        if (nameKey && seenByName.has(nameKey)) return;
+        if (cleanId) seenById.add(cleanId);
+        if (nameKey) seenByName.add(nameKey);
+        result.push({
+          key: cleanId || nameKey,
           name: cleanName || cleanId,
           role: role || 'Equipe de Campo',
           photoUrl,
@@ -880,7 +885,7 @@ export default function MapView({
       }
     });
 
-    return Array.from(seen.values());
+    return result;
   }, [canViewStaffGps, missions, activeGpsLocations]);
   const navLinks = activeMission && baseLocation
     ? getNavigationLinks(baseLocation.lat, baseLocation.lon, activeMission.lat, activeMission.lon)
@@ -1042,16 +1047,17 @@ export default function MapView({
             </button>
           </div>
 
-          {activeGpsLocations.length === 0 ? (
-            <div className="mrp-empty">
-              <Users size={28} style={{ opacity: 0.35, marginBottom: '6px' }} />
-              <div>Nenhum colaborador com GPS ativo no momento.</div>
-              <small>
-                A localização é transmitida automaticamente em tempo real quando os membros acessam o sistema no smartphone.
-              </small>
-            </div>
-          ) : (
-            <div className="mrp-list">
+          <div style={{ overflowY: 'auto', maxHeight: '420px', flex: 1, minHeight: 0 }}>
+            {activeGpsLocations.length === 0 ? (
+              <div className="mrp-empty">
+                <Users size={28} style={{ opacity: 0.35, marginBottom: '6px' }} />
+                <div>Nenhum colaborador com GPS ativo no momento.</div>
+                <small>
+                  A localização é transmitida automaticamente em tempo real quando os membros acessam o sistema no smartphone.
+                </small>
+              </div>
+            ) : (
+              <div className="mrp-list" style={{ maxHeight: 'none', overflow: 'visible' }}>
               {activeGpsLocations.map((loc) => {
                 const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
                 const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
@@ -1126,73 +1132,83 @@ export default function MapView({
             </div>
           )}
 
-          {/* Seção Diagnóstica: Escalados em Missão Ativa sem Sinal GPS */}
-          {offlineActiveCrew.length > 0 && (
-            <div
-              style={{
-                marginTop: '10px',
-                paddingTop: '10px',
-                borderTop: '1px dashed rgba(148, 163, 184, 0.25)',
-              }}
-            >
+            {/* Seção Diagnóstica: Escalados em Missão Ativa sem Sinal GPS */}
+            {offlineActiveCrew.length > 0 && (
               <div
                 style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: '6px',
-                  fontSize: '0.72rem',
-                  fontWeight: 800,
-                  color: '#fca5a5',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
+                  marginTop: '6px',
+                  padding: '10px 12px 12px',
+                  borderTop: '1px dashed rgba(148, 163, 184, 0.25)',
                 }}
               >
-                <span>⚠️ Escalados em Missão sem Sinal</span>
-                <span>{offlineActiveCrew.length}</span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {offlineActiveCrew.map((oc) => (
-                  <div
-                    key={oc.key}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '8px',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    color: '#fca5a5',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  <span>⚠️ Escalados em Missão sem Sinal</span>
+                  <span
                     style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '8px',
-                      padding: '7px 9px',
-                      borderRadius: '8px',
-                      background: 'rgba(239, 68, 68, 0.08)',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      fontSize: '0.75rem',
+                      padding: '1px 7px',
+                      borderRadius: '999px',
+                      background: 'rgba(239, 68, 68, 0.2)',
+                      color: '#fca5a5',
                     }}
                   >
-                    <div style={{ minWidth: 0 }}>
-                      <strong style={{ display: 'block', color: '#f8fafc', fontSize: '0.8rem' }}>
-                        {oc.name}
-                      </strong>
-                      <small style={{ color: '#94a3b8', fontSize: '0.7rem' }}>
-                        📍 {oc.missionTitle}
-                      </small>
-                    </div>
-                    <span
+                    {offlineActiveCrew.length}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {offlineActiveCrew.map((oc) => (
+                    <div
+                      key={oc.key}
                       style={{
-                        padding: '2px 7px',
-                        borderRadius: '999px',
-                        background: 'rgba(239, 68, 68, 0.16)',
-                        color: '#fca5a5',
-                        fontSize: '0.67rem',
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '7px 10px',
+                        borderRadius: '8px',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                        fontSize: '0.75rem',
                       }}
                     >
-                      ⚫ Sem sinal
-                    </span>
-                  </div>
-                ))}
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ display: 'block', color: '#f8fafc', fontSize: '0.79rem' }}>
+                          {oc.name}
+                        </strong>
+                        <small style={{ color: '#94a3b8', fontSize: '0.69rem' }}>
+                          📍 {oc.missionTitle}
+                        </small>
+                      </div>
+                      <span
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: 'rgba(239, 68, 68, 0.16)',
+                          color: '#fca5a5',
+                          fontSize: '0.66rem',
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ⚫ Sem sinal
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
