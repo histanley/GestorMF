@@ -2092,7 +2092,8 @@ export default function App() {
 
   // =========================================================================
   // FASE 2 NATIVA: RASTREAMENTO GPS EM SEGUNDO PLANO (ANDROID FOREGROUND / iOS)
-  // Ativo APENAS enquanto o colaborador possui missão em execução ou preparo.
+  // Inicia assim que o colaborador (não-admin) faz login no app nativo, garantindo
+  // que o serviço já esteja ativo mesmo se a missão começar com o celular no bolso.
   // =========================================================================
   const activeBgMission = useMemo(() => {
     if (!currentUser || !isNativeApp()) return null;
@@ -2107,10 +2108,14 @@ export default function App() {
     );
   }, [currentUser, missions]);
 
+  const shouldRunNativeBgGps = Boolean(
+    currentUser && isNativeApp() && normalizeRole(currentUser.role) !== 'admin'
+  );
+
   useEffect(() => {
     if (!isNativeApp()) return;
 
-    if (!activeBgMission || !currentUser) {
+    if (!shouldRunNativeBgGps || !currentUser) {
       stopNativeBackgroundMissionTracking();
       return;
     }
@@ -2139,7 +2144,7 @@ export default function App() {
         apiUrl: apiBase,
         authToken: bgToken,
         csrfToken: bgCsrf,
-        missionTitle: activeBgMission.description || activeBgMission.locationName || '',
+        missionTitle: activeBgMission?.description || activeBgMission?.locationName || 'Conectado à Central MegaGestão',
         onPosition: (pos) => {
           if (!pos?.coords) return;
           const { latitude, longitude, speed, heading, accuracy } = pos.coords;
@@ -2155,7 +2160,7 @@ export default function App() {
             apiSendGpsLocation({
               memberId: currentUser.memberId || currentUser.id,
               memberName: currentUser.name,
-              missionId: activeBgMission.id,
+              missionId: activeBgMission?.id || null,
               lat: latitude,
               lon: longitude,
               speed: Math.max(0, Number(speed) || 0),
@@ -2180,7 +2185,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeBgMission?.id, activeBgMission?.description, currentUser?.id]);
+  }, [shouldRunNativeBgGps, activeBgMission?.id, activeBgMission?.description, currentUser?.id]);
 
   // Garante parada limpa ao sair da conta
   useEffect(() => {
