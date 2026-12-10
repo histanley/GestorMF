@@ -1450,7 +1450,6 @@ if ($method === 'POST' && $action === 'homologate_end_time') {
             closing_homologated_by = ?,
             event_end_time = ?,
             return_time_estimated = ?,
-            arrival_time_estimated = ?,
             version = version + 1,
             updated_at = NOW()
         WHERE id = ?
@@ -1462,7 +1461,6 @@ if ($method === 'POST' && $action === 'homologate_end_time') {
         $nowBv,
         $user['name'],
         $actualEventEnd,
-        $actualReturnTime,
         $actualReturnTime,
         $missionId,
     ]);

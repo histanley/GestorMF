@@ -30,8 +30,8 @@ export function resolveEventTimes(data) {
   const startTime = data.eventStartTime || data.arrivalTimeEstimated || data.departureTime || null;
 
   // 2. Término do evento:
-  // Prioridade: eventEndTime -> se não preenchido, deduz subtraindo a viagem de volta do retorno à base
-  let endTime = data.eventEndTime || null;
+  // Prioridade: actualEventEndTime (homologado via GPS/Admin) -> eventEndTime -> dedução subtraindo viagem de volta
+  let endTime = data.actualEventEndTime || data.eventEndTime || null;
   if (!endTime && data.returnTimeEstimated) {
     const returnTime = data.returnTimeEstimated;
     const oneWayMin = Number(data.drivingDurationMinutes) || (Number(data.roundTripDurationMinutes) ? Math.round(Number(data.roundTripDurationMinutes) / 2) : 0);
@@ -118,10 +118,10 @@ export function resolveTotemMemberRate(missionOrData, memberId) {
   }
   const raw =
     missionOrData?.customRates &&
-    memberId !== undefined &&
-    missionOrData.customRates[memberId] !== undefined &&
-    missionOrData.customRates[memberId] !== null &&
-    missionOrData.customRates[memberId] !== ''
+      memberId !== undefined &&
+      missionOrData.customRates[memberId] !== undefined &&
+      missionOrData.customRates[memberId] !== null &&
+      missionOrData.customRates[memberId] !== ''
       ? Number(missionOrData.customRates[memberId])
       : null;
   return raw !== null ? raw : 200;

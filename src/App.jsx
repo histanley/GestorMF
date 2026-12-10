@@ -4910,6 +4910,11 @@ export default function App() {
         onUpdateEditionStatus={(id, status) => {
           handleUpdateEditionStatus(id, status);
         }}
+        onMissionHomologated={(id, patch) => {
+          setMissions((prev) =>
+            prev.map((m) => (m.id === id ? { ...m, ...patch } : m))
+          );
+        }}
       />
 
       {/* Modal de Configurações da Sede & Combustível (Apenas Administrador) */}

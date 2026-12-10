@@ -249,7 +249,7 @@ function findMonitorableMissionsForMember($db, $memberId, $pingTs, $explicitMiss
           AND lon IS NOT NULL
           AND date >= ?
           AND date <= ?
-          AND mission_status IN ('Em Preparo', 'Em Execução', 'Finalizada', 'Agendada')
+          AND mission_status IN ('Em Preparo', 'Em Execução', 'Pendente', 'Finalizada', 'Agendada')
         ORDER BY date DESC, departure_time DESC
     ");
     $stmt->execute([$minDate, $maxDate]);
@@ -271,7 +271,7 @@ function findMonitorableMissionsForMember($db, $memberId, $pingTs, $explicitMiss
                 continue; // Mais de 1h30 antes da saída prevista
             }
         }
-        if ($status === 'Finalizada' && !$isExplicit) {
+        if (in_array($status, ['Finalizada', 'Pendente'], true) && !$isExplicit) {
             $cutoffTs = ($win['returnTs'] ?: ($win['eventEndTs'] ?: $pingTs)) + 18000; // +5h após retorno previsto
             if ($pingTs > $cutoffTs) {
                 continue;
@@ -488,9 +488,107 @@ function processMissionPresenceFromPing($db, $memberId, $memberName, $lat, $lon,
     $missions = findMonitorableMissionsForMember($db, $memberId, $pingTs, $explicitMissionId);
     $results = [];
     foreach ($missions as $mRow) {
-        $results[] = applyPingToMissionPresenceRow($db, $mRow, $memberId, $memberName, $lat, $lon, $ageSeconds);
+        $res = applyPingToMissionPresenceRow($db, $mRow, $memberId, $memberName, $lat, $lon, $ageSeconds);
+        $results[] = $res;
+        try {
+            maybeAutoHomologateMissionEndTime($db, $mRow);
+        } catch (Exception $eAuto) {
+            error_log('[GestorMF Auto-Homologate GPS] ' . $eAuto->getMessage());
+        }
     }
     return $results;
+}
+
+/**
+ * Auto-homologa o horário real de encerramento da missão pela Cerca Virtual GPS
+ * quando a equipe encerra e sai do local ANTES do horário previsto (evita horas extras indevidas).
+ * - Nunca sobrescreve uma homologação manual do Administrador (`manual_admin` / `gps_geofence` / `gps_consensus`).
+ * - Exige saída confirmada (>25 min fora do raio ou retorno à Base) e nenhum membro monitorado ainda no local.
+ * - Só ajusta automaticamente quando a saída real foi >= 5 min mais cedo que o previsto (hora extra a mais exige solicitação).
+ */
+function maybeAutoHomologateMissionEndTime($db, $missionRow) {
+    if (empty($missionRow['id'])) return false;
+
+    $closingSource = trim((string) ($missionRow['closing_source'] ?? ''));
+    if ($closingSource !== '' && $closingSource !== 'auto_gps_geofence') {
+        return false; // Já homologado manualmente pelo Admin — preserva decisão humana
+    }
+
+    $stmt = $db->prepare("SELECT * FROM mission_presence_audit WHERE mission_id = ?");
+    $stmt->execute([$missionRow['id']]);
+    $auditRows = $stmt->fetchAll();
+    if (empty($auditRows)) return false;
+
+    $audit = buildMissionPresenceAuditFromRows($missionRow, $auditRows);
+    $validSources = ['multi_device_consensus', 'multi_device_partial', 'single_device_confirmed'];
+    if (!in_array($audit['consensusSource'] ?? 'none', $validSources, true)) {
+        return false;
+    }
+
+    $estExitTime = $audit['estimatedEventEndTime'] ?? null;
+    $estExitAt = $audit['estimatedEventEndAt'] ?? null;
+    $divMin = $audit['divergenceMinutes'] ?? null;
+    if (!$estExitTime || !$estExitAt || $divMin === null || $divMin > -5) {
+        return false; // Não saiu mais cedo (>= 5 min) ou ainda sem horário válido
+    }
+
+    // Garante que nenhum integrante rastreado ainda está ativo dentro da cerca do evento após a saída estimada
+    $estExitTs = strtotime($estExitAt);
+    foreach ($auditRows as $ar) {
+        if (($ar['last_zone'] ?? '') === 'on_site') {
+            $lpTs = parseBvTimestamp($ar['last_ping_at'] ?? null);
+            if ($lpTs && $estExitTs && $lpTs >= ($estExitTs - 120)) {
+                return false;
+            }
+        }
+    }
+
+    // Se já gravou exatamente o mesmo horário automático, evita UPDATE redundante
+    if ($closingSource === 'auto_gps_geofence' && ($missionRow['actual_event_end_time'] ?? '') === $estExitTime) {
+        return false;
+    }
+
+    $oneWayMin = (int) ($audit['oneWayTravelMinutes'] ?? 0);
+    [$eh, $em] = array_map('intval', explode(':', $estExitTime));
+    $totalRetMin = ($eh * 60 + $em + $oneWayMin) % 1440;
+    $actualReturnTime = sprintf('%02d:%02d', intdiv($totalRetMin, 60), $totalRetMin % 60);
+    $nowBv = presenceNowBv(0);
+
+    $stmtUp = $db->prepare("
+        UPDATE missions
+        SET actual_event_end_time = ?,
+            actual_return_time = ?,
+            closing_source = 'auto_gps_geofence',
+            closing_homologated_at = ?,
+            closing_homologated_by = 'Cerca Virtual GPS (Automático)',
+            event_end_time = ?,
+            return_time_estimated = ?,
+            version = version + 1,
+            updated_at = NOW()
+        WHERE id = ?
+    ");
+    $stmtUp->execute([
+        $estExitTime,
+        $actualReturnTime,
+        $nowBv,
+        $estExitTime,
+        $actualReturnTime,
+        $missionRow['id'],
+    ]);
+
+    $plannedEnd = $audit['plannedEventEndTime'] ?? '--:--';
+    logAudit(
+        'MISSION_AUTO_GPS_CLOSING',
+        'MISSIONS',
+        $missionRow['id'],
+        "Cerca Virtual GPS ajustou encerramento real automaticamente: previsto {$plannedEnd} → saída real {$estExitTime} ({$divMin} min) | retorno oficial (+{$oneWayMin} min): {$actualReturnTime}.",
+        'system-gps',
+        'Cerca Virtual GPS'
+    );
+    if (function_exists('bumpSyncVersion')) {
+        bumpSyncVersion("mission_{$missionRow['id']}");
+    }
+    return true;
 }
 
 /**
@@ -825,6 +923,17 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
  */
 function buildMissionPresenceAudit($db, $missionRow) {
     ensureMissionPresenceAuditTable($db);
+    // Verifica se alguma saída já cruzou o limite retroativo de 25 min e pode ser auto-homologada
+    try {
+        if (maybeAutoHomologateMissionEndTime($db, $missionRow)) {
+            $stmtFresh = $db->prepare("SELECT * FROM missions WHERE id = ? LIMIT 1");
+            $stmtFresh->execute([$missionRow['id']]);
+            $fresh = $stmtFresh->fetch();
+            if ($fresh) {
+                $missionRow = $fresh;
+            }
+        }
+    } catch (Exception $eAutoRead) {}
     $stmt = $db->prepare("SELECT * FROM mission_presence_audit WHERE mission_id = ? ORDER BY arrived_site_at ASC, updated_at DESC");
     $stmt->execute([$missionRow['id']]);
     $rows = $stmt->fetchAll();

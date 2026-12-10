@@ -99,6 +99,7 @@ export default function MissionDetailModal({
   onConcludeEdition = null,
   onApproveEdition = null,
   onReopenEdition = null,
+  onMissionHomologated = null,
 }) {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
@@ -107,6 +108,7 @@ export default function MissionDetailModal({
   const [isLoadingAudit, setIsLoadingAudit] = useState(false);
   const [isSavingRadius, setIsSavingRadius] = useState(false);
   const [isHomologatingEnd, setIsHomologatingEnd] = useState(false);
+  const [manualEndTimeInput, setManualEndTimeInput] = useState('');
 
   const effectiveRoleForHook = normalizeRole(userRole || currentUser?.role);
   const canViewAuditHook = effectiveRoleForHook === 'admin';
@@ -122,6 +124,13 @@ export default function MissionDetailModal({
       .then((res) => {
         if (!cancelled && res && res.success && res.audit) {
           setPresenceAudit(res.audit);
+          setManualEndTimeInput(
+            res.audit.actualEventEndTime ||
+            res.audit.estimatedEventEndTime ||
+            mission.actualEventEndTime ||
+            mission.eventEndTime ||
+            ''
+          );
         }
       })
       .catch(() => {})
@@ -512,8 +521,16 @@ export default function MissionDetailModal({
 
                 <div className="mdm-time-box">
                   <span className="t-label">Retorno &amp; Encerramento</span>
-                  <strong className="t-val text-green">{mission.returnTimeEstimated || '--:--'}</strong>
-                  <small>Finalização automática no horário</small>
+                  <strong className="t-val text-green">
+                    {presenceAudit?.actualReturnTime || mission.actualReturnTime || mission.returnTimeEstimated || '--:--'}
+                  </strong>
+                  <small>
+                    {(presenceAudit?.actualEventEndTime || mission.actualEventEndTime)
+                      ? ((presenceAudit?.closingSource || mission.closingSource) === 'auto_gps_geofence'
+                        ? `🎯 GPS Automático (saída ${presenceAudit?.actualEventEndTime || mission.actualEventEndTime})`
+                        : `✅ Real Homologado (saída ${presenceAudit?.actualEventEndTime || mission.actualEventEndTime})`)
+                      : 'Finalização automática no horário'}
+                  </small>
                 </div>
               </div>
 
@@ -1571,6 +1588,16 @@ export default function MissionDetailModal({
                                   });
                                   if (res && res.success) {
                                     if (res.audit) setPresenceAudit(res.audit);
+                                    if (typeof onMissionHomologated === 'function') {
+                                      onMissionHomologated(mission.id, {
+                                        actualEventEndTime: res.actualEventEndTime,
+                                        actualReturnTime: res.actualReturnTime,
+                                        eventEndTime: res.actualEventEndTime,
+                                        returnTimeEstimated: res.actualReturnTime,
+                                        closingSource: res.audit?.closingSource || 'gps_geofence',
+                                        closingHomologatedBy: res.audit?.closingHomologatedBy || currentUser?.name || 'Administrador',
+                                      });
+                                    }
                                     await alertDialog({
                                       title: 'Encerramento Homologado',
                                       message: res.message || 'Horário real salvo no histórico da missão.',
@@ -1668,6 +1695,174 @@ export default function MissionDetailModal({
                         <span>Saídas Temporárias</span>
                         <strong>{presenceAudit.tempExitsTotal || 0}</strong>
                         <small>Ida rápida (ex.: buscar equip.)</small>
+                      </div>
+                    </div>
+
+                    {/* Ação Rápida do Admin: Homologar ou Corrigir Horário Real de Saída do Evento (recalcula Horas Extras) */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(56, 189, 248, 0.28)',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
+                        <strong style={{ color: '#38bdf8', display: 'block', marginBottom: '2px' }}>
+                          ⏱️ Homologar / Corrigir Horário Real de Saída do Evento
+                        </strong>
+                        <span style={{ color: '#94a3b8' }}>
+                          Define o término real no local e recalcula automaticamente as horas extras da equipe.
+                        </span>
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {presenceAudit.estimatedEventEndTime && (
+                          <button
+                            type="button"
+                            disabled={isHomologatingEnd}
+                            onClick={async () => {
+                              const ok = await confirmDialog({
+                                title: '🎯 Homologar Saída Real pelo GPS',
+                                message: `Confirmar saída do evento às ${presenceAudit.estimatedEventEndTime} + ${presenceAudit.oneWayTravelMinutes || 0} min de retorno = ${presenceAudit.estimatedReturnTimeWithTravel || presenceAudit.estimatedEventEndTime}?`,
+                                description: 'As horas extras da missão passarão a ser calculadas com base neste horário real.',
+                                variant: 'warning',
+                                confirmText: 'Homologar GPS',
+                                cancelText: 'Cancelar',
+                              });
+                              if (!ok) return;
+                              setIsHomologatingEnd(true);
+                              try {
+                                const res = await apiHomologateMissionEndTime({
+                                  missionId: mission.id,
+                                  actualEventEndTime: presenceAudit.estimatedEventEndTime,
+                                  source: presenceAudit.consensusSource === 'multi_device_consensus' ? 'gps_consensus' : 'gps_geofence',
+                                });
+                                if (res && res.success) {
+                                  if (res.audit) setPresenceAudit(res.audit);
+                                  setManualEndTimeInput(res.actualEventEndTime || presenceAudit.estimatedEventEndTime);
+                                  if (typeof onMissionHomologated === 'function') {
+                                    onMissionHomologated(mission.id, {
+                                      actualEventEndTime: res.actualEventEndTime,
+                                      actualReturnTime: res.actualReturnTime,
+                                      eventEndTime: res.actualEventEndTime,
+                                      returnTimeEstimated: res.actualReturnTime,
+                                      closingSource: res.audit?.closingSource || 'gps_geofence',
+                                      closingHomologatedBy: res.audit?.closingHomologatedBy || currentUser?.name || 'Administrador',
+                                    });
+                                  }
+                                  await alertDialog({
+                                    title: 'Encerramento Homologado',
+                                    message: res.message || 'Horário real salvo e horas extras recalculadas.',
+                                    variant: 'success',
+                                  });
+                                } else {
+                                  await alertDialog({
+                                    title: 'Erro',
+                                    message: res?.error || 'Não foi possível homologar o encerramento.',
+                                    variant: 'danger',
+                                  });
+                                }
+                              } finally {
+                                setIsHomologatingEnd(false);
+                              }
+                            }}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(16, 185, 129, 0.5)',
+                              background: 'rgba(16, 185, 129, 0.18)',
+                              color: '#6ee7b7',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            🎯 Usar GPS ({presenceAudit.estimatedEventEndTime})
+                          </button>
+                        )}
+                        <input
+                          type="time"
+                          value={manualEndTimeInput}
+                          onChange={(e) => setManualEndTimeInput(e.target.value)}
+                          aria-label="Horário real de término do evento"
+                          style={{
+                            padding: '5px 8px',
+                            borderRadius: '6px',
+                            background: 'rgba(2, 6, 23, 0.85)',
+                            border: '1px solid rgba(148, 163, 184, 0.35)',
+                            color: '#f8fafc',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={isHomologatingEnd || !/^\d{2}:\d{2}$/.test(manualEndTimeInput)}
+                          onClick={async () => {
+                            const ok = await confirmDialog({
+                              title: '✅ Salvar Horário Real de Encerramento',
+                              message: `Definir término real do evento às ${manualEndTimeInput} (+ ${presenceAudit.oneWayTravelMinutes || oneWayMin || 0} min de retorno)?`,
+                              description: 'O fechamento financeiro e as horas extras desta missão serão recalculados imediatamente com base nesse horário.',
+                              variant: 'warning',
+                              confirmText: 'Salvar Horário Real',
+                              cancelText: 'Cancelar',
+                            });
+                            if (!ok) return;
+                            setIsHomologatingEnd(true);
+                            try {
+                              const res = await apiHomologateMissionEndTime({
+                                missionId: mission.id,
+                                actualEventEndTime: manualEndTimeInput,
+                                source: 'manual_admin',
+                                notes: 'Ajuste manual do Administrador na auditoria de presença',
+                              });
+                              if (res && res.success) {
+                                if (res.audit) setPresenceAudit(res.audit);
+                                if (typeof onMissionHomologated === 'function') {
+                                  onMissionHomologated(mission.id, {
+                                    actualEventEndTime: res.actualEventEndTime,
+                                    actualReturnTime: res.actualReturnTime,
+                                    eventEndTime: res.actualEventEndTime,
+                                    returnTimeEstimated: res.actualReturnTime,
+                                    closingSource: 'manual_admin',
+                                    closingHomologatedBy: res.audit?.closingHomologatedBy || currentUser?.name || 'Administrador',
+                                  });
+                                }
+                                await alertDialog({
+                                  title: 'Horário Real Salvo',
+                                  message: res.message || `Encerramento atualizado para ${manualEndTimeInput} e horas extras recalculadas.`,
+                                  variant: 'success',
+                                });
+                              } else {
+                                await alertDialog({
+                                  title: 'Erro',
+                                  message: res?.error || 'Não foi possível salvar o horário real.',
+                                  variant: 'danger',
+                                });
+                              }
+                            } finally {
+                              setIsHomologatingEnd(false);
+                            }
+                          }}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: '6px',
+                            border: '1px solid rgba(56, 189, 248, 0.55)',
+                            background: 'rgba(14, 165, 233, 0.22)',
+                            color: '#bae6fd',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            cursor: isHomologatingEnd ? 'wait' : 'pointer',
+                            opacity: !/^\d{2}:\d{2}$/.test(manualEndTimeInput) ? 0.5 : 1,
+                          }}
+                        >
+                          {isHomologatingEnd ? 'Salvando...' : 'Salvar Horário Real'}
+                        </button>
                       </div>
                     </div>
 
