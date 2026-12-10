@@ -4740,6 +4740,11 @@ export default function App() {
             }}
             onUpdateMissionStatus={handleUpdateMissionStatus}
             onUpdateEditionStatus={handleUpdateEditionStatus}
+            onMissionHomologated={(id, patch) => {
+              setMissions((prev) =>
+                prev.map((m) => (m.id === id ? { ...m, ...patch } : m))
+              );
+            }}
           />
         )}
 
