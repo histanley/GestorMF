@@ -434,11 +434,12 @@ export async function apiDeletePayoutPayment(payload) {
   });
 }
 
-export async function apiGetPayoutHistory({ month = 'all', memberId = '' } = {}) {
+export async function apiGetPayoutHistory({ month = 'all', memberId = '', scope = '' } = {}) {
   const params = new URLSearchParams();
   params.append('action', 'history');
   if (month) params.append('month', month);
   if (memberId) params.append('memberId', memberId);
+  if (scope) params.append('scope', scope);
   return await apiRequest(`/payouts.php?${params.toString()}`);
 }
 

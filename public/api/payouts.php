@@ -60,17 +60,18 @@ if ($method === 'GET') {
     $user = requireAuth();
     $getAction = trim($_GET['action'] ?? '');
     $role = strtoupper(trim($user['role'] ?? 'USER'));
-    $isAdminOrMgr = in_array($role, ['ADMIN', 'MANAGER', 'ADMINISTRADOR', 'GESTOR'], true);
+    $isAdminOnly = in_array($role, ['ADMIN', 'ADMINISTRADOR'], true);
 
-    // HISTÓRICO DE PAGAMENTOS (Geral para Admin/Gestor | Pessoal restrito para Colaborador)
+    // HISTÓRICO DE PAGAMENTOS (Geral EXCLUSIVO para Administrador | Pessoal estrito para Gestor e Colaborador)
     if ($getAction === 'history') {
         $monthFilter = trim($_GET['month'] ?? 'all');
         $requestedMemberId = trim($_GET['memberId'] ?? $_GET['member_id'] ?? '');
+        $scope = strtolower(trim($_GET['scope'] ?? ''));
 
-        if (!$isAdminOrMgr) {
+        if (!$isAdminOnly || $scope === 'self') {
             $myMember = resolveAuthenticatedMember($db, $user);
             $myMemberId = $myMember ? $myMember['id'] : null;
-            if (!empty($requestedMemberId) && $requestedMemberId !== $myMemberId) {
+            if (!$isAdminOnly && !empty($requestedMemberId) && $requestedMemberId !== $myMemberId) {
                 jsonResponse(['success' => false, 'error' => 'Acesso negado: você só pode consultar seu próprio histórico de pagamentos.'], 403);
             }
             if (!$myMemberId) {
@@ -207,7 +208,7 @@ if ($method === 'GET') {
 
     $requestedMemberId = trim($_GET['memberId'] ?? $_GET['member_id'] ?? '');
 
-    if ($isAdminOrMgr) {
+    if ($isAdminOnly) {
         if (!empty($requestedMemberId)) {
             $stmt = $db->prepare("SELECT * FROM payout_closures WHERE month_key = ? AND member_id = ?");
             $stmt->execute([$monthKey, $requestedMemberId]);
@@ -217,7 +218,7 @@ if ($method === 'GET') {
         }
         $rows = $stmt->fetchAll();
     } else {
-        // Colaborador comum: acessa EXCLUSIVAMENTE seu próprio registro vinculado por user_id
+        // Gestor ou Colaborador: acessa EXCLUSIVAMENTE seu próprio registro vinculado por user_id
         $myMember = resolveAuthenticatedMember($db, $user);
         $myMemberId = $myMember ? $myMember['id'] : null;
 

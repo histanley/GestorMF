@@ -51,7 +51,7 @@ export default function PaymentHistoryModal({
     if (!isOpen) return;
     let cancelled = false;
     setIsLoading(true);
-    apiGetPayoutHistory({ month: 'all' })
+    apiGetPayoutHistory({ month: 'all', scope: isAdminMode ? 'all' : 'self' })
       .then((res) => {
         if (cancelled) return;
         if (res && res.success) {
