@@ -987,3 +987,32 @@ body.light-theme .mission-detail-modal .mdm-shift-badge.shift-business,
   border-color: rgba(217, 119, 6, 0.4) !important;
   color: #92400e !important;
 }
+
+/* Nomes completos nos cards de Convidados Externos & Freelancers (sem corte com ...) */
+.mission-detail-modal .mdm-guest-card .mgc-details {
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+.mission-detail-modal .mdm-guest-card .mgc-name-row {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 4px !important;
+  margin-bottom: 4px !important;
+}
+
+.mission-detail-modal .mdm-guest-card .mgc-name-row strong {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  word-break: break-word !important;
+  line-height: 1.25 !important;
+  font-size: 0.86rem !important;
+}
+
+.mission-detail-modal .mdm-guest-card .mgc-pill {
+  max-width: 100% !important;
+  white-space: normal !important;
+  line-height: 1.25 !important;
+}
