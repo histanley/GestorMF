@@ -339,6 +339,9 @@ function applyPingToMissionPresenceRow($db, $missionRow, $memberId, $memberName,
     $eventRadiusM = !empty($missionRow['presence_radius_m'])
         ? max(150, min(2000, (int) $missionRow['presence_radius_m']))
         : PRESENCE_DEFAULT_EVENT_RADIUS_M;
+    $oneWayTravelMin = !empty($missionRow['driving_duration_minutes'])
+        ? max(0, (int) $missionRow['driving_duration_minutes'])
+        : (!empty($missionRow['round_trip_duration_minutes']) ? max(0, (int) round(((int) $missionRow['round_trip_duration_minutes']) / 2)) : 0);
 
     $distSiteM = calculateHaversineMeters($lat, $lon, $mLat, $mLon);
     $distBaseM = calculateHaversineMeters($lat, $lon, $baseLoc['lat'], $baseLoc['lon']);
@@ -424,8 +427,11 @@ function applyPingToMissionPresenceRow($db, $missionRow, $memberId, $memberName,
         }
 
         if ($zone === 'at_base') {
+            $prevZone = $row['last_zone'] ?? 'unknown';
             $missionStarted = (!$win['departureTs'] || $pingTs >= ($win['departureTs'] + 600));
-            $afterLeavingOrEnd = ($wasAtEvent || ($win['eventEndTs'] && $pingTs >= ($win['eventEndTs'] - 1800)));
+            $returnedFromField = ($prevZone === 'in_transit' || $prevZone === 'on_site')
+                && (!$win['eventStartTs'] || $pingTs >= ($win['eventStartTs'] + 1800));
+            $afterLeavingOrEnd = ($wasAtEvent || $returnedFromField || ($win['eventEndTs'] && $pingTs >= ($win['eventEndTs'] - 1800)));
             if ($missionStarted && $afterLeavingOrEnd) {
                 $candTs = $leftCandidateAt ? parseBvTimestamp($leftCandidateAt) : null;
                 $prevBaseTs = $arrivedBaseAt ? parseBvTimestamp($arrivedBaseAt) : null;
@@ -652,6 +658,9 @@ function recordMissionCheckpoint($db, $memberId, $memberName, $missionRow, $type
     $eventRadiusM = !empty($missionRow['presence_radius_m'])
         ? max(150, min(2000, (int) $missionRow['presence_radius_m']))
         : PRESENCE_DEFAULT_EVENT_RADIUS_M;
+    $oneWayTravelMin = !empty($missionRow['driving_duration_minutes'])
+        ? max(0, (int) $missionRow['driving_duration_minutes'])
+        : (!empty($missionRow['round_trip_duration_minutes']) ? max(0, (int) round(((int) $missionRow['round_trip_duration_minutes']) / 2)) : 0);
 
     if ($hasMissionCoords) {
         applyPingToMissionPresenceRow($db, $missionRow, $memberId, $memberName, $lat, $lon, 0);
@@ -775,6 +784,9 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
     $eventRadiusM = !empty($missionRow['presence_radius_m'])
         ? max(150, min(2000, (int) $missionRow['presence_radius_m']))
         : PRESENCE_DEFAULT_EVENT_RADIUS_M;
+    $oneWayTravelMin = !empty($missionRow['driving_duration_minutes'])
+        ? max(0, (int) $missionRow['driving_duration_minutes'])
+        : (!empty($missionRow['round_trip_duration_minutes']) ? max(0, (int) round(((int) $missionRow['round_trip_duration_minutes']) / 2)) : 0);
 
     $memberEntries = [];
     $confirmedExitTsList = [];
@@ -814,12 +826,16 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
         // 1) Check-out manual DENTRO da cerca do evento
         // 2) Saída confirmada automaticamente pela cerca virtual GPS
         // 3) Se check-out manual foi feito FORA da cerca >15 min após último sinal no local, prevalece o último sinal no local!
+        // 4) Se não registrou dentro da cerca do evento mas retornou à Base Sede após o início, deduz (chegada na Base - deslocamento de volta)
         if ($chkOutTs && !$manualCheckoutOffSite) {
             $bestDepartureTs = $chkOutTs;
         } elseif ($effectiveConfirmedExitTs) {
             $bestDepartureTs = $effectiveConfirmedExitTs;
         } elseif ($chkOutTs && $manualCheckoutOffSite && $lastSiteTs && $chkOutTs > ($lastSiteTs + 900)) {
             $bestDepartureTs = $lastSiteTs;
+        } elseif ($baseTs && (!$win['eventStartTs'] || $baseTs >= ($win['eventStartTs'] + 1800))) {
+            $derivedFromBase = $baseTs - ($oneWayTravelMin * 60);
+            $bestDepartureTs = $win['eventStartTs'] ? max($win['eventStartTs'], $derivedFromBase) : $derivedFromBase;
         } else {
             $bestDepartureTs = $chkOutTs ?: null;
         }
@@ -906,9 +922,6 @@ function buildMissionPresenceAuditFromRows($missionRow, $auditRows) {
         : null;
 
     // Opção A: Horário oficial de retorno = Saída real do local do evento + tempo de deslocamento de volta
-    $oneWayTravelMin = !empty($missionRow['driving_duration_minutes'])
-        ? max(0, (int) $missionRow['driving_duration_minutes'])
-        : (!empty($missionRow['round_trip_duration_minutes']) ? max(0, (int) round(((int) $missionRow['round_trip_duration_minutes']) / 2)) : 0);
     $estimatedReturnWithTravelTs = $estimatedExitTs ? ($estimatedExitTs + ($oneWayTravelMin * 60)) : null;
     $estimatedReturnTimeWithTravel = $estimatedReturnWithTravelTs
         ? (new DateTimeImmutable('@' . $estimatedReturnWithTravelTs))->setTimezone(getPresenceTimezone())->format('H:i')
