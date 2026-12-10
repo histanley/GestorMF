@@ -47,3 +47,102 @@
     min-height: 0;
   }
 }
+
+/* ==========================================================================
+   PROPORÇÃO HARMÔNICA DESKTOP EM 100% DE ZOOM (EQUIVALENTE AO VISUAL 90%)
+   Ajusta escala tipográfica em rem e espaçamento do menu superior sem afetar
+   coordenadas do mapa Leaflet e sem cortar nenhum botão nas bordas.
+   ========================================================================== */
+@media (min-width: 1024px) and (max-width: 1680px) {
+  html {
+    font-size: 14.4px; /* 90% exato de 16px — proporção natural em 100% de zoom */
+  }
+
+  .app-header {
+    padding: 0 14px !important;
+    gap: 8px !important;
+    min-height: 60px !important;
+    height: 60px !important;
+    overflow: visible !important;
+  }
+
+  .app-header .header-left {
+    flex-shrink: 0;
+  }
+
+  .app-header .brand-logo-img {
+    height: 30px !important;
+    max-width: 140px !important;
+    width: auto !important;
+  }
+
+  .app-header .nav-tabs-container {
+    gap: 4px !important;
+    padding: 4px 6px !important;
+    flex-shrink: 1 !important;
+    min-width: 0 !important;
+  }
+
+  .app-header .tab-btn {
+    padding: 6px 10px !important;
+    gap: 5px !important;
+    font-size: 0.82rem !important;
+    white-space: nowrap !important;
+  }
+
+  .app-header .header-right {
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .app-header .btn-new-mission,
+  .app-header .header-cta-btn {
+    padding: 7px 12px !important;
+    font-size: 0.82rem !important;
+    white-space: nowrap !important;
+  }
+
+  .app-header .user-menu-trigger,
+  .app-header .user-profile-pill {
+    padding: 4px 9px 4px 5px !important;
+    max-width: 185px !important;
+  }
+
+  .app-container.is-map-tab .map-missions-sidebar {
+    width: 300px !important;
+    min-width: 280px !important;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1400px) {
+  html {
+    font-size: 13.5px; /* Notebooks 1366px / 1280px: encaixe integral sem cortes */
+  }
+
+  .app-header {
+    padding: 0 10px !important;
+    gap: 6px !important;
+  }
+
+  .app-header .brand-logo-img {
+    height: 27px !important;
+    max-width: 124px !important;
+  }
+
+  .app-header .tab-btn {
+    padding: 5px 8px !important;
+    gap: 4px !important;
+    font-size: 0.78rem !important;
+  }
+
+  .app-header .btn-new-mission,
+  .app-header .header-cta-btn {
+    padding: 6px 10px !important;
+    font-size: 0.78rem !important;
+  }
+
+  .app-container.is-map-tab .map-missions-sidebar {
+    width: 280px !important;
+    min-width: 265px !important;
+  }
+}
