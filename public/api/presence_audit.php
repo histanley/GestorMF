@@ -107,6 +107,18 @@ function ensureMissionPresenceAuditTable($db) {
             } catch (Exception $e) {}
         }
     });
+
+    runVersionedMigration($db, 'schema_mission_presence_audit_v3', function ($pdo) {
+        $cols = [
+            "ALTER TABLE missions ADD COLUMN planned_event_end_time VARCHAR(10) NULL",
+            "ALTER TABLE missions ADD COLUMN planned_return_time VARCHAR(10) NULL",
+        ];
+        foreach ($cols as $sql) {
+            try {
+                $pdo->exec($sql);
+            } catch (Exception $e) {}
+        }
+    });
 }
 
 /**
@@ -162,8 +174,12 @@ function resolveMissionPlannedEventWindow($m) {
         ? trim((string) $m['event_start_time'])
         : (!empty($m['arrival_time_estimated']) ? trim((string) $m['arrival_time_estimated']) : $depTime);
 
-    $eventEndStr = !empty($m['event_end_time']) ? trim((string) $m['event_end_time']) : null;
-    $returnTimeStr = !empty($m['return_time_estimated']) ? trim((string) $m['return_time_estimated']) : null;
+    $eventEndStr = !empty($m['planned_event_end_time'])
+        ? trim((string) $m['planned_event_end_time'])
+        : (!empty($m['event_end_time']) ? trim((string) $m['event_end_time']) : null);
+    $returnTimeStr = !empty($m['planned_return_time'])
+        ? trim((string) $m['planned_return_time'])
+        : (!empty($m['return_time_estimated']) ? trim((string) $m['return_time_estimated']) : null);
 
     if (!$eventEndStr && $returnTimeStr && strpos($returnTimeStr, ':') !== false) {
         $oneWayMin = !empty($m['driving_duration_minutes'])
@@ -520,25 +536,40 @@ function maybeAutoHomologateMissionEndTime($db, $missionRow) {
     if (empty($auditRows)) return false;
 
     $audit = buildMissionPresenceAuditFromRows($missionRow, $auditRows);
-    $validSources = ['multi_device_consensus', 'multi_device_partial', 'single_device_confirmed'];
-    if (!in_array($audit['consensusSource'] ?? 'none', $validSources, true)) {
-        return false;
+    $sourceType = $audit['consensusSource'] ?? 'none';
+    $validSources = ['multi_device_consensus', 'multi_device_partial', 'single_device_confirmed', 'last_seen_fallback'];
+    if (!in_array($sourceType, $validSources, true)) {
+        return false; // Todos os registros GPS falhos/ausentes: mantém horário original da criação
     }
 
     $estExitTime = $audit['estimatedEventEndTime'] ?? null;
     $estExitAt = $audit['estimatedEventEndAt'] ?? null;
     $divMin = $audit['divergenceMinutes'] ?? null;
     if (!$estExitTime || !$estExitAt || $divMin === null || $divMin > -5) {
-        return false; // Não saiu mais cedo (>= 5 min) ou ainda sem horário válido
+        return false; // Não saiu mais cedo (>= 5 min) ou sem horário válido
     }
 
-    // Garante que nenhum integrante rastreado ainda está ativo dentro da cerca do evento após a saída estimada
+    $nowTs = parseBvTimestamp(presenceNowBv(0));
     $estExitTs = strtotime($estExitAt);
-    foreach ($auditRows as $ar) {
-        if (($ar['last_zone'] ?? '') === 'on_site') {
-            $lpTs = parseBvTimestamp($ar['last_ping_at'] ?? null);
-            if ($lpTs && $estExitTs && $lpTs >= ($estExitTs - 120)) {
-                return false;
+    $win = resolveMissionPlannedEventWindow($missionRow);
+    $status = trim((string) ($missionRow['mission_status'] ?? 'Agendada'));
+    $isMissionEndedOrPast = in_array($status, ['Pendente', 'Finalizada', 'Finalizado', 'Concluída'], true)
+        || ($win['eventEndTs'] && $nowTs && $nowTs >= $win['eventEndTs']);
+
+    if ($sourceType === 'last_seen_fallback') {
+        // Quando o sinal encerrou silenciosamente no local (ex: app fechado ao sair),
+        // só ajusta automaticamente após o término previsto (ou status Pendente/Finalizada) e >= 25 min sem novo sinal
+        if (!$isMissionEndedOrPast || !$nowTs || !$estExitTs || ($nowTs - $estExitTs) < PRESENCE_LEAVE_CONFIRM_SEC) {
+            return false;
+        }
+    } else {
+        // Garante que nenhum integrante rastreado ainda está ativo dentro da cerca após a saída estimada
+        foreach ($auditRows as $ar) {
+            if (($ar['last_zone'] ?? '') === 'on_site') {
+                $lpTs = parseBvTimestamp($ar['last_ping_at'] ?? null);
+                if ($lpTs && $estExitTs && $lpTs >= ($estExitTs - 120)) {
+                    return false;
+                }
             }
         }
     }
@@ -554,13 +585,23 @@ function maybeAutoHomologateMissionEndTime($db, $missionRow) {
     $actualReturnTime = sprintf('%02d:%02d', intdiv($totalRetMin, 60), $totalRetMin % 60);
     $nowBv = presenceNowBv(0);
 
+    // Preserva o horário original da criação da missão antes de aplicar o horário corrigido
+    $origEventEnd = !empty($missionRow['planned_event_end_time'])
+        ? $missionRow['planned_event_end_time']
+        : ($audit['plannedEventEndTime'] ?? ($missionRow['event_end_time'] ?? null));
+    $origReturn = !empty($missionRow['planned_return_time'])
+        ? $missionRow['planned_return_time']
+        : ($audit['plannedReturnTime'] ?? ($missionRow['return_time_estimated'] ?? null));
+
     $stmtUp = $db->prepare("
         UPDATE missions
-        SET actual_event_end_time = ?,
+        SET planned_event_end_time = COALESCE(planned_event_end_time, ?),
+            planned_return_time = COALESCE(planned_return_time, ?),
+            actual_event_end_time = ?,
             actual_return_time = ?,
             closing_source = 'auto_gps_geofence',
             closing_homologated_at = ?,
-            closing_homologated_by = 'Cerca Virtual GPS (Automático)',
+            closing_homologated_by = 'Sistema GPS (Automático)',
             event_end_time = ?,
             return_time_estimated = ?,
             version = version + 1,
@@ -568,6 +609,8 @@ function maybeAutoHomologateMissionEndTime($db, $missionRow) {
         WHERE id = ?
     ");
     $stmtUp->execute([
+        $origEventEnd,
+        $origReturn,
         $estExitTime,
         $actualReturnTime,
         $nowBv,
@@ -576,14 +619,14 @@ function maybeAutoHomologateMissionEndTime($db, $missionRow) {
         $missionRow['id'],
     ]);
 
-    $plannedEnd = $audit['plannedEventEndTime'] ?? '--:--';
+    $plannedEnd = $origEventEnd ?: '--:--';
     logAudit(
         'MISSION_AUTO_GPS_CLOSING',
         'MISSIONS',
         $missionRow['id'],
-        "Cerca Virtual GPS ajustou encerramento real automaticamente: previsto {$plannedEnd} → saída real {$estExitTime} ({$divMin} min) | retorno oficial (+{$oneWayMin} min): {$actualReturnTime}.",
+        "Sistema ajustou encerramento automaticamente pelo GPS: original {$plannedEnd} → corrigido {$estExitTime} ({$divMin} min) | retorno oficial (+{$oneWayMin} min): {$actualReturnTime}.",
         'system-gps',
-        'Cerca Virtual GPS'
+        'Sistema GPS (Automático)'
     );
     if (function_exists('bumpSyncVersion')) {
         bumpSyncVersion("mission_{$missionRow['id']}");
@@ -975,11 +1018,18 @@ function getPresenceAuditBatchForMissions($db, $missionRows, $currentMemberId = 
     }
 
     $summaries = [];
-    if ($canViewAdminAudit) {
-        foreach ($missionRows as $mRow) {
-            $mid = $mRow['id'];
-            $rows = $grouped[$mid] ?? [];
-            if (empty($rows)) continue;
+    foreach ($missionRows as $mRow) {
+        $mid = $mRow['id'];
+        $rows = $grouped[$mid] ?? [];
+        if (empty($rows)) continue;
+        // Executa auto-ajuste GPS em lote para missões recentes/encerradas mesmo antes de o Admin abrir o modal
+        $closingSrc = trim((string) ($mRow['closing_source'] ?? ''));
+        if ($closingSrc === '' || $closingSrc === 'auto_gps_geofence') {
+            try {
+                maybeAutoHomologateMissionEndTime($db, $mRow);
+            } catch (Exception $eAutoBatch) {}
+        }
+        if ($canViewAdminAudit) {
             $full = buildMissionPresenceAuditFromRows($mRow, $rows);
             unset($full['members']); // Mantém payload do GET geral leve
             $summaries[$mid] = $full;

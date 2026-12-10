@@ -131,6 +131,24 @@ export default function MissionDetailModal({
             mission.eventEndTime ||
             ''
           );
+          // Se o servidor acabou de auto-ajustar o horário pelo GPS, sincroniza o estado da missão na hora
+          if (
+            res.audit.actualEventEndTime &&
+            (res.audit.actualEventEndTime !== mission.actualEventEndTime ||
+              res.audit.closingSource !== mission.closingSource) &&
+            typeof onMissionHomologated === 'function'
+          ) {
+            onMissionHomologated(mission.id, {
+              plannedEventEndTime: res.audit.plannedEventEndTime || mission.plannedEventEndTime || null,
+              plannedReturnTime: res.audit.plannedReturnTime || mission.plannedReturnTime || null,
+              actualEventEndTime: res.audit.actualEventEndTime,
+              actualReturnTime: res.audit.actualReturnTime || mission.actualReturnTime,
+              eventEndTime: res.audit.actualEventEndTime,
+              returnTimeEstimated: res.audit.actualReturnTime || mission.returnTimeEstimated,
+              closingSource: res.audit.closingSource || 'auto_gps_geofence',
+              closingHomologatedBy: res.audit.closingHomologatedBy || 'Sistema GPS (Automático)',
+            });
+          }
         }
       })
       .catch(() => {})
@@ -521,18 +539,85 @@ export default function MissionDetailModal({
 
                 <div className="mdm-time-box">
                   <span className="t-label">Retorno &amp; Encerramento</span>
-                  <strong className="t-val text-green">
-                    {presenceAudit?.actualReturnTime || mission.actualReturnTime || mission.returnTimeEstimated || '--:--'}
-                  </strong>
-                  <small>
-                    {(presenceAudit?.actualEventEndTime || mission.actualEventEndTime)
-                      ? ((presenceAudit?.closingSource || mission.closingSource) === 'auto_gps_geofence'
-                        ? `🎯 GPS Automático (saída ${presenceAudit?.actualEventEndTime || mission.actualEventEndTime})`
-                        : `✅ Real Homologado (saída ${presenceAudit?.actualEventEndTime || mission.actualEventEndTime})`)
-                      : 'Finalização automática no horário'}
-                  </small>
+                  {(() => {
+                    const effActualEnd = presenceAudit?.actualEventEndTime || mission.actualEventEndTime || null;
+                    const effActualRet = presenceAudit?.actualReturnTime || mission.actualReturnTime || null;
+                    const effClosingSrc = presenceAudit?.closingSource || mission.closingSource || null;
+                    const effPlannedRet = presenceAudit?.plannedReturnTime || mission.plannedReturnTime || null;
+                    const isAutoGps = effClosingSrc === 'auto_gps_geofence' || effClosingSrc === 'gps_geofence' || effClosingSrc === 'gps_consensus';
+                    return (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' }}>
+                          <strong className="t-val text-green">
+                            {effActualRet || mission.returnTimeEstimated || '--:--'}
+                          </strong>
+                          {effActualEnd && effPlannedRet && effPlannedRet !== (effActualRet || mission.returnTimeEstimated) && (
+                            <span style={{ fontSize: '0.72rem', color: '#94a3b8', textDecoration: 'line-through' }} title="Horário original previsto na criação da missão">
+                              {effPlannedRet}
+                            </span>
+                          )}
+                        </div>
+                        <small style={{ color: effActualEnd ? (isAutoGps ? '#38bdf8' : '#34d399') : undefined, fontWeight: effActualEnd ? 600 : undefined }}>
+                          {effActualEnd
+                            ? (isAutoGps
+                              ? `🛰️ Ajustado pelo GPS (saída ${effActualEnd})`
+                              : `✅ Auditoria ADM (saída ${effActualEnd})`)
+                            : 'Finalização automática no horário'}
+                        </small>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
+
+              {/* AVISO EXPLÍCITO DE HORÁRIO AJUSTADO AUTOMATICAMENTE PELO GPS OU AUDITORIA ADM */}
+              {(() => {
+                const effActualEnd = presenceAudit?.actualEventEndTime || mission.actualEventEndTime || null;
+                const effActualRet = presenceAudit?.actualReturnTime || mission.actualReturnTime || mission.returnTimeEstimated || null;
+                const effPlannedEnd = presenceAudit?.plannedEventEndTime || mission.plannedEventEndTime || null;
+                const effPlannedRet = presenceAudit?.plannedReturnTime || mission.plannedReturnTime || null;
+                const effClosingSrc = presenceAudit?.closingSource || mission.closingSource || null;
+                if (!effActualEnd) return null;
+                const isAutoGps = effClosingSrc === 'auto_gps_geofence' || effClosingSrc === 'gps_geofence' || effClosingSrc === 'gps_consensus';
+                return (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      background: isAutoGps ? 'rgba(14, 165, 233, 0.12)' : 'rgba(16, 185, 129, 0.12)',
+                      border: isAutoGps ? '1px solid rgba(56, 189, 248, 0.42)' : '1px solid rgba(16, 185, 129, 0.42)',
+                      color: isAutoGps ? '#e0f2fe' : '#d1fae5',
+                      fontSize: '0.8rem',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    <strong style={{ display: 'block', color: isAutoGps ? '#38bdf8' : '#34d399', marginBottom: '4px' }}>
+                      {isAutoGps
+                        ? '🛰️ Horário de Encerramento Ajustado Automaticamente pelo Sistema (GPS)'
+                        : '✅ Horário de Encerramento Ajustado via Auditoria Administrativa'}
+                    </strong>
+                    <div>
+                      {effPlannedEnd && (
+                        <>
+                          Horário original previsto:{' '}
+                          <span style={{ textDecoration: 'line-through', color: '#94a3b8' }}>
+                            {effPlannedEnd}{effPlannedRet ? ` (retorno ${effPlannedRet})` : ''}
+                          </span>
+                          {' → '}
+                        </>
+                      )}
+                      Horário real contabilizado:{' '}
+                      <strong style={{ color: '#f8fafc' }}>
+                        {effActualEnd}{effActualRet ? ` (retorno ${effActualRet})` : ''}
+                      </strong>
+                    </div>
+                    <small style={{ display: 'block', marginTop: '3px', color: '#94a3b8' }}>
+                      As horas extras desta missão estão sendo contabilizadas pelo horário corrigido acima (o horário original foi preservado para histórico). Em caso de divergência, solicite auditoria ao Administrador.
+                    </small>
+                  </div>
+                );
+              })()}
 
               {/* BANNER / BADGE INFORMATIVO DE HORÁRIO SUGERIDO DE SAÍDA */}
               {detailEventStartTime ? (
@@ -1527,8 +1612,8 @@ export default function MissionDetailModal({
                       </div>
                     )}
 
-                    {/* Alerta de Divergência para Decisão Manual do Admin */}
-                    {(presenceAudit.earlyDepartureAlert || presenceAudit.signalDropAlert || presenceAudit.offSiteCheckoutAlert) && (
+                    {/* Alerta de Divergência (exibido somente se o sistema ainda não auto-ajustou ou se há sinal/checkout suspeito pendente) */}
+                    {!(presenceAudit.actualEventEndTime || mission.actualEventEndTime) && (presenceAudit.earlyDepartureAlert || presenceAudit.signalDropAlert || presenceAudit.offSiteCheckoutAlert) && (
                       <div
                         style={{
                           padding: '10px 12px',
@@ -1714,10 +1799,10 @@ export default function MissionDetailModal({
                     >
                       <div style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
                         <strong style={{ color: '#38bdf8', display: 'block', marginBottom: '2px' }}>
-                          ⏱️ Homologar / Corrigir Horário Real de Saída do Evento
+                          ⏱️ Auditoria / Ajuste Manual do Administrador (em caso de contestação)
                         </strong>
                         <span style={{ color: '#94a3b8' }}>
-                          Define o término real no local e recalcula automaticamente as horas extras da equipe.
+                          O sistema ajusta automaticamente pelo GPS. Use este controle apenas se houver reclamação ou necessidade de revisão administrativa.
                         </span>
                       </div>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

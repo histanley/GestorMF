@@ -879,6 +879,8 @@ if ($method === 'GET') {
             'mealAllowanceNotes' => $m['meal_allowance_notes'] ?? null,
             'version' => (int) ($m['version'] ?? 1),
             'presenceRadiusM' => isset($m['presence_radius_m']) && $m['presence_radius_m'] ? (int) $m['presence_radius_m'] : 400,
+            'plannedEventEndTime' => $m['planned_event_end_time'] ?? null,
+            'plannedReturnTime' => $m['planned_return_time'] ?? null,
             'actualEventEndTime' => $m['actual_event_end_time'] ?? null,
             'actualReturnTime' => $m['actual_return_time'] ?? null,
             'closingSource' => $m['closing_source'] ?? null,
@@ -1441,9 +1443,18 @@ if ($method === 'POST' && $action === 'homologate_end_time') {
     $actualReturnTime = sprintf('%02d:%02d', intdiv($totalRetMin, 60), $totalRetMin % 60);
     $nowBv = presenceNowBv(0);
 
+    $origEventEnd = !empty($mRow['planned_event_end_time'])
+        ? $mRow['planned_event_end_time']
+        : ($audit['plannedEventEndTime'] ?? ($mRow['event_end_time'] ?? null));
+    $origReturn = !empty($mRow['planned_return_time'])
+        ? $mRow['planned_return_time']
+        : ($audit['plannedReturnTime'] ?? ($mRow['return_time_estimated'] ?? null));
+
     $stmtUp = $db->prepare("
         UPDATE missions
-        SET actual_event_end_time = ?,
+        SET planned_event_end_time = COALESCE(planned_event_end_time, ?),
+            planned_return_time = COALESCE(planned_return_time, ?),
+            actual_event_end_time = ?,
             actual_return_time = ?,
             closing_source = ?,
             closing_homologated_at = ?,
@@ -1455,6 +1466,8 @@ if ($method === 'POST' && $action === 'homologate_end_time') {
         WHERE id = ?
     ");
     $stmtUp->execute([
+        $origEventEnd,
+        $origReturn,
         $actualEventEnd,
         $actualReturnTime,
         $source,
