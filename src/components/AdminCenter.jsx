@@ -36,6 +36,14 @@ import {
   List,
   Kanban,
   Scale,
+  FileText,
+  ShoppingBag,
+  Receipt,
+  Wallet,
+  Building2,
+  TrendingUp,
+  ArrowUpRight,
+  Layers,
 } from 'lucide-react';
 import TeamPayoutsDashboard from './TeamPayoutsDashboard';
 import TeamPerformanceRanking from './TeamPerformanceRanking';
@@ -45,7 +53,7 @@ import RejectPostProductionModal from './RejectPostProductionModal';
 import { confirmDialog, alertDialog } from '../utils/dialog';
 import { getMissionCode } from '../utils/geo';
 import { clearPostProductionNotification } from '../utils/notifications';
-import { apiRequest, apiGetPayouts, apiGetSalaryAdvances, apiHomologateMissionEndTime } from '../utils/api';
+import { apiRequest, apiGetPayouts, apiGetSalaryAdvances, apiHomologateMissionEndTime, apiGetMegaPrintData } from '../utils/api';
 import {
   PAYROLL_CARRYOVER_START_MONTH,
   getDefaultFinancialMonthKey,
@@ -58,12 +66,17 @@ import {
   getMissionEditorsDeliveryMap,
   formatDeliveryDateTimeBR,
 } from '../utils/postProduction';
+import './AdminExecutiveHub.css';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return '';
   const parts = String(dateStr).split('-');
   if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
   return dateStr;
+}
+
+function formatBRL(value) {
+  return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 export default function AdminCenter({
@@ -81,6 +94,7 @@ export default function AdminCenter({
   onEditMission = null,
   reloadServerMissions = null,
   onNavigateTab = null,
+  onOpenCommercial = null,
   initialSubTab = null,
   onConsumeInitialSubTab = null,
 }) {
@@ -88,6 +102,11 @@ export default function AdminCenter({
   const [rentalsList, setRentalsList] = useState(initialRentals);
   const [manualOverrideNotes, setManualOverrideNotes] = useState({});
   const [homologatingMissionId, setHomologatingMissionId] = useState(null);
+  const [commercialData, setCommercialData] = useState({
+    megaprint: { quotes: [], sales: [] },
+    megafilmes: { quotes: [], sales: [] },
+  });
+  const [isLoadingCommercial, setIsLoadingCommercial] = useState(false);
 
   useEffect(() => {
     if (Array.isArray(initialRentals) && initialRentals.length > 0) {
@@ -539,9 +558,19 @@ export default function AdminCenter({
     let overdue = 0;
     let dueToday = 0;
     let active = 0;
+    let totalRevenue = 0;
+    let totalReceivable = 0;
 
     (rentalsList || []).forEach((r) => {
-      if (!r || r.status === 'returned' || r.status === 'cancelled') return;
+      if (!r || r.status === 'cancelled') return;
+      const total = Number(r.totalAmount) || 0;
+      const paid = r.paymentStatus === 'Pago'
+        ? (Number(r.paidAmount) > 0 ? Number(r.paidAmount) : total)
+        : (Number(r.paidAmount) || 0);
+      totalRevenue += total;
+      totalReceivable += Math.max(0, total - paid);
+
+      if (r.status === 'returned') return;
       active++;
       if (r.status === 'overdue' || (r.endDate && r.endDate < todayStr)) {
         overdue++;
@@ -550,8 +579,97 @@ export default function AdminCenter({
       }
     });
 
-    return { overdue, dueToday, active, totalAlerts: overdue + dueToday };
+    return {
+      overdue,
+      dueToday,
+      active,
+      totalAlerts: overdue + dueToday,
+      totalRevenue: Number(totalRevenue.toFixed(2)),
+      totalReceivable: Number(totalReceivable.toFixed(2)),
+    };
   }, [rentalsList]);
+
+  useEffect(() => {
+    let active = true;
+    setIsLoadingCommercial(true);
+    Promise.all([
+      apiGetMegaPrintData('megaprint').catch(() => null),
+      apiGetMegaPrintData('megafilmes').catch(() => null),
+    ])
+      .then(([mpRes, mfRes]) => {
+        if (!active) return;
+        setCommercialData({
+          megaprint: {
+            quotes: mpRes?.success && Array.isArray(mpRes.quotes) ? mpRes.quotes : [],
+            sales: mpRes?.success && Array.isArray(mpRes.sales) ? mpRes.sales : [],
+          },
+          megafilmes: {
+            quotes: mfRes?.success && Array.isArray(mfRes.quotes) ? mfRes.quotes : [],
+            sales: mfRes?.success && Array.isArray(mfRes.sales) ? mfRes.sales : [],
+          },
+        });
+      })
+      .finally(() => {
+        if (active) setIsLoadingCommercial(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const commercialStats = useMemo(() => {
+    const summarizeCompany = (quotes = [], sales = []) => {
+      const pendingQuotes = quotes.filter((q) => {
+        const st = String(q.status || 'Pendente').trim().toLowerCase();
+        return st !== 'aprovado' && st !== 'recusado' && st !== 'cancelado' && st !== 'vencido';
+      });
+      const pendingQuotesTotal = pendingQuotes.reduce((acc, q) => acc + (Number(q.total) || 0), 0);
+
+      const validSales = sales.filter((s) => {
+        const ps = String(s.production_status || s.productionStatus || '').trim().toLowerCase();
+        const py = String(s.payment_status || s.paymentStatus || '').trim().toLowerCase();
+        return ps !== 'cancelado' && py !== 'cancelado';
+      });
+      const activeOrders = validSales.filter((s) => {
+        const ps = String(s.production_status || s.productionStatus || 'Em Produção').trim().toLowerCase();
+        return ps !== 'entregue' && ps !== 'concluído' && ps !== 'concluido' && ps !== 'finalizado';
+      });
+
+      let totalRevenue = 0;
+      let totalReceived = 0;
+      validSales.forEach((s) => {
+        const t = Number(s.total) || 0;
+        const py = String(s.payment_status || s.paymentStatus || '').trim().toLowerCase();
+        const p = py === 'pago' ? (Number(s.paid_amount ?? s.paidAmount) > 0 ? Number(s.paid_amount ?? s.paidAmount) : t) : (Number(s.paid_amount ?? s.paidAmount) || 0);
+        totalRevenue += t;
+        totalReceived += Math.min(t, p);
+      });
+
+      return {
+        quotesCount: quotes.length,
+        pendingQuotesCount: pendingQuotes.length,
+        pendingQuotesTotal: Number(pendingQuotesTotal.toFixed(2)),
+        pendingQuotesList: pendingQuotes.slice(0, 5),
+        salesCount: validSales.length,
+        activeOrdersCount: activeOrders.length,
+        activeOrdersList: activeOrders.slice(0, 5),
+        totalRevenue: Number(totalRevenue.toFixed(2)),
+        totalReceived: Number(totalReceived.toFixed(2)),
+        totalReceivable: Number(Math.max(0, totalRevenue - totalReceived).toFixed(2)),
+      };
+    };
+
+    const mp = summarizeCompany(commercialData.megaprint.quotes, commercialData.megaprint.sales);
+    const mf = summarizeCompany(commercialData.megafilmes.quotes, commercialData.megafilmes.sales);
+
+    return {
+      megaprint: mp,
+      megafilmes: mf,
+      totalPendingQuotes: mp.pendingQuotesCount + mf.pendingQuotesCount,
+      totalPendingQuotesValue: Number((mp.pendingQuotesTotal + mf.pendingQuotesTotal).toFixed(2)),
+      totalActiveOrders: mp.activeOrdersCount + mf.activeOrdersCount,
+      totalRevenue: Number((mp.totalRevenue + mf.totalRevenue).toFixed(2)),
+      totalReceivable: Number((mp.totalReceivable + mf.totalReceivable).toFixed(2)),
+    };
+  }, [commercialData]);
 
   const computedReserveVehicles = useMemo(() => {
     if (Array.isArray(reserveAlertVehicles) && reserveAlertVehicles.length > 0) {
@@ -612,26 +730,71 @@ export default function AdminCenter({
     const activeAdvances = advancesByMonth[defaultPayrollMonthKey] || [];
     let pendingCount = 0;
     let paidCount = 0;
+    let totalRemainingToPay = 0;
+    let totalPaidMonth = 0;
+    let totalNetMonth = 0;
+
     (members || []).forEach((mem) => {
       const memAdvances = activeAdvances.filter((a) => String(a.memberId) === String(mem.id));
       const fin = computeCollaboratorFinancialData(mem, missions, defaultPayrollMonthKey, activeClosures, memAdvances, {
         closuresByMonth,
         advancesByMonth,
       });
+      const paidAmt = Number(fin.summary.paidAmount || 0);
+      const remAmt = Number(fin.summary.remainingBalance || 0);
+      const netAmt = Number(fin.summary.netTotal || 0);
+      totalPaidMonth += paidAmt;
+      totalNetMonth += Math.max(0, netAmt);
       if (fin.summary.isPaid) {
         paidCount++;
-      } else if ((fin.summary.netTotal || 0) > 0 || (fin.summary.grossTotal || 0) > 0) {
+      } else if (remAmt > 0.01) {
         pendingCount++;
+        totalRemainingToPay += remAmt;
       }
     });
-    return { pendingCount, paidCount };
+
+    const totalAdvancesAmount = activeAdvances.reduce((acc, a) => acc + (Number(a.amount) || 0), 0);
+
+    let pendingExpensesCount = 0;
+    let totalExpensesAmount = 0;
+    (missions || []).forEach((m) => {
+      const sum = m.expensesSummary;
+      if (sum) {
+        pendingExpensesCount += Number(sum.pendingCount || 0);
+        totalExpensesAmount += Number(sum.totalAmount || 0);
+      } else if (Array.isArray(m.missionExpenses)) {
+        m.missionExpenses.forEach((e) => {
+          totalExpensesAmount += Number(e.amount || 0);
+          if (String(e.status || 'PENDING').toUpperCase() === 'PENDING') {
+            pendingExpensesCount++;
+          }
+        });
+      }
+    });
+
+    return {
+      pendingCount,
+      paidCount,
+      totalRemainingToPay: Number(totalRemainingToPay.toFixed(2)),
+      totalPaidMonth: Number(totalPaidMonth.toFixed(2)),
+      totalNetMonth: Number(totalNetMonth.toFixed(2)),
+      advancesCount: activeAdvances.length,
+      totalAdvancesAmount: Number(totalAdvancesAmount.toFixed(2)),
+      pendingExpensesCount,
+      totalExpensesAmount: Number(totalExpensesAmount.toFixed(2)),
+    };
   }, [members, missions, closures, closuresByMonth, advancesByMonth, defaultPayrollMonthKey]);
 
   const activeFieldMissions = useMemo(() => {
     return (missions || []).filter((m) => {
       const s = m.missionStatus;
-      return s === 'Em Deslocamento' || s === 'Em Execução' || s === 'Em Rota';
+      return s === 'Em Deslocamento' || s === 'Em Execução' || s === 'Em Rota' || s === 'Em Preparo';
     });
+  }, [missions]);
+
+  const scheduledTodayMissionsCount = useMemo(() => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    return (missions || []).filter((m) => m.date === todayStr && m.missionStatus === 'Agendada').length;
   }, [missions]);
 
   // Ações de Fácil Acesso ao Clicar nos Cards de Topo
@@ -959,285 +1122,350 @@ export default function AdminCenter({
   return (
     <div className="admin-center-container">
       {/* ============================================================== */}
-      {/* 1. CABEÇALHO DA CENTRAL DO ADMINISTRADOR                       */}
+      {/* 1. MENU DE NAVEGAÇÃO SUPERIOR (ACIMA DO PAINEL DE GESTÃO)      */}
       {/* ============================================================== */}
-      <div className="admin-center-header">
-        <div className="ach-header-watermark" aria-hidden="true">
-          <Scale size={156} strokeWidth={1.35} />
-        </div>
-        <div className="ach-left">
-          <div className="ach-badge">
-            <ShieldCheck size={14} /> CENTRAL ADMINISTRATIVA &amp; DIRETORIA
-          </div>
-          <h1 className="ach-title">Painel de Gestão &amp; Decisão</h1>
-          <p className="ach-desc">
-            Central unificada para aprovação de materiais de pós-produção, horas extras de campo, apuração de diárias e inteligência de performance.
-          </p>
-        </div>
-
-        {/* Mini KPI Cards de Topo: Informações Críticas com Acesso Fácil */}
-        <div className="ach-kpi-strip">
-          {/* CARD 1: APROVAÇÕES PENDENTES */}
-          <div
-            className={`ach-kpi-card ${totalPendingApprovals > 0 ? 'kpi-warn-pulse' : ''} ${adminTab === 'approvals_pp' || adminTab === 'approvals_hours' ? 'is-active-tab' : ''}`}
-            onClick={handleGoToApprovals}
-            title="Clique para ir direto às aprovações da diretoria"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleGoToApprovals()}
-          >
-            <div className="ach-kpi-head">
-              <div className="ach-kpi-icon text-amber">
-                <Clock size={14} />
-              </div>
-              <span className="ach-kpi-lbl">Aprovações Pendentes</span>
-            </div>
-            <div className="ach-kpi-mid-row">
-              <span className="ach-kpi-num">{totalPendingApprovals}</span>
-              {totalPendingApprovals > 0 ? (
-                <span className="ach-kpi-tag tag-warning">Decisão</span>
-              ) : (
-                <span className="ach-kpi-tag tag-success">Em Dia</span>
-              )}
-            </div>
-            <div className="ach-kpi-sub">
-              {pendingEditions.length} Pós-Produção • {pendingRequests.length} Horas Extras
-            </div>
-          </div>
-
-          {/* CARD 2: PRAZOS DE EDIÇÃO */}
-          <div
-            className={`ach-kpi-card ${editionDeadlinesStats.overdue > 0 ? 'kpi-danger-pulse' : (editionDeadlinesStats.dueToday > 0 ? 'kpi-warn-pulse' : 'kpi-success-subtle')} ${adminTab === 'approvals_pp' ? 'is-active-tab' : ''}`}
-            onClick={handleGoToDeadlines}
-            title="Clique para verificar os prazos de entrega dos editores"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleGoToDeadlines()}
-          >
-            <div className="ach-kpi-head">
-              <div className={`ach-kpi-icon ${editionDeadlinesStats.overdue > 0 ? 'text-rose' : (editionDeadlinesStats.dueToday > 0 ? 'text-amber' : 'text-emerald')}`}>
-                {editionDeadlinesStats.overdue > 0 ? <AlertTriangle size={14} /> : <Film size={14} />}
-              </div>
-              <span className="ach-kpi-lbl">Prazos de Edição</span>
-            </div>
-            <div className="ach-kpi-mid-row">
-              <span className={`ach-kpi-num ${editionDeadlinesStats.overdue > 0 ? 'text-rose' : (editionDeadlinesStats.dueToday > 0 ? 'text-amber' : 'text-emerald')}`}>
-                {editionDeadlinesStats.overdue > 0
-                  ? editionDeadlinesStats.overdue
-                  : (editionDeadlinesStats.dueToday > 0 ? editionDeadlinesStats.dueToday : 0)}
-              </span>
-              {editionDeadlinesStats.overdue > 0 ? (
-                <span className="ach-kpi-tag tag-danger">Atraso</span>
-              ) : editionDeadlinesStats.dueToday > 0 ? (
-                <span className="ach-kpi-tag tag-warning">Vence Hoje</span>
-              ) : (
-                <span className="ach-kpi-tag tag-success">No Prazo</span>
-              )}
-            </div>
-            <div className="ach-kpi-sub">
-              {editionDeadlinesStats.overdue > 0
-                ? `${editionDeadlinesStats.overdue} ${editionDeadlinesStats.overdue === 1 ? 'edição expirada' : 'edições expiradas'}`
-                : (editionDeadlinesStats.dueToday > 0
-                  ? `${editionDeadlinesStats.dueToday} ${editionDeadlinesStats.dueToday === 1 ? 'entrega prevista hoje' : 'entregas previstas hoje'}`
-                  : `${editionDeadlinesStats.inProgress} em produção • Em dia`)}
-            </div>
-          </div>
-
-          {/* CARD 3: ALUGUÉIS & DEVOLUÇÕES */}
-          <div
-            className={`ach-kpi-card ${rentalStats.overdue > 0 ? 'kpi-danger-pulse' : (rentalStats.dueToday > 0 ? 'kpi-warn-pulse' : '')} ${adminTab === 'rentals' ? 'is-active-tab' : ''}`}
-            onClick={handleGoToRentals}
-            title="Clique para acessar o módulo de Aluguel & Equipamentos"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleGoToRentals()}
-          >
-            <div className="ach-kpi-head">
-              <div className={`ach-kpi-icon ${rentalStats.overdue > 0 ? 'text-rose' : (rentalStats.dueToday > 0 ? 'text-amber' : 'text-cyan')}`}>
-                <Camera size={14} />
-              </div>
-              <span className="ach-kpi-lbl">Aluguéis &amp; Devoluções</span>
-            </div>
-            <div className="ach-kpi-mid-row">
-              <span className={`ach-kpi-num ${rentalStats.totalAlerts > 0 ? 'text-rose' : 'text-cyan'}`}>
-                {rentalStats.totalAlerts > 0 ? rentalStats.totalAlerts : rentalStats.active}
-              </span>
-              {rentalStats.overdue > 0 ? (
-                <span className="ach-kpi-tag tag-danger">Atraso</span>
-              ) : rentalStats.dueToday > 0 ? (
-                <span className="ach-kpi-tag tag-warning">Hoje</span>
-              ) : rentalStats.active > 0 ? (
-                <span className="ach-kpi-tag tag-info">Ativos</span>
-              ) : (
-                <span className="ach-kpi-tag tag-success">Livre</span>
-              )}
-            </div>
-            <div className="ach-kpi-sub">
-              {rentalStats.totalAlerts > 0
-                ? `${rentalStats.overdue} atrasada(s) • ${rentalStats.dueToday} hoje`
-                : (rentalStats.active > 0
-                  ? `${rentalStats.active} ${rentalStats.active === 1 ? 'locação em andamento' : 'locações em andamento'}`
-                  : 'Nenhum equipamento alugado')}
-            </div>
-          </div>
-
-          {/* CARD 4: FROTA & COMBUSTÍVEL CRÍTICO */}
-          <div
-            className={`ach-kpi-card ${computedReserveVehicles.length > 0 ? 'kpi-danger-pulse' : 'kpi-success-subtle'}`}
-            onClick={handleGoToFleet}
-            title="Clique para gerenciar viaturas e autorizar abastecimentos"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleGoToFleet()}
-          >
-            <div className="ach-kpi-head">
-              <div className={`ach-kpi-icon ${computedReserveVehicles.length > 0 ? 'text-rose' : 'text-emerald'}`}>
-                <Car size={14} />
-              </div>
-              <span className="ach-kpi-lbl">Frota &amp; Combustível</span>
-            </div>
-            <div className="ach-kpi-mid-row">
-              <span className={`ach-kpi-num ${computedReserveVehicles.length > 0 ? 'text-rose' : 'text-emerald'}`}>
-                {computedReserveVehicles.length > 0 ? computedReserveVehicles.length : vehicles.length}
-              </span>
-              {computedReserveVehicles.length > 0 ? (
-                <span className="ach-kpi-tag tag-danger">Reserva</span>
-              ) : (
-                <span className="ach-kpi-tag tag-success">OK</span>
-              )}
-            </div>
-            <div className="ach-kpi-sub">
-              {computedReserveVehicles.length > 0
-                ? 'Atenção ao abastecimento urgente'
-                : `${vehicles.length} viaturas • Nível regular`}
-            </div>
-          </div>
-
-          {/* CARD 5: FECHAMENTO & SALDO DA FOLHA */}
-          <div
-            className={`ach-kpi-card ${payoutsStats.pendingCount > 0 ? 'kpi-warn-pulse' : 'kpi-success-subtle'} ${adminTab === 'payouts' ? 'is-active-tab' : ''}`}
-            onClick={handleGoToPayouts}
-            title="Clique para ir ao Fechamento Financeiro e Folha de Pagamento"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
-          >
-            <div className="ach-kpi-head">
-              <div className="ach-kpi-icon text-emerald">
-                <DollarSign size={14} />
-              </div>
-              <span className="ach-kpi-lbl">Fechamento do Mês</span>
-            </div>
-            <div className="ach-kpi-mid-row">
-              <span className={`ach-kpi-num ${payoutsStats.pendingCount > 0 ? 'text-amber' : 'text-emerald'}`}>
-                {payoutsStats.pendingCount > 0 ? payoutsStats.pendingCount : 0}
-              </span>
-              {payoutsStats.pendingCount > 0 ? (
-                <span className="ach-kpi-tag tag-warning">A Quitar</span>
-              ) : (
-                <span className="ach-kpi-tag tag-success">100% Pago</span>
-              )}
-            </div>
-            <div className="ach-kpi-sub">
-              {payoutsStats.pendingCount > 0
-                ? `${payoutsStats.pendingCount} pendentes • Quitação dia 05`
-                : 'Folha do mês 100% quitada'}
-            </div>
-          </div>
-
-          {/* CARD 6: MISSÕES EM CAMPO AGORA */}
-          <div
-            className="ach-kpi-card"
-            onClick={handleGoToField}
-            title="Clique para acompanhar equipes e missões em campo"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && handleGoToField()}
-          >
-            <div className="ach-kpi-head">
-              <div className="ach-kpi-icon text-gold">
-                <Compass size={14} />
-              </div>
-              <span className="ach-kpi-lbl">Missões em Campo</span>
-            </div>
-            <div className="ach-kpi-mid-row">
-              <span className="ach-kpi-num text-gold">{activeFieldMissions.length}</span>
-              {activeFieldMissions.length > 0 ? (
-                <span className="ach-kpi-tag tag-info">Em Campo</span>
-              ) : (
-                <span className="ach-kpi-tag tag-success">Base</span>
-              )}
-            </div>
-            <div className="ach-kpi-sub">
-              {activeFieldMissions.length > 0
-                ? `${activeFieldMissions.length} ${activeFieldMissions.length === 1 ? 'equipe em campo' : 'equipes em campo'}`
-                : 'Todas as equipes na base'}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* 2. BARRA DE NAVEGAÇÃO DE SUB-ABAS DA CENTRAL                   */}
-      {/* ============================================================== */}
-      <div className="admin-center-tabs-bar" style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
-        <div className="admin-center-tabs-group" style={{ margin: '0 auto' }}>
+      <nav className="ac-top-nav-shell" aria-label="Menu da Central do Administrador">
+        <div className="ac-top-nav-pills">
           <button
             type="button"
-            className={`ac-tab-btn ${adminTab === 'approvals_pp' ? 'is-active' : ''}`}
+            className={`ac-top-nav-btn ${adminTab === 'approvals_pp' ? 'is-active' : ''}`}
             onClick={() => setAdminTab('approvals_pp')}
           >
-            <Film size={16} />
-            <span>Aprovações de Pós-Produção</span>
+            <Film size={15} />
+            <span>Pós-Produção</span>
             {pendingEditions.length > 0 && (
-              <span className="ac-tab-count-badge badge-pending-pulse">
-                {pendingEditions.length}
-              </span>
+              <span className="ac-top-nav-badge">{pendingEditions.length}</span>
             )}
           </button>
 
           <button
             type="button"
-            className={`ac-tab-btn ${adminTab === 'approvals_hours' ? 'is-active' : ''}`}
+            className={`ac-top-nav-btn ${adminTab === 'approvals_hours' ? 'is-active' : ''}`}
             onClick={() => setAdminTab('approvals_hours')}
           >
-            <Clock size={16} />
-            <span>Aprovações de Horas Extras</span>
+            <Clock size={15} />
+            <span>Horas Extras</span>
             {pendingRequests.length > 0 && (
-              <span className="ac-tab-count-badge badge-pending">
-                {pendingRequests.length}
+              <span className="ac-top-nav-badge">{pendingRequests.length}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`ac-top-nav-btn is-commercial ${adminTab === 'commercial' ? 'is-active' : ''}`}
+            onClick={() => setAdminTab('commercial')}
+          >
+            <Briefcase size={15} />
+            <span>Comercial (Print &amp; Filmes)</span>
+            {(commercialStats.totalActiveOrders + commercialStats.totalPendingQuotes) > 0 && (
+              <span className="ac-top-nav-badge">
+                {commercialStats.totalActiveOrders + commercialStats.totalPendingQuotes}
               </span>
             )}
           </button>
 
           <button
             type="button"
-            className={`ac-tab-btn ${adminTab === 'payouts' ? 'is-active' : ''}`}
+            className={`ac-top-nav-btn ${adminTab === 'payouts' ? 'is-active' : ''}`}
             onClick={() => setAdminTab('payouts')}
           >
-            <DollarSign size={16} />
-            <span>Diárias &amp; Fechamento Financeiro</span>
+            <DollarSign size={15} />
+            <span>Financeiro, Vales &amp; Diárias</span>
+            {payoutsStats.pendingCount > 0 && (
+              <span className="ac-top-nav-badge">{payoutsStats.pendingCount}</span>
+            )}
           </button>
 
           <button
             type="button"
-            className={`ac-tab-btn ${adminTab === 'ranking' ? 'is-active' : ''}`}
-            onClick={() => setAdminTab('ranking')}
-          >
-            <Trophy size={16} />
-            <span>Inteligência &amp; Ranking</span>
-          </button>
-
-          <button
-            type="button"
-            className={`ac-tab-btn ${adminTab === 'rentals' ? 'is-active' : ''}`}
+            className={`ac-top-nav-btn ${adminTab === 'rentals' ? 'is-active' : ''}`}
             onClick={() => setAdminTab('rentals')}
           >
-            <Camera size={16} />
-            <span>Aluguel &amp; Equipamentos</span>
+            <Camera size={15} />
+            <span>Aluguéis &amp; Acervo</span>
+            {rentalStats.totalAlerts > 0 && (
+              <span className="ac-top-nav-badge">{rentalStats.totalAlerts}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`ac-top-nav-btn ${adminTab === 'ranking' ? 'is-active' : ''}`}
+            onClick={() => setAdminTab('ranking')}
+          >
+            <Trophy size={15} />
+            <span>Inteligência &amp; Ranking</span>
           </button>
         </div>
-      </div>
+      </nav>
+
+      {/* ============================================================== */}
+      {/* 2. PAINEL DE GESTÃO & DECISÃO 360° (VISÃO CENTRALIZADA)        */}
+      {/* ============================================================== */}
+      <section className="ac-exec-hero">
+        <div className="ac-exec-hero-watermark" aria-hidden="true">
+          <Scale size={170} strokeWidth={1.3} />
+        </div>
+
+        <div className="ac-exec-hero-top">
+          <div>
+            <div className="ac-exec-hero-eyebrow">
+              <ShieldCheck size={13} /> CENTRAL EXECUTIVA 360° • DIRETORIA
+            </div>
+            <h1 className="ac-exec-hero-title">Painel de Gestão &amp; Decisão</h1>
+            <p className="ac-exec-hero-sub">
+              Visão integral de aprovações, missões em campo, comercial (Mega Print &amp; MegaFilmes), aluguéis, folha, vales e despesas.
+            </p>
+          </div>
+
+          <div className="ac-exec-quick-summary">
+            <div className="ac-exec-summary-chip" title="Receita somada (Vendas Mega Print + MegaFilmes + Aluguéis)">
+              <TrendingUp size={14} style={{ color: '#34d399' }} />
+              <span>Receita Grupo:</span>
+              <strong>{formatBRL(commercialStats.totalRevenue + rentalStats.totalRevenue)}</strong>
+            </div>
+            <div className="ac-exec-summary-chip" title="Total líquido pendente de quitação para a equipe">
+              <Wallet size={14} style={{ color: '#fbbf24' }} />
+              <span>Folha a Quitar:</span>
+              <strong style={{ color: payoutsStats.totalRemainingToPay > 0 ? '#fbbf24' : '#34d399' }}>
+                {formatBRL(payoutsStats.totalRemainingToPay)}
+              </strong>
+            </div>
+          </div>
+        </div>
+
+        {/* FAIXA 1: OPERAÇÃO, APROVAÇÕES, MISSÕES & ALUGUÉIS */}
+        <div className="ac-exec-band">
+          <div className="ac-exec-band-label">
+            <span>Operação, Missões &amp; Pendências de Decisão</span>
+          </div>
+          <div className="ac-exec-grid-4">
+            {/* 1. APROVAÇÕES PENDENTES */}
+            <div
+              className={`ac-exec-card accent-amber ${adminTab === 'approvals_pp' || adminTab === 'approvals_hours' ? 'is-active-tab' : ''}`}
+              onClick={handleGoToApprovals}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleGoToApprovals()}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#fbbf24' }}><Clock size={14} /></span>
+                  <span className="ac-exec-card-label">Aprovações Pendentes</span>
+                </div>
+                <span className={`ac-exec-card-pill ${totalPendingApprovals > 0 ? 'is-warning' : 'is-success'}`}>
+                  {totalPendingApprovals > 0 ? 'Decisão' : 'Em Dia'}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val">{totalPendingApprovals}</span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>{pendingEditions.length} Pós-Produção • {pendingRequests.length} Horas Extras</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+
+            {/* 2. PRAZOS DE EDIÇÃO */}
+            <div
+              className={`ac-exec-card ${editionDeadlinesStats.overdue > 0 ? 'accent-rose' : 'accent-emerald'}`}
+              onClick={handleGoToDeadlines}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleGoToDeadlines()}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: editionDeadlinesStats.overdue > 0 ? '#fb7185' : '#34d399' }}>
+                    {editionDeadlinesStats.overdue > 0 ? <AlertTriangle size={14} /> : <Film size={14} />}
+                  </span>
+                  <span className="ac-exec-card-label">Prazos de Pós-Produção</span>
+                </div>
+                <span className={`ac-exec-card-pill ${editionDeadlinesStats.overdue > 0 ? 'is-danger' : (editionDeadlinesStats.dueToday > 0 ? 'is-warning' : 'is-success')}`}>
+                  {editionDeadlinesStats.overdue > 0 ? 'Atraso' : (editionDeadlinesStats.dueToday > 0 ? 'Hoje' : 'No Prazo')}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val" style={{ color: editionDeadlinesStats.overdue > 0 ? '#fb7185' : undefined }}>
+                  {editionDeadlinesStats.overdue > 0 ? editionDeadlinesStats.overdue : editionDeadlinesStats.inProgress}
+                </span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>{editionDeadlinesStats.overdue} expirada(s) • {editionDeadlinesStats.inProgress} em edição</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+
+            {/* 3. MISSÕES & FROTA */}
+            <div
+              className={`ac-exec-card ${computedReserveVehicles.length > 0 ? 'accent-rose' : 'accent-cyan'}`}
+              onClick={handleGoToField}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleGoToField()}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#38bdf8' }}><Compass size={14} /></span>
+                  <span className="ac-exec-card-label">Missões &amp; Frota</span>
+                </div>
+                <span className={`ac-exec-card-pill ${computedReserveVehicles.length > 0 ? 'is-danger' : (activeFieldMissions.length > 0 ? 'is-info' : 'is-success')}`}>
+                  {computedReserveVehicles.length > 0 ? `${computedReserveVehicles.length} Reserva` : (activeFieldMissions.length > 0 ? 'Em Campo' : 'Base')}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val">{activeFieldMissions.length}</span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>{scheduledTodayMissionsCount} agendada(s) hoje • {vehicles.length} viaturas</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+
+            {/* 4. ALUGUÉIS & DEVOLUÇÕES */}
+            <div
+              className={`ac-exec-card ${rentalStats.overdue > 0 ? 'accent-rose' : 'accent-cyan'} ${adminTab === 'rentals' ? 'is-active-tab' : ''}`}
+              onClick={handleGoToRentals}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleGoToRentals()}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#22d3ee' }}><Camera size={14} /></span>
+                  <span className="ac-exec-card-label">Aluguéis &amp; Devoluções</span>
+                </div>
+                <span className={`ac-exec-card-pill ${rentalStats.overdue > 0 ? 'is-danger' : (rentalStats.dueToday > 0 ? 'is-warning' : (rentalStats.active > 0 ? 'is-info' : 'is-success'))}`}>
+                  {rentalStats.overdue > 0 ? 'Atraso' : (rentalStats.dueToday > 0 ? 'Vence Hoje' : (rentalStats.active > 0 ? 'Ativos' : 'Livre'))}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val">{rentalStats.active}</span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>{rentalStats.overdue} atraso • A receber: {formatBRL(rentalStats.totalReceivable)}</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* FAIXA 2: COMERCIAL (MEGA PRINT & MEGAFILMES) & FINANCEIRO */}
+        <div className="ac-exec-band">
+          <div className="ac-exec-band-label">
+            <span>Comercial (Mega Print &amp; MegaFilmes), Folha, Vales &amp; Despesas</span>
+          </div>
+          <div className="ac-exec-grid-4">
+            {/* 5. COMERCIAL MEGA PRINT */}
+            <div
+              className={`ac-exec-card accent-magenta ${adminTab === 'commercial' ? 'is-active-tab' : ''}`}
+              onClick={() => setAdminTab('commercial')}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && setAdminTab('commercial')}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#f472b6' }}><Building2 size={14} /></span>
+                  <span className="ac-exec-card-label">Comercial Mega Print</span>
+                </div>
+                <span className="ac-exec-card-pill is-magenta">
+                  {commercialStats.megaprint.activeOrdersCount} OS Ativa{commercialStats.megaprint.activeOrdersCount !== 1 ? 's' : ''}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val is-money">{formatBRL(commercialStats.megaprint.totalRevenue)}</span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>{commercialStats.megaprint.pendingQuotesCount} orç. pendente(s) • Rec.: {formatBRL(commercialStats.megaprint.totalReceivable)}</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+
+            {/* 6. COMERCIAL MEGAFILMES */}
+            <div
+              className={`ac-exec-card accent-gold ${adminTab === 'commercial' ? 'is-active-tab' : ''}`}
+              onClick={() => setAdminTab('commercial')}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && setAdminTab('commercial')}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#fbbf24' }}><Film size={14} /></span>
+                  <span className="ac-exec-card-label">Comercial MegaFilmes</span>
+                </div>
+                <span className="ac-exec-card-pill is-warning">
+                  {commercialStats.megafilmes.activeOrdersCount} OS Ativa{commercialStats.megafilmes.activeOrdersCount !== 1 ? 's' : ''}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val is-money">{formatBRL(commercialStats.megafilmes.totalRevenue)}</span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>{commercialStats.megafilmes.pendingQuotesCount} orç. pendente(s) • Rec.: {formatBRL(commercialStats.megafilmes.totalReceivable)}</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+
+            {/* 7. FOLHA & PAGAMENTOS */}
+            <div
+              className={`ac-exec-card ${payoutsStats.pendingCount > 0 ? 'accent-amber' : 'accent-emerald'} ${adminTab === 'payouts' ? 'is-active-tab' : ''}`}
+              onClick={handleGoToPayouts}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#34d399' }}><DollarSign size={14} /></span>
+                  <span className="ac-exec-card-label">Folha &amp; Pagamentos</span>
+                </div>
+                <span className={`ac-exec-card-pill ${payoutsStats.pendingCount > 0 ? 'is-warning' : 'is-success'}`}>
+                  {payoutsStats.pendingCount > 0 ? `${payoutsStats.pendingCount} A Quitar` : '100% Quitado'}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val is-money" style={{ color: payoutsStats.totalRemainingToPay > 0 ? '#fbbf24' : '#34d399' }}>
+                  {formatBRL(payoutsStats.totalRemainingToPay)}
+                </span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>Pago no mês: {formatBRL(payoutsStats.totalPaidMonth)} • {payoutsStats.paidCount} quitado(s)</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+
+            {/* 8. VALES & DESPESAS DE CAMPO */}
+            <div
+              className={`ac-exec-card accent-violet ${adminTab === 'payouts' ? 'is-active-tab' : ''}`}
+              onClick={handleGoToPayouts}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
+            >
+              <div className="ac-exec-card-head">
+                <div className="ac-exec-card-title-wrap">
+                  <span className="ac-exec-card-icon" style={{ color: '#a78bfa' }}><Receipt size={14} /></span>
+                  <span className="ac-exec-card-label">Vales &amp; Despesas Campo</span>
+                </div>
+                <span className={`ac-exec-card-pill ${payoutsStats.pendingExpensesCount > 0 ? 'is-warning' : 'is-info'}`}>
+                  {payoutsStats.pendingExpensesCount > 0 ? `${payoutsStats.pendingExpensesCount} Desp. Pend.` : `${payoutsStats.advancesCount} Vale(s)`}
+                </span>
+              </div>
+              <div className="ac-exec-card-main">
+                <span className="ac-exec-card-val is-money">
+                  {formatBRL(payoutsStats.totalAdvancesAmount + payoutsStats.totalExpensesAmount)}
+                </span>
+              </div>
+              <div className="ac-exec-card-sub">
+                <span>Vales: {formatBRL(payoutsStats.totalAdvancesAmount)} • Desp.: {formatBRL(payoutsStats.totalExpensesAmount)}</span>
+                <ArrowUpRight size={13} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* ============================================================== */}
       {/* 3. CONTEÚDO DAS SUB-ABAS                                       */}
@@ -2649,6 +2877,166 @@ export default function AdminCenter({
         {adminTab === 'rentals' && (
           <div className="ac-rentals-view">
             <EquipmentRentalManager currentUser={currentUser} />
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* SUB-ABA 6: COMERCIAL INTEGRADO (MEGA PRINT & MEGAFILMES)     */}
+        {/* ============================================================ */}
+        {adminTab === 'commercial' && (
+          <div className="ac-comm-view">
+            <div className="ac-comm-summary-bar">
+              <div className="ac-comm-sum-box">
+                <span>Receita Comercial Consolidada</span>
+                <strong style={{ color: '#34d399' }}>{formatBRL(commercialStats.totalRevenue)}</strong>
+                <small>Print: {formatBRL(commercialStats.megaprint.totalRevenue)} • Filmes: {formatBRL(commercialStats.megafilmes.totalRevenue)}</small>
+              </div>
+              <div className="ac-comm-sum-box">
+                <span>Saldo a Receber (Vendas)</span>
+                <strong style={{ color: '#38bdf8' }}>{formatBRL(commercialStats.totalReceivable)}</strong>
+                <small>Soma de pedidos em aberto ou parciais</small>
+              </div>
+              <div className="ac-comm-sum-box">
+                <span>Orçamentos em Negociação</span>
+                <strong style={{ color: '#fbbf24' }}>{commercialStats.totalPendingQuotes}</strong>
+                <small>Potencial em aberto: {formatBRL(commercialStats.totalPendingQuotesValue)}</small>
+              </div>
+              <div className="ac-comm-sum-box">
+                <span>Ordens de Serviço em Execução</span>
+                <strong style={{ color: '#f472b6' }}>{commercialStats.totalActiveOrders}</strong>
+                <small>Pedidos ativos na fila de produção</small>
+              </div>
+            </div>
+
+            {isLoadingCommercial ? (
+              <div className="ac-comm-empty">Sincronizando dados comerciais da Mega Print e MegaFilmes...</div>
+            ) : (
+              <div className="ac-comm-split-grid">
+                {[
+                  {
+                    key: 'megaprint',
+                    name: 'Mega Print',
+                    subtitle: 'Comunicação Visual, Gráfica & Plotagem',
+                    icon: Building2,
+                    stats: commercialStats.megaprint,
+                  },
+                  {
+                    key: 'megafilmes',
+                    name: 'MegaFilmes',
+                    subtitle: 'Produtora Audiovisual, Eventos & Coberturas',
+                    icon: Film,
+                    stats: commercialStats.megafilmes,
+                  },
+                ].map((comp) => {
+                  const IconComp = comp.icon;
+                  return (
+                    <div key={comp.key} className={`ac-comm-company-card is-${comp.key}`}>
+                      <div className="ac-comm-comp-head">
+                        <div className="ac-comm-comp-title">
+                          <span className="ac-comm-comp-badge">
+                            <IconComp size={18} />
+                          </span>
+                          <div>
+                            <h3>{comp.name}</h3>
+                            <span>{comp.subtitle}</span>
+                          </div>
+                        </div>
+
+                        <div className="ac-comm-comp-actions">
+                          <button
+                            type="button"
+                            className="ac-comm-btn is-primary"
+                            onClick={() => onOpenCommercial && onOpenCommercial(comp.key, 'quotes')}
+                          >
+                            <FileText size={13} />
+                            <span>Abrir Orçamentos</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ac-comm-btn"
+                            onClick={() => onOpenCommercial && onOpenCommercial(comp.key, 'queue')}
+                          >
+                            <Layers size={13} />
+                            <span>Fila / OS</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="ac-comm-mini-kpis">
+                        <div className="ac-comm-mk">
+                          <span>Faturamento (OS)</span>
+                          <strong style={{ color: '#34d399' }}>{formatBRL(comp.stats.totalRevenue)}</strong>
+                        </div>
+                        <div className="ac-comm-mk">
+                          <span>Recebido / Quitado</span>
+                          <strong style={{ color: '#38bdf8' }}>{formatBRL(comp.stats.totalReceived)}</strong>
+                        </div>
+                        <div className="ac-comm-mk">
+                          <span>A Receber</span>
+                          <strong style={{ color: comp.stats.totalReceivable > 0 ? '#fbbf24' : '#94a3b8' }}>
+                            {formatBRL(comp.stats.totalReceivable)}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="ac-comm-section-hdr">
+                          <span>Ordens de Serviço em Execução ({comp.stats.activeOrdersCount})</span>
+                        </div>
+                        {comp.stats.activeOrdersList.length === 0 ? (
+                          <div className="ac-comm-empty">Nenhuma OS em execução no momento.</div>
+                        ) : (
+                          <div className="ac-comm-list">
+                            {comp.stats.activeOrdersList.map((sale) => (
+                              <div key={sale.id} className="ac-comm-item">
+                                <div className="ac-comm-item-left">
+                                  <strong>{sale.client_name || sale.clientName || 'Cliente'}</strong>
+                                  <span>
+                                    {sale.code || sale.sale_number || `#${String(sale.id).slice(-5)}`}
+                                    {sale.delivery_date ? ` • Entrega: ${formatDateBR(sale.delivery_date)}` : ''}
+                                  </span>
+                                </div>
+                                <div className="ac-comm-item-right">
+                                  <strong>{formatBRL(sale.total)}</strong>
+                                  <span>{sale.production_status || 'Em Produção'}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="ac-comm-section-hdr">
+                          <span>Orçamentos Pendentes ({comp.stats.pendingQuotesCount})</span>
+                        </div>
+                        {comp.stats.pendingQuotesList.length === 0 ? (
+                          <div className="ac-comm-empty">Nenhum orçamento aguardando aprovação.</div>
+                        ) : (
+                          <div className="ac-comm-list">
+                            {comp.stats.pendingQuotesList.map((quote) => (
+                              <div key={quote.id} className="ac-comm-item">
+                                <div className="ac-comm-item-left">
+                                  <strong>{quote.client_name || quote.clientName || 'Cliente'}</strong>
+                                  <span>
+                                    {quote.code || quote.quote_number || `#${String(quote.id).slice(-5)}`}
+                                    {quote.issue_date ? ` • Emitido: ${formatDateBR(quote.issue_date)}` : ''}
+                                  </span>
+                                </div>
+                                <div className="ac-comm-item-right">
+                                  <strong>{formatBRL(quote.total)}</strong>
+                                  <span>{quote.status || 'Pendente'}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

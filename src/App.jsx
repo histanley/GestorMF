@@ -402,6 +402,7 @@ export default function App() {
   const isMegaPrintOnlyUser = Boolean(isMegaPrintMember && !isAdminUser);
 
   const [megaPrintSubTab, setMegaPrintSubTab] = useState('queue'); // 'queue' | 'quotes' | 'sales' | 'items' | 'clients' | 'reports'
+  const [adminCommercialSubTab, setAdminCommercialSubTab] = useState(null);
   const [megaPrintSnapshot, setMegaPrintSnapshot] = useState({
     quotes: [],
     sales: [],
@@ -4799,6 +4800,11 @@ export default function App() {
             onEditMission={handleEditMission}
             reloadServerMissions={reloadServerMissions}
             onNavigateTab={(tab) => setActiveTab(tab)}
+            onOpenCommercial={(companyKey, subTab) => {
+              setCommercialCompany(companyKey === 'megafilmes' ? 'megafilmes' : 'megaprint');
+              setAdminCommercialSubTab(subTab || 'quotes');
+              setActiveTab('megaprint');
+            }}
             initialSubTab={adminInitialSubTab}
             onConsumeInitialSubTab={() => setAdminInitialSubTab(null)}
           />
@@ -4850,8 +4856,8 @@ export default function App() {
             isMegaPrintMember={isMegaPrintMember}
             company={isAdminUser ? commercialCompany : 'megaprint'}
             onChangeCompany={isAdminUser ? setCommercialCompany : null}
-            controlledSubTab={isMegaPrintOnlyUser ? megaPrintSubTab : null}
-            onChangeSubTab={isMegaPrintOnlyUser ? setMegaPrintSubTab : null}
+            controlledSubTab={isMegaPrintOnlyUser ? megaPrintSubTab : adminCommercialSubTab}
+            onChangeSubTab={isMegaPrintOnlyUser ? setMegaPrintSubTab : setAdminCommercialSubTab}
             hideSubNavTabs={isMegaPrintOnlyUser}
             onDataSync={setMegaPrintSnapshot}
           />
