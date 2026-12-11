@@ -3738,8 +3738,8 @@ export default function App() {
                 </>
               )}
 
-              {/* Módulo de Aluguel no Menu Principal: Apenas Gestores e Administradores */}
-              {canManageRentals && (
+              {/* Módulo de Aluguel no Menu Principal: Para Gestores fica avulso; para Administradores vai para dentro de "Comercial" */}
+              {canManageRentals && !isAdminUser && (
                 <button
                   className={`tab-btn tab-btn-rentals ${activeTab === 'rentals' ? 'active' : ''}`}
                   onClick={() => setActiveTab('rentals')}
@@ -3753,15 +3753,15 @@ export default function App() {
                 </button>
               )}
 
-              {/* Módulo Comercial: Para Admin exibe "Comercial" com seletor Mega Print / MegaFilmes; para equipe Mega Print abre direto */}
+              {/* Módulo Comercial: Para Admin exibe "Comercial" com seletor Mega Print / MegaFilmes / Aluguéis; para equipe Mega Print abre direto */}
               {canAccessMegaPrint && (
                 isAdminUser ? (
                   <div className="commercial-nav-dropdown-wrap" ref={commercialMenuRef}>
                     <button
                       type="button"
-                      className={`tab-btn tab-btn-megaprint ${activeTab === 'megaprint' ? 'active' : ''} ${activeTab === 'megaprint' && commercialCompany === 'megafilmes' ? 'is-megafilmes-active' : ''}`}
+                      className={`tab-btn tab-btn-megaprint ${(activeTab === 'megaprint' || activeTab === 'rentals') ? 'active' : ''} ${activeTab === 'megaprint' && commercialCompany === 'megafilmes' ? 'is-megafilmes-active' : ''}`}
                       onClick={() => setIsCommercialMenuOpen((v) => !v)}
-                      title="Central Comercial: Escolha entre Mega Print ou MegaFilmes"
+                      title="Central Comercial: Escolha entre Mega Print, MegaFilmes ou Aluguéis"
                       aria-expanded={isCommercialMenuOpen}
                     >
                       <span className="tab-icon-box">
@@ -3810,6 +3810,28 @@ export default function App() {
                             <span className="ccm-active-pill is-filmes">Ativo</span>
                           )}
                         </button>
+
+                        {canManageRentals && (
+                          <button
+                            type="button"
+                            className={`ccm-option is-rentals ${activeTab === 'rentals' ? 'is-selected' : ''}`}
+                            onClick={() => {
+                              setActiveTab('rentals');
+                              setIsCommercialMenuOpen(false);
+                            }}
+                          >
+                            <div className="ccm-opt-icon is-rentals">
+                              <Camera size={17} />
+                            </div>
+                            <div className="ccm-opt-info">
+                              <strong>Aluguéis</strong>
+                              <span>Acervo &amp; Locações Externas</span>
+                            </div>
+                            {activeTab === 'rentals' && (
+                              <span className="ccm-active-pill is-rentals">Ativo</span>
+                            )}
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -4128,7 +4150,7 @@ export default function App() {
                     </>
                   )}
 
-                  {canManageRentals && (
+                  {canManageRentals && !isAdminUser && (
                     <button
                       className={`md-nav-item ${activeTab === 'rentals' ? 'active' : ''}`}
                       onClick={() => { setActiveTab('rentals'); setIsMobileDrawerOpen(false); }}
@@ -4155,6 +4177,15 @@ export default function App() {
                           <Film size={18} />
                           <span>Comercial • MegaFilmes</span>
                         </button>
+                        {canManageRentals && (
+                          <button
+                            className={`md-nav-item ${activeTab === 'rentals' ? 'active' : ''}`}
+                            onClick={() => { setActiveTab('rentals'); setIsMobileDrawerOpen(false); }}
+                          >
+                            <Camera size={18} />
+                            <span>Comercial • Aluguéis</span>
+                          </button>
+                        )}
                       </>
                     ) : (
                       <button
