@@ -2310,6 +2310,15 @@ body.light-theme .mp-view-btn.mp-view-btn-tv,
   gap: 5px;
 }
 
+.mp-products-submenu::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
 .mp-psub-item {
   width: 100%;
   display: flex;

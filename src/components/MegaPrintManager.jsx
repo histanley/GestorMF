@@ -271,6 +271,25 @@ export default function MegaPrintManager({
   const [stockMovements, setStockMovements] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isProductsMenuOpen, setIsProductsMenuOpen] = useState(false);
+  const productsMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isProductsMenuOpen) return undefined;
+    const handleOutside = (e) => {
+      if (productsMenuRef.current && !productsMenuRef.current.contains(e.target)) {
+        setIsProductsMenuOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsProductsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isProductsMenuOpen]);
 
   // Modal de Visualização Oficial da Ordem de Serviço (O.S.)
   const [previewServiceOrder, setPreviewServiceOrder] = useState(null);
@@ -2062,7 +2081,7 @@ export default function MegaPrintManager({
                 </>
               )}
 
-              <div className="mp-products-dropdown-wrap" style={{ position: 'relative' }}>
+              <div className="mp-products-dropdown-wrap" style={{ position: 'relative' }} ref={productsMenuRef}>
                 <button
                   type="button"
                   className={`mp-nav-tab ${activeSubTab === 'items' || activeSubTab === 'stock' ? 'is-active' : ''}`}
@@ -2077,7 +2096,7 @@ export default function MegaPrintManager({
                 </button>
 
                 {isProductsMenuOpen && (
-                  <div className="mp-products-submenu" onMouseLeave={() => setIsProductsMenuOpen(false)}>
+                  <div className="mp-products-submenu">
                     <button
                       type="button"
                       className={`mp-psub-item ${activeSubTab === 'items' ? 'active' : ''}`}

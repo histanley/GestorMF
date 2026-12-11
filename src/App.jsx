@@ -405,6 +405,24 @@ export default function App() {
 
   const [megaPrintSubTab, setMegaPrintSubTab] = useState('queue'); // 'queue' | 'quotes' | 'sales' | 'items' | 'stock' | 'clients' | 'reports'
   const [isMpProductsNavOpen, setIsMpProductsNavOpen] = useState(false);
+  const mpProductsNavRef = useRef(null);
+  useEffect(() => {
+    if (!isMpProductsNavOpen) return undefined;
+    const handleOutside = (e) => {
+      if (mpProductsNavRef.current && !mpProductsNavRef.current.contains(e.target)) {
+        setIsMpProductsNavOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsMpProductsNavOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isMpProductsNavOpen]);
   const [adminCommercialSubTab, setAdminCommercialSubTab] = useState(null);
   const [megaPrintSnapshot, setMegaPrintSnapshot] = useState({
     quotes: [],
@@ -3719,7 +3737,7 @@ export default function App() {
               <div
                 className="commercial-nav-dropdown-wrap"
                 style={{ position: 'relative' }}
-                onMouseLeave={() => setIsMpProductsNavOpen(false)}
+                ref={mpProductsNavRef}
               >
                 <button
                   type="button"
