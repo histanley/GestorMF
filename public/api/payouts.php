@@ -447,6 +447,87 @@ if ($method === 'POST') {
         ]);
     }
 
+    // AÇÃO 3: Editar valor, forma ou observação de um pagamento no histórico (Exclusivo Admin)
+    if ($action === 'update_payment') {
+        $paymentId = trim($data['paymentId'] ?? '');
+        $newAmount = round((float)($data['amount'] ?? 0), 2);
+        $newMethod = trim($data['method'] ?? 'PIX');
+        $newNote = trim($data['note'] ?? '');
+
+        if ($newAmount <= 0) {
+            jsonResponse(['success' => false, 'error' => 'O valor do pagamento deve ser maior que zero.'], 422);
+        }
+
+        $stmtCur = $db->prepare("SELECT * FROM payout_closures WHERE month_key = ? AND member_id = ? LIMIT 1");
+        $stmtCur->execute([$monthKey, $memberId]);
+        $curRow = $stmtCur->fetch();
+        if (!$curRow) {
+            jsonResponse(['success' => false, 'error' => 'Fechamento não encontrado.'], 404);
+        }
+
+        $payments = !empty($curRow['payments_json']) ? json_decode($curRow['payments_json'], true) : [];
+        if (!is_array($payments)) $payments = [];
+
+        $updatedEntry = null;
+        if (!empty($payments)) {
+            foreach ($payments as &$p) {
+                if (($p['id'] ?? '') === $paymentId) {
+                    $p['amount'] = $newAmount;
+                    $p['method'] = $newMethod !== '' ? $newMethod : 'PIX';
+                    $p['note'] = $newNote;
+                    $updatedEntry = $p;
+                    break;
+                }
+            }
+            unset($p);
+        } else {
+            // Registro legado sem payments_json: promove para payments_json editável
+            $updatedEntry = [
+                'id'     => 'pay-' . bin2hex(random_bytes(5)),
+                'amount' => $newAmount,
+                'method' => $newMethod !== '' ? $newMethod : 'PIX',
+                'note'   => $newNote,
+                'paidAt' => $curRow['paid_at'] ?: date('Y-m-d H:i:s'),
+                'paidBy' => $user['name'] ?? 'Administrador',
+            ];
+            $payments = [$updatedEntry];
+        }
+
+        if (!$updatedEntry) {
+            jsonResponse(['success' => false, 'error' => 'Lançamento de pagamento não encontrado.'], 404);
+        }
+
+        $totalPaid = 0.0;
+        foreach ($payments as $p) {
+            $totalPaid += (float)($p['amount'] ?? 0);
+        }
+        $totalPaid = round($totalPaid, 2);
+
+        $stmtUp = $db->prepare("
+            UPDATE payout_closures
+            SET paid_amount = ?, payments_json = ?
+            WHERE id = ?
+        ");
+        $stmtUp->execute([
+            $totalPaid,
+            json_encode($payments, JSON_UNESCAPED_UNICODE),
+            $curRow['id'],
+        ]);
+
+        logAudit('PAYOUT_PAYMENT_UPDATE', 'FINANCE', $curRow['id'], "Pagamento {$paymentId} editado para {$memberId} em {$monthKey}: R$ {$newAmount} ({$newMethod}).", $user['id'], $user['name']);
+
+        $stmtFetch = $db->prepare("SELECT * FROM payout_closures WHERE id = ? LIMIT 1");
+        $stmtFetch->execute([$curRow['id']]);
+        $savedRow = $stmtFetch->fetch();
+
+        jsonResponse([
+            'success' => true,
+            'payment' => $updatedEntry,
+            'closure' => $savedRow ? formatPayoutClosureRow($savedRow) : null,
+            'message' => 'Lançamento atualizado com sucesso.',
+        ]);
+    }
+
     $status = trim($data['status'] ?? 'Pendente');
     $paidAmount = isset($data['paidAmount']) ? (float)$data['paidAmount'] : 0.00;
     $hoursCleared = isset($data['hoursCleared']) ? (float)$data['hoursCleared'] : 0.0;

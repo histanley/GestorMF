@@ -434,6 +434,13 @@ export async function apiDeletePayoutPayment(payload) {
   });
 }
 
+export async function apiUpdatePayoutPayment(payload) {
+  return await apiRequest('/payouts.php?action=update_payment', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
 export async function apiGetPayoutHistory({ month = 'all', memberId = '', scope = '' } = {}) {
   const params = new URLSearchParams();
   params.append('action', 'history');

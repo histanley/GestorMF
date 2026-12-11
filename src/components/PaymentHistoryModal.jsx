@@ -10,8 +10,10 @@ import {
   Users,
   Building2,
   Trash2,
+  Pencil,
+  Check,
 } from 'lucide-react';
-import { apiGetPayoutHistory, apiDeletePayoutPayment } from '../utils/api';
+import { apiGetPayoutHistory, apiDeletePayoutPayment, apiUpdatePayoutPayment } from '../utils/api';
 import { formatFinancialMonthLabel } from '../utils/collaboratorFinance';
 import { confirmDialog, alertDialog } from '../utils/dialog';
 
@@ -46,6 +48,11 @@ export default function PaymentHistoryModal({
   const [availableMonths, setAvailableMonths] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editAmount, setEditAmount] = useState('');
+  const [editMethod, setEditMethod] = useState('PIX');
+  const [editNote, setEditNote] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [monthFilter, setMonthFilter] = useState(initialMonth || 'all');
   const [companyFilter, setCompanyFilter] = useState('all');
@@ -103,6 +110,71 @@ export default function PaymentHistoryModal({
       uniqueMonths,
     };
   }, [filteredRecords]);
+
+  const startEditPayment = (rec) => {
+    setEditingId(rec.id);
+    setEditAmount(String(Number(rec.amount || 0).toFixed(2)));
+    setEditMethod(rec.method || 'PIX');
+    setEditNote(rec.note || '');
+  };
+
+  const handleSaveEditPayment = async (rec) => {
+    const parsed = Number(String(editAmount || '').replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      await alertDialog({
+        title: 'Valor Inválido',
+        message: 'Informe um valor maior que R$ 0,00.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      const res = await apiUpdatePayoutPayment({
+        monthKey: rec.monthKey,
+        memberId: rec.memberId,
+        paymentId: rec.id,
+        amount: Number(parsed.toFixed(2)),
+        method: editMethod || 'PIX',
+        note: editNote.trim(),
+      });
+      if (res && res.success) {
+        const newId = res.payment?.id || rec.id;
+        setRecords((prev) =>
+          prev.map((item) =>
+            item.id === rec.id
+              ? {
+                  ...item,
+                  id: newId,
+                  amount: Number(parsed.toFixed(2)),
+                  method: editMethod || 'PIX',
+                  note: editNote.trim(),
+                }
+              : item
+          )
+        );
+        if (typeof onPaymentCancelled === 'function' && res.closure) {
+          onPaymentCancelled(rec.monthKey, rec.memberId, res.closure);
+        }
+        setEditingId(null);
+      } else {
+        await alertDialog({
+          title: 'Erro ao Salvar',
+          message: res?.error || 'Não foi possível atualizar este lançamento.',
+          variant: 'danger',
+        });
+      }
+    } catch {
+      await alertDialog({
+        title: 'Erro',
+        message: 'Falha de comunicação ao atualizar o lançamento.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const handleCancelPayment = async (rec) => {
     if (!isAdminMode || !rec) return;
@@ -288,36 +360,171 @@ export default function PaymentHistoryModal({
                           {rec.paidBy && <span>• Registrado por {rec.paidBy}</span>}
                         </div>
 
-                        {rec.note && <div className="phm-row-note">📝 {rec.note}</div>}
+                        {rec.note && editingId !== rec.id && <div className="phm-row-note">📝 {rec.note}</div>}
+
+                        {isAdminMode && editingId === rec.id && (
+                          <div
+                            style={{
+                              marginTop: '8px',
+                              padding: '8px 10px',
+                              borderRadius: '8px',
+                              background: 'rgba(15, 23, 42, 0.72)',
+                              border: '1px solid rgba(56, 189, 248, 0.35)',
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              value={editAmount}
+                              onChange={(e) => setEditAmount(e.target.value)}
+                              placeholder="Valor (R$)"
+                              style={{
+                                width: '105px',
+                                padding: '5px 8px',
+                                borderRadius: '6px',
+                                background: 'rgba(2, 6, 23, 0.85)',
+                                border: '1px solid rgba(148, 163, 184, 0.3)',
+                                color: '#f8fafc',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                              }}
+                            />
+                            <select
+                              value={editMethod}
+                              onChange={(e) => setEditMethod(e.target.value)}
+                              style={{
+                                padding: '5px 8px',
+                                borderRadius: '6px',
+                                background: 'rgba(2, 6, 23, 0.85)',
+                                border: '1px solid rgba(148, 163, 184, 0.3)',
+                                color: '#f8fafc',
+                                fontSize: '0.76rem',
+                                fontWeight: 600,
+                              }}
+                            >
+                              <option value="PIX">PIX</option>
+                              <option value="Transferência">Transferência</option>
+                              <option value="Dinheiro">Dinheiro</option>
+                              <option value="Outro">Outro</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={editNote}
+                              onChange={(e) => setEditNote(e.target.value)}
+                              placeholder="Observação..."
+                              style={{
+                                flex: '1 1 140px',
+                                padding: '5px 8px',
+                                borderRadius: '6px',
+                                background: 'rgba(2, 6, 23, 0.85)',
+                                border: '1px solid rgba(148, 163, 184, 0.3)',
+                                color: '#f8fafc',
+                                fontSize: '0.76rem',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              disabled={isSavingEdit}
+                              onClick={() => handleSaveEditPayment(rec)}
+                              title="Salvar alteração"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '5px 9px',
+                                borderRadius: '6px',
+                                border: '1px solid rgba(16, 185, 129, 0.55)',
+                                background: 'rgba(16, 185, 129, 0.2)',
+                                color: '#6ee7b7',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: isSavingEdit ? 'wait' : 'pointer',
+                              }}
+                            >
+                              <Check size={13} />
+                              <span>{isSavingEdit ? 'Salvando...' : 'Salvar'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingEdit}
+                              onClick={() => setEditingId(null)}
+                              title="Cancelar edição"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: '26px',
+                                height: '26px',
+                                borderRadius: '6px',
+                                border: '1px solid rgba(148, 163, 184, 0.3)',
+                                background: 'rgba(255, 255, 255, 0.05)',
+                                color: '#94a3b8',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="phm-row-val" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div className="phm-row-val" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <strong>{formatBRL(rec.amount)}</strong>
                       {isAdminMode && (
-                        <button
-                          type="button"
-                          disabled={cancellingId === rec.id}
-                          onClick={() => handleCancelPayment(rec)}
-                          title="Cancelar / estornar este lançamento de pagamento"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '5px 9px',
-                            borderRadius: '7px',
-                            border: '1px solid rgba(244, 63, 94, 0.45)',
-                            background: 'rgba(244, 63, 94, 0.12)',
-                            color: '#fda4af',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            cursor: cancellingId === rec.id ? 'wait' : 'pointer',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          <Trash2 size={12} />
-                          <span>{cancellingId === rec.id ? 'Cancelando...' : 'Cancelar'}</span>
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                          <button
+                            type="button"
+                            disabled={isSavingEdit || cancellingId === rec.id}
+                            onClick={() => (editingId === rec.id ? setEditingId(null) : startEditPayment(rec))}
+                            title="Editar lançamento"
+                            aria-label="Editar lançamento"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '28px',
+                              height: '28px',
+                              padding: 0,
+                              borderRadius: '7px',
+                              border: '1px solid rgba(56, 189, 248, 0.4)',
+                              background: editingId === rec.id ? 'rgba(56, 189, 248, 0.24)' : 'rgba(56, 189, 248, 0.1)',
+                              color: '#7dd3fc',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cancellingId === rec.id || isSavingEdit}
+                            onClick={() => handleCancelPayment(rec)}
+                            title="Cancelar / estornar lançamento"
+                            aria-label="Cancelar / estornar lançamento"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '28px',
+                              height: '28px',
+                              padding: 0,
+                              borderRadius: '7px',
+                              border: '1px solid rgba(244, 63, 94, 0.45)',
+                              background: 'rgba(244, 63, 94, 0.12)',
+                              color: '#fda4af',
+                              cursor: cancellingId === rec.id ? 'wait' : 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
