@@ -2169,3 +2169,65 @@ body.light-theme .member-editor-modal-wide .tm-wide-footer-summary strong,
 [data-theme="light"] .member-editor-modal-wide .tm-wide-footer-summary strong {
   color: #0f172a;
 }
+
+/* ============================================================================
+ * Botão "Painel TV Produção" no Módulo Mega Print (Admins, Gestores e Usuários)
+ * ============================================================================ */
+.mp-btn-tv-dashboard {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: #e0f2fe;
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.2), rgba(236, 28, 140, 0.16));
+  border: 1px solid rgba(0, 180, 255, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 180, 255, 0.15);
+  transition: all 0.18s ease;
+}
+
+.mp-btn-tv-dashboard:hover {
+  transform: translateY(-1px);
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.32), rgba(236, 28, 140, 0.26));
+  border-color: rgba(56, 189, 248, 0.75);
+  box-shadow: 0 6px 18px rgba(0, 180, 255, 0.26);
+}
+
+.mp-view-btn.mp-view-btn-tv {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #38bdf8 !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.22);
+  margin-left: 2px;
+  padding-left: 10px;
+}
+
+.mp-view-btn.mp-view-btn-tv:hover {
+  color: #ffffff !important;
+  background: rgba(0, 180, 255, 0.22) !important;
+}
+
+body.light-theme .mp-btn-tv-dashboard,
+[data-theme="light"] .mp-btn-tv-dashboard {
+  color: #0369a1;
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.12), rgba(236, 28, 140, 0.08));
+  border-color: rgba(2, 132, 199, 0.42);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.1);
+}
+
+body.light-theme .mp-btn-tv-dashboard:hover,
+[data-theme="light"] .mp-btn-tv-dashboard:hover {
+  color: #0c4a6e;
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.2), rgba(236, 28, 140, 0.14));
+  border-color: rgba(2, 132, 199, 0.68);
+}
+
+body.light-theme .mp-view-btn.mp-view-btn-tv,
+[data-theme="light"] .mp-view-btn.mp-view-btn-tv {
+  color: #0284c7 !important;
+}

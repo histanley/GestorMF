@@ -66,7 +66,8 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
   BarChart3,
-  Film
+  Film,
+  Monitor
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -151,6 +152,12 @@ export default function MegaPrintManager({
 }) {
   const activeCompany = company === 'megafilmes' ? 'megafilmes' : 'megaprint';
   const isMegaFilmes = activeCompany === 'megafilmes';
+
+  // Abre o Dashboard TV da Fila de Produção da Mega Print em uma nova aba do navegador
+  const handleOpenTvDashboard = () => {
+    const tvUrl = `${window.location.origin}${window.location.pathname}?tv=megaprint`;
+    window.open(tvUrl, '_blank', 'noopener,noreferrer');
+  };
   // Identifica se o colaborador pertence à equipe Mega Print
   const isMegaPrintStaff = useMemo(() => {
     if (propIsMegaPrintMember) return true;
@@ -1796,6 +1803,19 @@ export default function MegaPrintManager({
             </div>
           )}
 
+          {!isMegaFilmes && (
+            <button
+              type="button"
+              className="mp-btn-tv-dashboard"
+              onClick={handleOpenTvDashboard}
+              title="Abrir Painel TV da Fila de Produção em uma nova aba (ideal para TV no salão de impressão)"
+            >
+              <Monitor size={15} />
+              <span>Painel TV Produção</span>
+              <ExternalLink size={12} style={{ opacity: 0.8 }} />
+            </button>
+          )}
+
           {isManagerOrAdmin ? (
             <button
               type="button"
@@ -1989,6 +2009,18 @@ export default function MegaPrintManager({
                 <List size={13} />
                 <span>Tabela</span>
               </button>
+              {!isMegaFilmes && (
+                <button
+                  type="button"
+                  className="mp-view-btn mp-view-btn-tv"
+                  onClick={handleOpenTvDashboard}
+                  title="Abrir Dashboard para TV do Salão de Impressoras em outra aba"
+                >
+                  <Monitor size={13} />
+                  <span>Modo TV</span>
+                  <ExternalLink size={11} />
+                </button>
+              )}
             </div>
           )}
 
