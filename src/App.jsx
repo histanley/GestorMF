@@ -55,7 +55,7 @@ import CollaboratorSpace from './components/CollaboratorSpace';
 import EquipmentRentalManager from './components/EquipmentRentalManager';
 import MegaPrintManager from './components/MegaPrintManager';
 import MegaPrintCollaboratorSpace from './components/MegaPrintCollaboratorSpace';
-import MegaPrintProductionTvDashboard from './components/MegaPrintProductionTvDashboard';
+import MegaPrintTvDashboard from './components/MegaPrintTvDashboard';
 import SmartHeaderGreeting from './components/SmartHeaderGreeting';
 import MissionModal from './components/MissionModal';
 import MissionDetailModal from './components/MissionDetailModal';
@@ -3544,12 +3544,11 @@ export default function App() {
     );
   }
 
-  // Painel TV dedicado da Fila de Produção Mega Print (em nova aba para Smart TV / Salão de Impressão)
-  const isMegaPrintTvRoute =
-    urlParams.get('tv') === 'megaprint' ||
-    urlParams.get('dashboard') === 'megaprint-tv';
-  if (isMegaPrintTvRoute) {
-    return <MegaPrintProductionTvDashboard currentUser={currentUser} />;
+  // Painel TV Dedicado da Fila de Produção Mega Print (nova aba limpa para TVs do salão de impressão/acabamento)
+  const tvModeParam = urlParams.get('tv');
+  const tvDashParam = urlParams.get('dashboard');
+  if (tvModeParam === 'megaprint' || tvModeParam === 'megaprint-queue' || tvDashParam === 'megaprint-tv') {
+    return <MegaPrintTvDashboard theme={theme} />;
   }
 
   const hasFuelAlert = reserveAlertVehicles.length > 0 && activeTab !== 'vehicles' && canManageFleetAndTeams;

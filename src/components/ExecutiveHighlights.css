@@ -2171,167 +2171,65 @@ body.light-theme .member-editor-modal-wide .tm-wide-footer-summary strong,
 }
 
 /* ============================================================================
- * Botão "Painel TV Produção" no Módulo Mega Print (Admins, Gestores e Usuários)
+ * Botões "Painel TV (Produção)" no Módulo Comercial Mega Print
  * ============================================================================ */
 .mp-btn-tv-dashboard {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 14px;
+  padding: 9px 15px;
   border-radius: 10px;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: 0.01em;
   cursor: pointer;
   color: #e0f2fe;
   background: linear-gradient(135deg, rgba(0, 180, 255, 0.2), rgba(236, 28, 140, 0.16));
-  border: 1px solid rgba(0, 180, 255, 0.45);
-  box-shadow: 0 4px 14px rgba(0, 180, 255, 0.15);
+  border: 1px solid rgba(0, 180, 255, 0.5);
+  box-shadow: 0 4px 14px rgba(0, 180, 255, 0.16);
   transition: all 0.18s ease;
 }
 
 .mp-btn-tv-dashboard:hover {
   transform: translateY(-1px);
   color: #ffffff;
-  background: linear-gradient(135deg, rgba(0, 180, 255, 0.32), rgba(236, 28, 140, 0.26));
-  border-color: rgba(56, 189, 248, 0.75);
-  box-shadow: 0 6px 18px rgba(0, 180, 255, 0.26);
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.34), rgba(236, 28, 140, 0.26));
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow: 0 6px 18px rgba(0, 180, 255, 0.28);
 }
 
 .mp-view-btn.mp-view-btn-tv {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  margin-left: 4px;
   color: #38bdf8 !important;
-  border-left: 1px solid rgba(148, 163, 184, 0.22);
-  margin-left: 2px;
-  padding-left: 10px;
+  border: 1px solid rgba(0, 180, 255, 0.4) !important;
+  background: rgba(0, 180, 255, 0.12) !important;
+  font-weight: 700 !important;
 }
 
 .mp-view-btn.mp-view-btn-tv:hover {
   color: #ffffff !important;
-  background: rgba(0, 180, 255, 0.22) !important;
-}
-
-/* Seletor Remodelado: Kanban | Cards | Tabela + Botão Modo TV Separado */
-.mp-queue-view-cluster {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.mp-view-toggles {
-  display: inline-flex !important;
-  align-items: center !important;
-  padding: 4px !important;
-  gap: 4px !important;
-  border-radius: 11px !important;
-  background: rgba(11, 18, 34, 0.92) !important;
-  border: 1px solid rgba(148, 163, 184, 0.22) !important;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-.mp-view-toggles .mp-view-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 7px !important;
-  padding: 6px 14px !important;
-  border-radius: 8px !important;
-  font-size: 0.79rem !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  color: #94a3b8 !important;
-  transition: all 0.16s ease !important;
-}
-
-.mp-view-toggles .mp-view-btn svg {
-  flex-shrink: 0;
-}
-
-.mp-view-toggles .mp-view-btn:hover:not(.active) {
-  color: #f8fafc !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-}
-
-.mp-view-toggles .mp-view-btn.active {
-  background: linear-gradient(135deg, #f97316, #ea580c) !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 10px rgba(234, 88, 12, 0.36);
-}
-
-.mp-queue-tv-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border-radius: 10px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #7dd3fc;
-  background: rgba(0, 180, 255, 0.12);
-  border: 1px solid rgba(0, 180, 255, 0.38);
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.mp-queue-tv-pill-btn:hover {
-  color: #ffffff;
-  background: rgba(0, 180, 255, 0.24);
-  border-color: rgba(56, 189, 248, 0.7);
-}
-
-.mp-clickable-order {
-  cursor: pointer;
-}
-
-body.light-theme .mp-view-toggles,
-[data-theme="light"] .mp-view-toggles {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  box-shadow: none;
-}
-
-body.light-theme .mp-view-toggles .mp-view-btn,
-[data-theme="light"] .mp-view-toggles .mp-view-btn {
-  color: #475569 !important;
-}
-
-body.light-theme .mp-view-toggles .mp-view-btn:hover:not(.active),
-[data-theme="light"] .mp-view-toggles .mp-view-btn:hover:not(.active) {
-  color: #0f172a !important;
-  background: rgba(15, 23, 42, 0.06) !important;
-}
-
-body.light-theme .mp-queue-tv-pill-btn,
-[data-theme="light"] .mp-queue-tv-pill-btn {
-  color: #0369a1;
-  background: rgba(2, 132, 199, 0.09);
-  border-color: rgba(2, 132, 199, 0.35);
-}
-
-body.light-theme .mp-queue-tv-pill-btn:hover,
-[data-theme="light"] .mp-queue-tv-pill-btn:hover {
-  color: #0c4a6e;
-  background: rgba(2, 132, 199, 0.18);
+  background: rgba(0, 180, 255, 0.28) !important;
+  border-color: rgba(56, 189, 248, 0.75) !important;
 }
 
 body.light-theme .mp-btn-tv-dashboard,
 [data-theme="light"] .mp-btn-tv-dashboard {
-  color: #0369a1;
-  background: linear-gradient(135deg, rgba(0, 180, 255, 0.12), rgba(236, 28, 140, 0.08));
-  border-color: rgba(2, 132, 199, 0.42);
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.1);
+  color: #0c4a6e;
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.14), rgba(236, 28, 140, 0.08));
+  border-color: rgba(2, 132, 199, 0.45);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12);
 }
 
 body.light-theme .mp-btn-tv-dashboard:hover,
 [data-theme="light"] .mp-btn-tv-dashboard:hover {
-  color: #0c4a6e;
-  background: linear-gradient(135deg, rgba(0, 180, 255, 0.2), rgba(236, 28, 140, 0.14));
-  border-color: rgba(2, 132, 199, 0.68);
+  color: #075985;
+  background: linear-gradient(135deg, rgba(0, 180, 255, 0.24), rgba(236, 28, 140, 0.14));
+  border-color: rgba(2, 132, 199, 0.75);
 }
 
 body.light-theme .mp-view-btn.mp-view-btn-tv,
 [data-theme="light"] .mp-view-btn.mp-view-btn-tv {
-  color: #0284c7 !important;
+  color: #0369a1 !important;
+  background: rgba(2, 132, 199, 0.1) !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
 }

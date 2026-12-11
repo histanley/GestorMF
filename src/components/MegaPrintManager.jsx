@@ -67,7 +67,7 @@ import {
   SlidersHorizontal,
   BarChart3,
   Film,
-  Monitor
+  Tv
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -88,7 +88,6 @@ import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
 import MegaPrintProposalModal from './MegaPrintProposalModal';
 import MegaPrintClientHistoryModal from './MegaPrintClientHistoryModal';
 import MegaPrintReports from './MegaPrintReports';
-import MegaPrintOrderDetailModal from './MegaPrintOrderDetailModal';
 
 const PAYMENT_OPTIONS = [
   { label: 'Pix à Vista', desc: 'Pagamento integral na aprovação', icon: QrCode },
@@ -153,25 +152,6 @@ export default function MegaPrintManager({
 }) {
   const activeCompany = company === 'megafilmes' ? 'megafilmes' : 'megaprint';
   const isMegaFilmes = activeCompany === 'megafilmes';
-
-  // Abre o Dashboard TV da Fila de Produção da Mega Print em uma nova aba do navegador
-  const handleOpenTvDashboard = () => {
-    const tvUrl = `${window.location.origin}${window.location.pathname}?tv=megaprint`;
-    window.open(tvUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  // Modal limpo e moderno de detalhes completos do pedido / produtos em produção
-  const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
-  const handleOrderItemSurfaceClick = (e, orderItem) => {
-    if (
-      e.target.closest(
-        'button, a, select, input, textarea, label, .mp-kcard-art-thumb-wrap, .mp-qcard-art-thumb-wrap, .mp-table-art-thumb, .mp-code-clickable, .mp-client-clickable'
-      )
-    ) {
-      return;
-    }
-    setSelectedOrderDetail(orderItem);
-  };
   // Identifica se o colaborador pertence à equipe Mega Print
   const isMegaPrintStaff = useMemo(() => {
     if (propIsMegaPrintMember) return true;
@@ -371,6 +351,14 @@ export default function MegaPrintManager({
     description: '',
     stock_qty: 0
   });
+
+  const handleOpenTvDashboard = () => {
+    const tvUrl = `${window.location.origin}${window.location.pathname}?tv=megaprint`;
+    const win = window.open(tvUrl, '_blank');
+    if (win) {
+      try { win.opener = null; } catch {}
+    }
+  };
 
   // Carrega dados iniciais (recarrega ao alternar entre Mega Print e MegaFilmes)
   const loadData = async (companyOverride = activeCompany) => {
@@ -1822,11 +1810,11 @@ export default function MegaPrintManager({
               type="button"
               className="mp-btn-tv-dashboard"
               onClick={handleOpenTvDashboard}
-              title="Abrir Painel TV da Fila de Produção em uma nova aba (ideal para TV no salão de impressão)"
+              title="Abrir Dashboard da Fila de Produção em nova aba para TV do salão de impressão e acabamento"
             >
-              <Monitor size={15} />
-              <span>Painel TV Produção</span>
-              <ExternalLink size={12} style={{ opacity: 0.8 }} />
+              <Tv size={16} />
+              <span>Painel TV (Produção)</span>
+              <ExternalLink size={13} style={{ opacity: 0.8 }} />
             </button>
           )}
 
@@ -1993,48 +1981,45 @@ export default function MegaPrintManager({
             </div>
           )}
 
-          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO (REMODELADO) */}
+          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
           {activeSubTab === 'queue' && (
-            <div className="mp-queue-view-cluster">
-              <div className="mp-view-toggles is-remodeled" role="group" aria-label="Modo de visualização da fila">
-                <button
-                  type="button"
-                  className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
-                  onClick={() => setQueueViewMode('kanban')}
-                  title="Quadro Kanban por Estágios"
-                >
-                  <Kanban size={14} />
-                  <span>Kanban</span>
-                </button>
-                <button
-                  type="button"
-                  className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
-                  onClick={() => setQueueViewMode('cards')}
-                  title="Fila Detalhada em Cards com Barra"
-                >
-                  <LayoutGrid size={14} />
-                  <span>Cards</span>
-                </button>
-                <button
-                  type="button"
-                  className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
-                  onClick={() => setQueueViewMode('table')}
-                  title="Tabela Operacional Compacta"
-                >
-                  <List size={14} />
-                  <span>Tabela</span>
-                </button>
-              </div>
-
+            <div className="mp-view-toggles">
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('kanban')}
+                title="Quadro Kanban por Estágios"
+              >
+                <Kanban size={13} />
+                <span>Kanban</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('cards')}
+                title="Fila Detalhada em Cards com Barra"
+              >
+                <LayoutGrid size={13} />
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('table')}
+                title="Tabela Operacional Compacta"
+              >
+                <List size={13} />
+                <span>Tabela</span>
+              </button>
               {!isMegaFilmes && (
                 <button
                   type="button"
-                  className="mp-queue-tv-pill-btn"
+                  className="mp-view-btn mp-view-btn-tv"
                   onClick={handleOpenTvDashboard}
-                  title="Abrir Dashboard para TV do Salão de Impressoras em outra aba"
+                  title="Abrir Painel TV da Fila de Produção em nova aba do navegador"
                 >
-                  <Monitor size={14} />
-                  <span>Modo TV</span>
+                  <Tv size={13} />
+                  <span>Abrir Modo TV</span>
                   <ExternalLink size={11} />
                 </button>
               )}
@@ -2270,12 +2255,7 @@ export default function MegaPrintManager({
                         );
 
                         return (
-                          <div
-                            key={item.id}
-                            className={`mp-kcard card-${item.priorityClass} mp-clickable-order`}
-                            onClick={(e) => handleOrderItemSurfaceClick(e, item)}
-                            title="Clique para ver todos os detalhes dos produtos deste pedido"
-                          >
+                          <div key={item.id} className={`mp-kcard card-${item.priorityClass}`}>
                             {/* Topo do Card Kanban: OS Sem Quebra e Prioridade Direta */}
                             <div className="mp-kcard-top">
                               <span className="mp-kcard-code" title={`Ordem #${item.code}`}>
@@ -2483,12 +2463,7 @@ export default function MegaPrintManager({
                     );
 
                     return (
-                      <tr
-                        key={item.id}
-                        className={`tr-prio-${item.priorityClass} mp-clickable-order`}
-                        onClick={(e) => handleOrderItemSurfaceClick(e, item)}
-                        title="Clique para ver todos os detalhes dos produtos deste pedido"
-                      >
+                      <tr key={item.id} className={`tr-prio-${item.priorityClass}`}>
                         <td>
                           <div className="mp-table-os-stack">
                             <strong className="mp-table-os-code">#{item.code}</strong>
@@ -2670,12 +2645,7 @@ export default function MegaPrintManager({
                 const currentStatus = item.production_status || 'Em Produção';
 
                 return (
-                  <div
-                    key={item.id}
-                    className={`mp-queue-card card-${item.priorityClass} mp-clickable-order`}
-                    onClick={(e) => handleOrderItemSurfaceClick(e, item)}
-                    title="Clique para ver todos os detalhes dos produtos deste pedido"
-                  >
+                  <div key={item.id} className={`mp-queue-card card-${item.priorityClass}`}>
                     {/* Topo do Card: OS, Cliente, Prioridade e Prazo */}
                     <div className="mp-qcard-header">
                       <div className="mp-qcard-header-left">
@@ -3418,12 +3388,7 @@ export default function MegaPrintManager({
                 </thead>
                 <tbody>
                   {sales.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="mp-clickable-order"
-                      onClick={(e) => handleOrderItemSurfaceClick(e, s)}
-                      title="Clique na venda para abrir os detalhes dos produtos"
-                    >
+                    <tr key={s.id}>
                       <td className="mp-td-code">
                         <div className="mp-code-stack">
                           <span
@@ -5204,14 +5169,6 @@ export default function MegaPrintManager({
           </div>
         </div>
       )}
-      {/* ============================================================== */}
-      {/* MODAL MODERNO DE DETALHES DO PEDIDO E PRODUTOS EM PRODUÇÃO     */}
-      {/* ============================================================== */}
-      <MegaPrintOrderDetailModal
-        order={selectedOrderDetail}
-        onClose={() => setSelectedOrderDetail(null)}
-        showFinancials={isManagerOrAdmin}
-      />
     </div>
   );
 }
