@@ -88,6 +88,7 @@ import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
 import MegaPrintProposalModal from './MegaPrintProposalModal';
 import MegaPrintClientHistoryModal from './MegaPrintClientHistoryModal';
 import MegaPrintReports from './MegaPrintReports';
+import MegaPrintOrderDetailModal from './MegaPrintOrderDetailModal';
 
 const PAYMENT_OPTIONS = [
   { label: 'Pix à Vista', desc: 'Pagamento integral na aprovação', icon: QrCode },
@@ -157,6 +158,19 @@ export default function MegaPrintManager({
   const handleOpenTvDashboard = () => {
     const tvUrl = `${window.location.origin}${window.location.pathname}?tv=megaprint`;
     window.open(tvUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  // Modal limpo e moderno de detalhes completos do pedido / produtos em produção
+  const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
+  const handleOrderItemSurfaceClick = (e, orderItem) => {
+    if (
+      e.target.closest(
+        'button, a, select, input, textarea, label, .mp-kcard-art-thumb-wrap, .mp-qcard-art-thumb-wrap, .mp-table-art-thumb, .mp-code-clickable, .mp-client-clickable'
+      )
+    ) {
+      return;
+    }
+    setSelectedOrderDetail(orderItem);
   };
   // Identifica se o colaborador pertence à equipe Mega Print
   const isMegaPrintStaff = useMemo(() => {
@@ -1979,44 +1993,47 @@ export default function MegaPrintManager({
             </div>
           )}
 
-          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
+          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO (REMODELADO) */}
           {activeSubTab === 'queue' && (
-            <div className="mp-view-toggles">
-              <button
-                type="button"
-                className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
-                onClick={() => setQueueViewMode('kanban')}
-                title="Quadro Kanban por Estágios"
-              >
-                <Kanban size={13} />
-                <span>Kanban</span>
-              </button>
-              <button
-                type="button"
-                className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
-                onClick={() => setQueueViewMode('cards')}
-                title="Fila Detalhada em Cards com Barra"
-              >
-                <LayoutGrid size={13} />
-                <span>Cards</span>
-              </button>
-              <button
-                type="button"
-                className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
-                onClick={() => setQueueViewMode('table')}
-                title="Tabela Operacional Compacta"
-              >
-                <List size={13} />
-                <span>Tabela</span>
-              </button>
+            <div className="mp-queue-view-cluster">
+              <div className="mp-view-toggles is-remodeled" role="group" aria-label="Modo de visualização da fila">
+                <button
+                  type="button"
+                  className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
+                  onClick={() => setQueueViewMode('kanban')}
+                  title="Quadro Kanban por Estágios"
+                >
+                  <Kanban size={14} />
+                  <span>Kanban</span>
+                </button>
+                <button
+                  type="button"
+                  className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
+                  onClick={() => setQueueViewMode('cards')}
+                  title="Fila Detalhada em Cards com Barra"
+                >
+                  <LayoutGrid size={14} />
+                  <span>Cards</span>
+                </button>
+                <button
+                  type="button"
+                  className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
+                  onClick={() => setQueueViewMode('table')}
+                  title="Tabela Operacional Compacta"
+                >
+                  <List size={14} />
+                  <span>Tabela</span>
+                </button>
+              </div>
+
               {!isMegaFilmes && (
                 <button
                   type="button"
-                  className="mp-view-btn mp-view-btn-tv"
+                  className="mp-queue-tv-pill-btn"
                   onClick={handleOpenTvDashboard}
                   title="Abrir Dashboard para TV do Salão de Impressoras em outra aba"
                 >
-                  <Monitor size={13} />
+                  <Monitor size={14} />
                   <span>Modo TV</span>
                   <ExternalLink size={11} />
                 </button>
@@ -2253,7 +2270,12 @@ export default function MegaPrintManager({
                         );
 
                         return (
-                          <div key={item.id} className={`mp-kcard card-${item.priorityClass}`}>
+                          <div
+                            key={item.id}
+                            className={`mp-kcard card-${item.priorityClass} mp-clickable-order`}
+                            onClick={(e) => handleOrderItemSurfaceClick(e, item)}
+                            title="Clique para ver todos os detalhes dos produtos deste pedido"
+                          >
                             {/* Topo do Card Kanban: OS Sem Quebra e Prioridade Direta */}
                             <div className="mp-kcard-top">
                               <span className="mp-kcard-code" title={`Ordem #${item.code}`}>
@@ -2461,7 +2483,12 @@ export default function MegaPrintManager({
                     );
 
                     return (
-                      <tr key={item.id} className={`tr-prio-${item.priorityClass}`}>
+                      <tr
+                        key={item.id}
+                        className={`tr-prio-${item.priorityClass} mp-clickable-order`}
+                        onClick={(e) => handleOrderItemSurfaceClick(e, item)}
+                        title="Clique para ver todos os detalhes dos produtos deste pedido"
+                      >
                         <td>
                           <div className="mp-table-os-stack">
                             <strong className="mp-table-os-code">#{item.code}</strong>
@@ -2643,7 +2670,12 @@ export default function MegaPrintManager({
                 const currentStatus = item.production_status || 'Em Produção';
 
                 return (
-                  <div key={item.id} className={`mp-queue-card card-${item.priorityClass}`}>
+                  <div
+                    key={item.id}
+                    className={`mp-queue-card card-${item.priorityClass} mp-clickable-order`}
+                    onClick={(e) => handleOrderItemSurfaceClick(e, item)}
+                    title="Clique para ver todos os detalhes dos produtos deste pedido"
+                  >
                     {/* Topo do Card: OS, Cliente, Prioridade e Prazo */}
                     <div className="mp-qcard-header">
                       <div className="mp-qcard-header-left">
@@ -3386,7 +3418,12 @@ export default function MegaPrintManager({
                 </thead>
                 <tbody>
                   {sales.map((s) => (
-                    <tr key={s.id}>
+                    <tr
+                      key={s.id}
+                      className="mp-clickable-order"
+                      onClick={(e) => handleOrderItemSurfaceClick(e, s)}
+                      title="Clique na venda para abrir os detalhes dos produtos"
+                    >
                       <td className="mp-td-code">
                         <div className="mp-code-stack">
                           <span
@@ -5167,6 +5204,14 @@ export default function MegaPrintManager({
           </div>
         </div>
       )}
+      {/* ============================================================== */}
+      {/* MODAL MODERNO DE DETALHES DO PEDIDO E PRODUTOS EM PRODUÇÃO     */}
+      {/* ============================================================== */}
+      <MegaPrintOrderDetailModal
+        order={selectedOrderDetail}
+        onClose={() => setSelectedOrderDetail(null)}
+        showFinancials={isManagerOrAdmin}
+      />
     </div>
   );
 }
