@@ -138,6 +138,14 @@ export default function MegaPrintServiceOrderModal({
   const currentStage = sale.production_status || 'Aguardando Arte';
   const currentStageIdx = Math.max(0, OS_STAGES.indexOf(currentStage));
 
+  const rawPriority = String(sale.production_priority || 'normal').toLowerCase();
+  const priorityMeta =
+    rawPriority === 'urgent'
+      ? { label: 'URGENTE', emoji: '🚨', bg: '#fee2e2', border: '#ef4444', color: '#b91c1c' }
+      : rawPriority === 'high'
+        ? { label: 'ALTA PRIORIDADE', emoji: '🔥', bg: '#ffedd5', border: '#f97316', color: '#c2410c' }
+        : { label: 'NORMAL', emoji: '⏳', bg: '#e0f2fe', border: '#38bdf8', color: '#0369a1' };
+
   const startDate = sale.production_start_date || sale.sale_date;
   const deadlineText = sale.delivery_deadline || linkedQuote?.delivery_deadline || 'Conforme programação';
   const paymentMethod = sale.payment_method || linkedQuote?.payment_method || 'Conforme aprovado';
@@ -233,6 +241,7 @@ export default function MegaPrintServiceOrderModal({
     let text = `🛠️ *${brandTitle} — ORDEM DE SERVIÇO OFICIAL*
 📋 *O.S. Nº:* #${sale.code}${linkedQuote?.code ? ` (Ref. Orçamento #${linkedQuote.code})` : ''}
 👤 *Cliente:* ${sale.client_name}
+⚡ *Prioridade:* ${priorityMeta.emoji} ${priorityMeta.label}
 📌 *Status Atual:* ${currentStage}
 
 📅 *CRONOGRAMA DE EXECUÇÃO:*
@@ -409,6 +418,22 @@ ${itemsText}`;
                 </span>
                 <span className="rc-meta-date" style={{ color: '#0369a1', fontWeight: 700 }}>
                   Status: {currentStage}
+                </span>
+                <span
+                  style={{
+                    marginTop: '4px',
+                    display: 'inline-block',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    fontSize: '0.66rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.04em',
+                    background: priorityMeta.bg,
+                    border: `1px solid ${priorityMeta.border}`,
+                    color: priorityMeta.color,
+                  }}
+                >
+                  PRIORIDADE: {priorityMeta.label}
                 </span>
               </div>
             </div>

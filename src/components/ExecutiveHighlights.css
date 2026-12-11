@@ -2943,3 +2943,211 @@ body.light-theme .btn-new-mission:hover,
     justify-content: center !important;
   }
 }
+
+/* ==========================================================================
+   NÍVEIS DE PRIORIDADE NA PRODUÇÃO (NORMAL | ALTA | URGENTE) — MEGA PRINT
+   ========================================================================== */
+.mp-priority-selector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.mp-prio-option-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.mp-prio-option-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(148, 163, 184, 0.42);
+  background: rgba(30, 41, 59, 0.72);
+}
+
+.mp-prio-opt-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mp-prio-opt-emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.mp-prio-opt-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.mp-prio-opt-desc {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  line-height: 1.25;
+}
+
+/* Estados ativos por nível */
+.mp-prio-option-btn.is-normal.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18) 0%, rgba(2, 132, 199, 0.08) 100%);
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 6px 16px rgba(2, 132, 199, 0.18);
+}
+
+.mp-prio-option-btn.is-normal.active .mp-prio-opt-title {
+  color: #7dd3fc;
+}
+
+.mp-prio-option-btn.is-high.active {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.22) 0%, rgba(234, 88, 12, 0.09) 100%);
+  border-color: #fb923c;
+  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.3), 0 6px 16px rgba(249, 115, 22, 0.2);
+}
+
+.mp-prio-option-btn.is-high.active .mp-prio-opt-title {
+  color: #fdba74;
+}
+
+.mp-prio-option-btn.is-urgent.active {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.26) 0%, rgba(185, 28, 28, 0.12) 100%);
+  border-color: #f87171;
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35), 0 6px 18px rgba(239, 68, 68, 0.26);
+}
+
+.mp-prio-option-btn.is-urgent.active .mp-prio-opt-title {
+  color: #fca5a5;
+}
+
+/* Seletor compacto inline na tabela de Vendas & Produção */
+.mp-prio-select-inline {
+  appearance: auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.75);
+  color: #e2e8f0;
+  transition: all 0.16s ease;
+}
+
+.mp-prio-select-inline.prio-normal {
+  border-color: rgba(56, 189, 248, 0.38);
+  background: rgba(14, 165, 233, 0.14);
+  color: #7dd3fc;
+}
+
+.mp-prio-select-inline.prio-high {
+  border-color: rgba(251, 146, 60, 0.48);
+  background: rgba(249, 115, 22, 0.18);
+  color: #fdba74;
+}
+
+.mp-prio-select-inline.prio-urgent {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.22);
+}
+
+.mp-prio-select-inline option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+/* Suporte a Tema Claro */
+body.light-theme .mp-prio-option-btn,
+[data-theme="light"] .mp-prio-option-btn {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body.light-theme .mp-prio-opt-title,
+[data-theme="light"] .mp-prio-opt-title {
+  color: #0f172a;
+}
+
+body.light-theme .mp-prio-opt-desc,
+[data-theme="light"] .mp-prio-opt-desc {
+  color: #64748b;
+}
+
+body.light-theme .mp-prio-option-btn.is-normal.active,
+[data-theme="light"] .mp-prio-option-btn.is-normal.active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+}
+
+body.light-theme .mp-prio-option-btn.is-normal.active .mp-prio-opt-title,
+[data-theme="light"] .mp-prio-option-btn.is-normal.active .mp-prio-opt-title {
+  color: #0369a1;
+}
+
+body.light-theme .mp-prio-option-btn.is-high.active,
+[data-theme="light"] .mp-prio-option-btn.is-high.active {
+  background: #ffedd5;
+  border-color: #ea580c;
+}
+
+body.light-theme .mp-prio-option-btn.is-high.active .mp-prio-opt-title,
+[data-theme="light"] .mp-prio-option-btn.is-high.active .mp-prio-opt-title {
+  color: #c2410c;
+}
+
+body.light-theme .mp-prio-option-btn.is-urgent.active,
+[data-theme="light"] .mp-prio-option-btn.is-urgent.active {
+  background: #fee2e2;
+  border-color: #dc2626;
+}
+
+body.light-theme .mp-prio-option-btn.is-urgent.active .mp-prio-opt-title,
+[data-theme="light"] .mp-prio-option-btn.is-urgent.active .mp-prio-opt-title {
+  color: #b91c1c;
+}
+
+body.light-theme .mp-prio-select-inline.prio-normal,
+[data-theme="light"] .mp-prio-select-inline.prio-normal {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
+body.light-theme .mp-prio-select-inline.prio-high,
+[data-theme="light"] .mp-prio-select-inline.prio-high {
+  background: #ffedd5;
+  border-color: #fb923c;
+  color: #c2410c;
+}
+
+body.light-theme .mp-prio-select-inline.prio-urgent,
+[data-theme="light"] .mp-prio-select-inline.prio-urgent {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+
+body.light-theme .mp-prio-select-inline option,
+[data-theme="light"] .mp-prio-select-inline option {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .mp-priority-selector-grid {
+    grid-template-columns: 1fr;
+  }
+}

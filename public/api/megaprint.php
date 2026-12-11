@@ -300,6 +300,13 @@ function ensureMegaPrintTables($db)
             }
         }
     });
+
+    // Migração V9: Nível explícito de prioridade na produção (normal | high | urgent)
+    runVersionedMigration($db, 'schema_megaprint_v9_production_priority', function ($db) {
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN production_priority VARCHAR(24) NOT NULL DEFAULT 'normal' AFTER production_status");
+        } catch (Exception $e) {}
+    });
 }
 
 function computeMegaPrintStockMetrics($row)
@@ -1327,9 +1334,9 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
             id, company, code, quote_id, client_id, client_name, client_phone, seller_name,
             sale_date, production_start_date, delivery_date, delivery_deadline, items_json,
             total, paid_amount, payment_status, payment_method,
-            production_status, sale_type, notes, production_notes, art_url
+            production_status, production_priority, sale_type, notes, production_notes, art_url
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     ");
 
@@ -1340,6 +1347,8 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
     $paidAmount = isset($data['paid_amount']) ? (float)$data['paid_amount'] : (float)$quote['total'];
     $paymentStatus = $paidAmount >= (float)$quote['total'] ? 'Pago' : ($paidAmount > 0 ? 'Parcial' : 'Pendente');
     $productionStatus = !empty($data['production_status']) ? $data['production_status'] : 'Aguardando Arte';
+    $rawPriority = strtolower(trim((string)($data['production_priority'] ?? 'normal')));
+    $productionPriority = in_array($rawPriority, ['normal', 'high', 'urgent'], true) ? $rawPriority : 'normal';
     $artUrl = !empty($data['art_url']) ? $data['art_url'] : ($quote['art_url'] ?? null);
     $productionNotes = isset($data['production_notes']) && trim((string)$data['production_notes']) !== '' ? trim((string)$data['production_notes']) : null;
 
@@ -1362,6 +1371,7 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
         $paymentStatus,
         $paymentMethod,
         $productionStatus,
+        $productionPriority,
         'Sob Encomenda',
         "Gerado a partir do Orçamento #{$quote['code']}. " . ($quote['notes'] ?? ''),
         $productionNotes,
@@ -1583,6 +1593,12 @@ if ($method === 'POST' && $action === 'update_sale_status') {
     if (isset($data['payment_method'])) {
         $updates[] = "payment_method = ?";
         $params[] = $data['payment_method'];
+    }
+    if (isset($data['production_priority'])) {
+        $rawPrio = strtolower(trim((string)$data['production_priority']));
+        $cleanPrio = in_array($rawPrio, ['normal', 'high', 'urgent'], true) ? $rawPrio : 'normal';
+        $updates[] = "production_priority = ?";
+        $params[] = $cleanPrio;
     }
 
     // Registra histórico de operador por etapa (Arte Anexada, Em Produção, Acabamento, Pronto para Retirada, Entregue)

@@ -300,6 +300,7 @@ export default function MegaPrintManager({
   const [approvalForm, setApprovalForm] = useState({
     production_start_date: new Date().toISOString().split('T')[0],
     delivery_date: new Date().toISOString().split('T')[0],
+    production_priority: 'normal',
     paid_amount: 0,
     production_notes: '',
   });
@@ -640,10 +641,13 @@ export default function MegaPrintManager({
       const isDelivered = pStatus === 'Entregue';
       const isReady = pStatus === 'Pronto para Retirada';
       const dDate = sale.delivery_date ? String(sale.delivery_date).split('T')[0] : '';
+      const rawExplicitPrio = String(sale.production_priority || 'normal').toLowerCase();
+      const explicitPrio = ['urgent', 'high', 'normal'].includes(rawExplicitPrio) ? rawExplicitPrio : 'normal';
       const isExpress =
         String(sale.delivery_deadline || '').toLowerCase().includes('express') ||
         String(sale.delivery_deadline || '').toLowerCase().includes('mesmo dia') ||
-        String(sale.notes || '').toLowerCase().includes('urgente');
+        String(sale.notes || '').toLowerCase().includes('urgente') ||
+        String(sale.production_notes || '').toLowerCase().includes('urgente');
 
       let priorityLevel = 3; // 1: Urgente / Na Vez, 2: Alta (1 a 2 dias), 3: Normal, 4: Pronto, 5: Entregue
       let priorityLabel = 'Fila Normal';
@@ -657,17 +661,22 @@ export default function MegaPrintManager({
         priorityLevel = 4;
         priorityLabel = 'Pronto p/ Retirada';
         priorityClass = 'prio-ready';
-      } else if (isExpress || (dDate && dDate <= todayStr)) {
+      } else if (explicitPrio === 'urgent' || isExpress || (dDate && dDate <= todayStr)) {
         priorityLevel = 1;
-        priorityLabel = dDate && dDate < todayStr ? '🚨 Atrasado / Na Vez!' : '🚨 Urgente / Entrega Hoje';
+        priorityLabel =
+          dDate && dDate < todayStr
+            ? '🚨 Atrasado / Na Vez!'
+            : explicitPrio === 'urgent'
+              ? '🚨 Urgente (Prioridade)'
+              : '🚨 Urgente / Entrega Hoje';
         priorityClass = 'prio-urgent';
-      } else if (dDate && (dDate === tomorrow || dDate <= afterTomorrow)) {
+      } else if (explicitPrio === 'high' || (dDate && (dDate === tomorrow || dDate <= afterTomorrow))) {
         priorityLevel = 2;
-        priorityLabel = '🔥 Alta Prioridade (1 a 2 dias)';
+        priorityLabel = explicitPrio === 'high' ? '🔥 Alta Prioridade' : '🔥 Alta Prioridade (1 a 2 dias)';
         priorityClass = 'prio-high';
       } else {
         priorityLevel = 3;
-        priorityLabel = '⏳ Fila Padrão';
+        priorityLabel = '⏳ Fila Normal';
         priorityClass = 'prio-normal';
       }
 
@@ -1722,10 +1731,17 @@ export default function MegaPrintManager({
     else if (pm.includes('30%')) suggestedPaid = Number((totalNum * 0.3).toFixed(2));
     else if (pm.includes('boleto') || pm.includes('empenho') || pm.includes('fatur')) suggestedPaid = 0;
 
+    const dlText = String(quote.delivery_deadline || '').toLowerCase();
+    const suggestedPrio =
+      dlText.includes('express') || dlText.includes('mesmo dia') || dlText.includes('urgente')
+        ? 'urgent'
+        : 'normal';
+
     setApprovingQuote(quote);
     setApprovalForm({
       production_start_date: todayIso,
       delivery_date: suggestedDelivery,
+      production_priority: suggestedPrio,
       paid_amount: suggestedPaid,
       production_notes: '',
     });
@@ -1741,6 +1757,7 @@ export default function MegaPrintManager({
         {
           production_start_date: approvalForm.production_start_date,
           delivery_date: approvalForm.delivery_date,
+          production_priority: approvalForm.production_priority || 'normal',
           delivery_deadline: approvingQuote.delivery_deadline || '',
           payment_method: approvingQuote.payment_method || '',
           paid_amount: Number(approvalForm.paid_amount) || 0,
@@ -3562,6 +3579,7 @@ export default function MegaPrintManager({
                     <th>Aprovação</th>
                     <th>Início na Fila</th>
                     <th>Previsão Entrega</th>
+                    <th>Prioridade</th>
                     <th>Valor Total</th>
                     <th>Status Pagamento</th>
                     <th>Etapa da Produção</th>
@@ -3621,6 +3639,22 @@ export default function MegaPrintManager({
                         </strong>
                       </td>
                       <td><strong>{formatDateBR(s.delivery_date)}</strong></td>
+                      <td>
+                        <select
+                          className={`mp-prio-select-inline prio-${String(s.production_priority || 'normal').toLowerCase()}`}
+                          value={String(s.production_priority || 'normal').toLowerCase()}
+                          title="Definir nível de prioridade na Fila de Produção e Painel TV"
+                          onChange={async (e) => {
+                            const nextPrio = e.target.value;
+                            await apiUpdateSaleStatus(s.id, { production_priority: nextPrio }, activeCompany);
+                            loadData();
+                          }}
+                        >
+                          <option value="normal">⏳ Normal</option>
+                          <option value="high">🔥 Alta</option>
+                          <option value="urgent">🚨 Urgente</option>
+                        </select>
+                      </td>
                       <td className="mp-td-val">
                         <strong style={{ whiteSpace: 'nowrap' }}>{formatBRL(s.total)}</strong>
                       </td>
@@ -5094,6 +5128,58 @@ export default function MegaPrintManager({
                 <div className="mp-unit-cost-hint" style={{ marginTop: '8px' }}>
                   📅 Prazo informado ao cliente no orçamento: <strong>{approvingQuote.delivery_deadline || '2 a 3 dias úteis'}</strong>{' '}
                   — a data de entrega foi calculada automaticamente a partir da entrada na fila e pode ser ajustada se necessário.
+                </div>
+
+                <div className="mp-form-group" style={{ marginTop: '14px' }}>
+                  <label>
+                    <Flame size={13} className="text-orange" />
+                    <span>Nível de Prioridade na Produção *</span>
+                  </label>
+                  <div className="mp-priority-selector-grid" role="radiogroup" aria-label="Nível de Prioridade na Produção">
+                    {[
+                      {
+                        id: 'normal',
+                        emoji: '⏳',
+                        title: 'Normal',
+                        desc: 'Fila padrão por prazo',
+                      },
+                      {
+                        id: 'high',
+                        emoji: '🔥',
+                        title: 'Alta Prioridade',
+                        desc: 'Antecipar na fila',
+                      },
+                      {
+                        id: 'urgent',
+                        emoji: '🚨',
+                        title: 'Urgente',
+                        desc: 'Topo da fila & alerta na TV',
+                      },
+                    ].map((opt) => {
+                      const isSelected = (approvalForm.production_priority || 'normal') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          className={`mp-prio-option-btn is-${opt.id} ${isSelected ? 'active' : ''}`}
+                          onClick={() =>
+                            setApprovalForm((prev) => ({
+                              ...prev,
+                              production_priority: opt.id,
+                            }))
+                          }
+                        >
+                          <span className="mp-prio-opt-top">
+                            <span className="mp-prio-opt-emoji">{opt.emoji}</span>
+                            <strong className="mp-prio-opt-title">{opt.title}</strong>
+                          </span>
+                          <span className="mp-prio-opt-desc">{opt.desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
