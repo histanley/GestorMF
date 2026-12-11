@@ -2836,3 +2836,101 @@ body.light-theme .mp-approval-stock-row.is-alert,
   border-color: #f59e0b;
   color: #92400e;
 }
+
+/* ============================================================================
+ * REDESIGN EXECUTIVO DO BOTÃO "+ NOVA MISSÃO" NO HEADER
+ * ============================================================================ */
+.btn-new-mission {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  height: 38px !important;
+  padding: 0 16px 0 7px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.28) 0%, rgba(234, 88, 12, 0.2) 55%, rgba(245, 158, 11, 0.28) 100%) !important;
+  border: 1.5px solid rgba(251, 146, 60, 0.78) !important;
+  color: #fff7ed !important;
+  font-weight: 800 !important;
+  font-size: 0.82rem !important;
+  letter-spacing: 0.015em !important;
+  box-shadow: 0 4px 18px rgba(249, 115, 22, 0.26), inset 0 1px 0 rgba(255, 237, 213, 0.28) !important;
+  transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.2s ease, background 0.22s ease !important;
+}
+
+.btn-new-mission .btn-new-mission-icon {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: linear-gradient(135deg, #fbbf24 0%, #f97316 55%, #ea580c 100%) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.5) !important;
+  flex-shrink: 0 !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.btn-new-mission .btn-new-mission-label {
+  color: #fff7ed !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.btn-new-mission:hover {
+  transform: translateY(-1px) !important;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.44) 0%, rgba(234, 88, 12, 0.34) 55%, rgba(245, 158, 11, 0.42) 100%) !important;
+  border-color: #fdba74 !important;
+  box-shadow: 0 6px 24px rgba(249, 115, 22, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+  filter: none !important;
+}
+
+.btn-new-mission:hover .btn-new-mission-icon {
+  transform: scale(1.06) rotate(90deg);
+  box-shadow: 0 3px 12px rgba(251, 191, 36, 0.65) !important;
+}
+
+.btn-new-mission:active {
+  transform: translateY(0) scale(0.98) !important;
+}
+
+/* Tema Claro para "+ Nova Missão" */
+body.light-theme .btn-new-mission,
+[data-theme="light"] .btn-new-mission {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
+  border: 1.5px solid #c2410c !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+body.light-theme .btn-new-mission .btn-new-mission-label,
+[data-theme="light"] .btn-new-mission .btn-new-mission-label {
+  color: #ffffff !important;
+  text-shadow: 0 1px 1px rgba(124, 45, 18, 0.35);
+}
+
+body.light-theme .btn-new-mission .btn-new-mission-icon,
+[data-theme="light"] .btn-new-mission .btn-new-mission-icon {
+  background: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  box-shadow: none !important;
+}
+
+body.light-theme .btn-new-mission:hover,
+[data-theme="light"] .btn-new-mission:hover {
+  background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%) !important;
+  border-color: #9a3412 !important;
+  box-shadow: 0 6px 18px rgba(234, 88, 12, 0.38) !important;
+}
+
+@media (max-width: 1024px) {
+  .header-right .btn-new-mission {
+    padding: 0 !important;
+    width: 38px !important;
+    height: 38px !important;
+    justify-content: center !important;
+  }
+}

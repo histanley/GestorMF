@@ -23,6 +23,7 @@ export default function UserMenu({
   currentUser,
   isMegaPrintOnly = false,
   onLogout,
+  onOpenAdmin = null,
   onOpenSettings,
   onOpenProfile,
   onOpenPermissions,
@@ -129,6 +130,23 @@ export default function UserMenu({
               <Sliders size={13} />
               <span>Configurações & Preferências</span>
             </div>
+
+            {typeof onOpenAdmin === 'function' && (
+              <button
+                type="button"
+                className="dropdown-menu-item"
+                onClick={() => {
+                  setIsOpen(false);
+                  onOpenAdmin();
+                }}
+              >
+                <Shield size={15} className="item-icon-left" style={{ color: '#34d399' }} />
+                <div className="item-text-group">
+                  <span>Painel de Gestão &amp; Decisão</span>
+                  <small>Abrir Central Administrativa &amp; Financeiro</small>
+                </div>
+              </button>
+            )}
 
             <button
               type="button"

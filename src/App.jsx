@@ -3986,27 +3986,8 @@ export default function App() {
                 )
               )}
 
-              {/* Se for ADMINISTRADOR: Exibe a Central ADM e NÃO exibe Meu Espaço */}
-              {isAdminUser ? (
-                <button
-                  className={`tab-btn tab-btn-admin ${activeTab === 'admin' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('admin')}
-                  title="Central ADM: Aprovações, Diárias & Fechamento, Inteligência & Ranking"
-                >
-                  <span className="tab-icon-box">
-                    <ShieldCheck size={15} />
-                  </span>
-                  <span className="tab-label">Central ADM</span>
-                  {pendingExtraHoursRequests.length > 0 ? (
-                    <span className="tab-badge badge-danger-pulse">
-                      ⏱️ {pendingExtraHoursRequests.length}
-                    </span>
-                  ) : (
-                    <span className="tab-badge tab-badge-admin">Gestão</span>
-                  )}
-                </button>
-              ) : (
-                /* Se for COLABORADOR: Exibe Meu Espaço */
+              {/* Se for COLABORADOR: Exibe Meu Espaço (Central ADM foi removida do menu superior) */}
+              {!isAdminUser && (
                 <button
                   className={`tab-btn tab-btn-meu-espaco ${activeTab === 'me' ? 'active' : ''}`}
                   onClick={() => setActiveTab('me')}
@@ -4025,11 +4006,16 @@ export default function App() {
         {/* Ações Rápidas no Header */}
         <div className="header-right">
           {canCreateMission && !isMegaPrintOnlyUser && (
-            <button className="btn-new-mission" onClick={() => handleOpenNewMission()}>
+            <button
+              type="button"
+              className="btn-new-mission"
+              onClick={() => handleOpenNewMission()}
+              title="Cadastrar nova missão e escala operacional"
+            >
               <span className="btn-new-mission-icon">
-                <Plus size={15} />
+                <Plus size={14} strokeWidth={2.75} />
               </span>
-              <span>Nova Missão</span>
+              <span className="btn-new-mission-label">Nova Missão</span>
             </button>
           )}
 
@@ -4100,6 +4086,7 @@ export default function App() {
             currentUser={currentUser}
             isMegaPrintOnly={isMegaPrintOnlyUser}
             onLogout={handleLogout}
+            onOpenAdmin={isAdminUser ? () => setActiveTab('admin') : null}
             onOpenSettings={() => setIsSettingsModalOpen(true)}
             onOpenProfile={() => setIsProfileModalOpen(true)}
             onOpenPermissions={() => setIsPermissionsModalOpen(true)}
