@@ -237,7 +237,7 @@ export default function MissionHistoryModal({
   };
 
   return (
-    <div className="modal-overlay mission-history-overlay" onClick={onClose}>
+    <div className="modal-overlay mission-history-overlay" onClick={onClose} style={{ zIndex: 10060 }}>
       <div
         className="modal-box modal-box-large mission-history-modal"
         onClick={(e) => e.stopPropagation()}

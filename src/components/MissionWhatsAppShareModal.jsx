@@ -101,7 +101,7 @@ export default function MissionWhatsAppShareModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1250 }}>
+    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 10060 }}>
       <div
         className="modal-container mission-whatsapp-share-modal"
         onClick={(e) => e.stopPropagation()}
