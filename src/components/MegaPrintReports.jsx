@@ -263,6 +263,7 @@ export default function MegaPrintReports({
   items = [],
   clients = [],
   purchases = [],
+  stock = [],
   currentUser = null,
   onRefreshData
 }) {
@@ -291,6 +292,8 @@ export default function MegaPrintReports({
   const [purchaseForm, setPurchaseForm] = useState({
     id: '',
     item_id: '',
+    stock_id: '',
+    add_to_stock: true,
     material_name: '',
     category: 'Lonas & Banners',
     supplier: '',
@@ -895,14 +898,25 @@ export default function MegaPrintReports({
 
   // Abertura rápida de compra de material
   const handleOpenNewPurchase = (prefillMat = null) => {
+    const matchedCatalog = prefillMat?.itemId
+      ? items.find((i) => String(i.id) === String(prefillMat.itemId))
+      : null;
+    const matchedStock = matchedCatalog?.stock_item_id
+      ? stock.find((s) => String(s.id) === String(matchedCatalog.stock_item_id))
+      : prefillMat?.name
+        ? stock.find((s) => String(s.name || '').toLowerCase() === String(prefillMat.name).toLowerCase())
+        : null;
+
     setPurchaseForm({
       id: '',
       item_id: prefillMat?.itemId || '',
-      material_name: prefillMat?.name || '',
-      category: prefillMat?.category || availableCategories[0] || 'Lonas & Banners',
-      supplier: '',
+      stock_id: matchedStock?.id || '',
+      add_to_stock: true,
+      material_name: matchedStock?.name || prefillMat?.name || '',
+      category: matchedStock?.category || prefillMat?.category || availableCategories[0] || 'Lonas & Banners',
+      supplier: matchedStock?.supplier || '',
       purchase_date: new Date().toISOString().split('T')[0],
-      unit_type: prefillMat?.unitType || 'm2',
+      unit_type: matchedStock?.unit || prefillMat?.unitType || 'm2',
       quantity_bought: 0,
       total_cost: 0,
       invoice_code: '',
@@ -915,6 +929,8 @@ export default function MegaPrintReports({
     setPurchaseForm({
       id: p.id,
       item_id: p.item_id || '',
+      stock_id: p.stock_id || '',
+      add_to_stock: false,
       material_name: p.material_name || '',
       category: p.category || 'Lonas & Banners',
       supplier: p.supplier || '',
@@ -1947,168 +1963,283 @@ export default function MegaPrintReports({
         />
       )}
 
-      {/* MODAL PARA REGISTRAR / EDITAR COMPRA DE MATERIAL */}
+      {/* MODAL MODERNO PARA REGISTRAR / EDITAR COMPRA DE MATERIAL & ENTRADA NO ALMOXARIFADO */}
       {isPurchaseModalOpen && (
         <div className="mp-modal-overlay" onClick={() => setIsPurchaseModalOpen(false)}>
-          <div className="mp-modal-card mpr-purchase-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="mp-modal-header">
+          <div className="mp-modal-card mp-item-modal-card mp-exec-modal-wide" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-modal-header mp-item-modal-header">
               <div className="mp-modal-title">
-                <Package size={18} className="text-orange" />
-                <strong>{purchaseForm.id ? 'Editar Compra de Material' : 'Registrar Compra de Material / Insumo'}</strong>
+                <div className="mp-modal-title-icon">
+                  <Package size={20} className="text-orange" />
+                </div>
+                <div>
+                  <strong>
+                    {purchaseForm.id ? 'Editar Compra de Material' : 'Registrar Compra de Material / Insumo'}
+                  </strong>
+                  <span className="mp-modal-subtitle">
+                    Lance notas de aquisição e abasteça automaticamente o saldo do Almoxarifado
+                  </span>
+                </div>
               </div>
-              <button type="button" className="mp-btn-icon" onClick={() => setIsPurchaseModalOpen(false)}>
-                <X size={16} />
+              <button type="button" className="mp-btn-close" onClick={() => setIsPurchaseModalOpen(false)}>
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSavePurchase} className="mpr-purchase-form">
-              <div className="mpr-purchase-grid">
-                <div className="mp-form-group">
-                  <label>Vincular ao Catálogo (Opcional)</label>
-                  <select
-                    className="mp-input-styled"
-                    value={purchaseForm.item_id}
-                    onChange={(e) => {
-                      const chosen = items.find((i) => String(i.id) === e.target.value);
-                      if (chosen) {
-                        setPurchaseForm((prev) => ({
-                          ...prev,
-                          item_id: chosen.id,
-                          material_name: chosen.name,
-                          category: chosen.category || prev.category,
-                          unit_type: chosen.calc_type || 'm2'
-                        }));
-                      } else {
-                        setPurchaseForm((prev) => ({ ...prev, item_id: '' }));
-                      }
-                    }}
-                  >
-                    <option value="">-- Material Avulso / Outro --</option>
-                    {items.map((it) => (
-                      <option key={it.id} value={it.id}>
-                        {it.name} ({it.category})
-                      </option>
-                    ))}
-                  </select>
+            <form onSubmit={handleSavePurchase} className="mp-item-form-modern">
+              {/* Bloco 1: Integração com Almoxarifado e Catálogo */}
+              <div className="mp-form-section-card">
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <Package size={13} className="text-orange" />
+                      <span>Insumo no Almoxarifado ( Abastecer Estoque )</span>
+                    </label>
+                    <select
+                      className="mp-select-styled"
+                      value={purchaseForm.stock_id || ''}
+                      onChange={(e) => {
+                        const stChosen = stock.find((s) => String(s.id) === e.target.value);
+                        if (stChosen) {
+                          setPurchaseForm((prev) => ({
+                            ...prev,
+                            stock_id: stChosen.id,
+                            material_name: stChosen.name,
+                            category: stChosen.category || prev.category,
+                            unit_type: stChosen.unit || prev.unit_type,
+                            supplier: stChosen.supplier || prev.supplier,
+                          }));
+                        } else {
+                          setPurchaseForm((prev) => ({ ...prev, stock_id: '' }));
+                        }
+                      }}
+                    >
+                      <option value="">✨ Novo Insumo / Selecionar pelo Nome</option>
+                      {stock.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          📦 {st.name} (Saldo atual: {st.current_qty} {st.unit})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>
+                      <Layers size={13} className="text-blue" />
+                      <span>Vincular ao Catálogo Comercial (Opcional)</span>
+                    </label>
+                    <select
+                      className="mp-select-styled"
+                      value={purchaseForm.item_id}
+                      onChange={(e) => {
+                        const chosen = items.find((i) => String(i.id) === e.target.value);
+                        if (chosen) {
+                          setPurchaseForm((prev) => ({
+                            ...prev,
+                            item_id: chosen.id,
+                            stock_id: chosen.stock_item_id || prev.stock_id,
+                            material_name: prev.material_name || chosen.name,
+                            category: chosen.category || prev.category,
+                            unit_type: chosen.calc_type || 'm2',
+                          }));
+                        } else {
+                          setPurchaseForm((prev) => ({ ...prev, item_id: '' }));
+                        }
+                      }}
+                    >
+                      <option value="">-- Sem vínculo direto ao catálogo --</option>
+                      {items.map((it) => (
+                        <option key={it.id} value={it.id}>
+                          {it.name} ({it.category})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
+                {!purchaseForm.id && (
+                  <label className="mp-stock-autosync-toggle">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(purchaseForm.add_to_stock)}
+                      onChange={(e) => setPurchaseForm({ ...purchaseForm, add_to_stock: e.target.checked })}
+                    />
+                    <span>
+                      Somar automaticamente a quantidade comprada ao saldo do <strong>Almoxarifado</strong>
+                    </span>
+                  </label>
+                )}
+              </div>
+
+              {/* Bloco 2: Identificação & Data */}
+              <div className="mp-form-section-card">
                 <div className="mp-form-group">
-                  <label>Nome do Material Comprado *</label>
+                  <label>
+                    <FileText size={13} className="text-orange" />
+                    <span>Nome do Material / Insumo Comprado *</span>
+                  </label>
                   <input
                     type="text"
                     required
                     className="mp-input-styled"
-                    placeholder="Ex: Lona Frontlight 440g (Bobina)"
+                    placeholder="Ex: Bobina Lona Frontlight 440g, Caneca Branca Sublimática, Resma A4..."
                     value={purchaseForm.material_name}
                     onChange={(e) => setPurchaseForm({ ...purchaseForm, material_name: e.target.value })}
                   />
                 </div>
 
-                <div className="mp-form-group">
-                  <label>Categoria</label>
-                  <input
-                    type="text"
-                    className="mp-input-styled"
-                    list="mpr-cats-datalist"
-                    value={purchaseForm.category}
-                    onChange={(e) => setPurchaseForm({ ...purchaseForm, category: e.target.value })}
-                  />
-                  <datalist id="mpr-cats-datalist">
-                    {availableCategories.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </div>
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <Filter size={13} />
+                      <span>Categoria</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="mp-input-styled"
+                      list="mpr-cats-datalist"
+                      value={purchaseForm.category}
+                      onChange={(e) => setPurchaseForm({ ...purchaseForm, category: e.target.value })}
+                    />
+                    <datalist id="mpr-cats-datalist">
+                      {availableCategories.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  </div>
 
-                <div className="mp-form-group">
-                  <label>Data da Compra *</label>
-                  <input
-                    type="date"
-                    required
-                    className="mp-input-styled"
-                    value={purchaseForm.purchase_date}
-                    onChange={(e) => setPurchaseForm({ ...purchaseForm, purchase_date: e.target.value })}
-                  />
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Unidade de Medida</label>
-                  <select
-                    className="mp-input-styled"
-                    value={purchaseForm.unit_type}
-                    onChange={(e) => setPurchaseForm({ ...purchaseForm, unit_type: e.target.value })}
-                  >
-                    <option value="m2">Metro Quadrado (m²)</option>
-                    <option value="un">Unidade / Peça / Rolo</option>
-                  </select>
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Quantidade / Metragem Comprada</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="mp-input-styled"
-                    value={purchaseForm.quantity_bought}
-                    onChange={(e) =>
-                      setPurchaseForm({ ...purchaseForm, quantity_bought: parseFloat(e.target.value) || 0 })
-                    }
-                  />
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Valor Total Pago na Compra (R$) *</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    className="mp-input-styled font-bold"
-                    value={purchaseForm.total_cost}
-                    onChange={(e) =>
-                      setPurchaseForm({ ...purchaseForm, total_cost: parseFloat(e.target.value) || 0 })
-                    }
-                  />
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Fornecedor</label>
-                  <input
-                    type="text"
-                    className="mp-input-styled"
-                    placeholder="Ex: Distribuidora Norte"
-                    value={purchaseForm.supplier}
-                    onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier: e.target.value })}
-                  />
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Nº Nota Fiscal / Pedido</label>
-                  <input
-                    type="text"
-                    className="mp-input-styled"
-                    placeholder="Ex: NF-00124"
-                    value={purchaseForm.invoice_code}
-                    onChange={(e) => setPurchaseForm({ ...purchaseForm, invoice_code: e.target.value })}
-                  />
+                  <div className="mp-form-group">
+                    <label>
+                      <Calendar size={13} />
+                      <span>Data da Compra *</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      className="mp-input-styled"
+                      value={purchaseForm.purchase_date}
+                      onChange={(e) => setPurchaseForm({ ...purchaseForm, purchase_date: e.target.value })}
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="mpr-purchase-actions">
+              {/* Bloco 3: Quantidade, Unidade, Custo e Fornecedor */}
+              <div className="mp-form-section-card">
+                <div className="mp-form-grid-3">
+                  <div className="mp-form-group">
+                    <label>
+                      <Layers size={13} />
+                      <span>Unidade de Medida</span>
+                    </label>
+                    <select
+                      className="mp-select-styled"
+                      value={purchaseForm.unit_type}
+                      onChange={(e) => setPurchaseForm({ ...purchaseForm, unit_type: e.target.value })}
+                    >
+                      <option value="m2">Metro Quadrado (m²)</option>
+                      <option value="m">Metro Linear (m)</option>
+                      <option value="un">Unidade / Peça (un)</option>
+                      <option value="folha">Folhas (fls)</option>
+                      <option value="chapa">Chapa</option>
+                      <option value="rolo">Bobina / Rolo</option>
+                      <option value="litro">Litro (Tinta / Químico)</option>
+                    </select>
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>
+                      <Package size={13} />
+                      <span>Quantidade Comprada *</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="mp-input-styled"
+                      value={purchaseForm.quantity_bought}
+                      onChange={(e) =>
+                        setPurchaseForm({ ...purchaseForm, quantity_bought: parseFloat(e.target.value) || 0 })
+                      }
+                    />
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>
+                      <DollarSign size={13} className="text-emerald" />
+                      <span>Valor Total Pago (R$) *</span>
+                    </label>
+                    <div className="mp-input-currency-wrapper">
+                      <span className="mp-currency-prefix">R$</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        className="mp-input-styled mp-input-with-prefix font-bold"
+                        value={purchaseForm.total_cost}
+                        onChange={(e) =>
+                          setPurchaseForm({ ...purchaseForm, total_cost: parseFloat(e.target.value) || 0 })
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {Number(purchaseForm.quantity_bought) > 0 && Number(purchaseForm.total_cost) > 0 && (
+                  <div className="mp-unit-cost-hint">
+                    💡 Custo unitário calculado:{' '}
+                    <strong>
+                      {formatBRL(Number(purchaseForm.total_cost) / Number(purchaseForm.quantity_bought))} / {purchaseForm.unit_type}
+                    </strong>
+                  </div>
+                )}
+
+                <div className="mp-form-grid-2" style={{ marginTop: '10px' }}>
+                  <div className="mp-form-group">
+                    <label>
+                      <ShoppingBag size={13} />
+                      <span>Fornecedor</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="mp-input-styled"
+                      placeholder="Ex: Distribuidora Norte"
+                      value={purchaseForm.supplier}
+                      onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>
+                      <FileText size={13} />
+                      <span>Nº Nota Fiscal / Pedido</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="mp-input-styled"
+                      placeholder="Ex: NF-00124"
+                      value={purchaseForm.invoice_code}
+                      onChange={(e) => setPurchaseForm({ ...purchaseForm, invoice_code: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mp-modal-actions mp-item-modal-actions">
                 <button
                   type="button"
                   className="mp-btn-cancel-modern"
                   onClick={() => setIsPurchaseModalOpen(false)}
                 >
-                  Cancelar
+                  <X size={15} /> Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="mp-btn-action-primary"
+                  className="mp-btn-action-primary-modern"
                   disabled={isSavingPurchase}
                 >
-                  {isSavingPurchase ? 'Salvando...' : 'Salvar Compra'}
+                  <CheckCircle2 size={16} /> {isSavingPurchase ? 'Salvando...' : 'Salvar Compra & Estoque'}
                 </button>
               </div>
             </form>

@@ -913,6 +913,30 @@ export async function apiDeleteMegaPrintPurchase(purchaseId, company = 'megaprin
   });
 }
 
+export async function apiSaveMegaPrintStockItem(stockData, company = 'megaprint') {
+  const target = stockData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=save_stock_item&company=${encodeURIComponent(target)}`, {
+    method: 'POST',
+    body: JSON.stringify({ ...stockData, company: target }),
+  });
+}
+
+export async function apiAdjustMegaPrintStock(adjustData, company = 'megaprint') {
+  const target = adjustData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=adjust_stock&company=${encodeURIComponent(target)}`, {
+    method: 'POST',
+    body: JSON.stringify({ ...adjustData, company: target }),
+  });
+}
+
+export async function apiDeleteMegaPrintStockItem(stockId, company = 'megaprint') {
+  const target = company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=delete_stock_item&company=${encodeURIComponent(target)}`, {
+    method: 'POST',
+    body: JSON.stringify({ id: stockId, company: target }),
+  });
+}
+
 // Registro automático de documentos oficiais emitidos (Extratos, Folhas e Relatórios)
 export async function apiRegisterIssuedDocument(documentData) {
   return await apiRequest('/documents.php?action=register', {

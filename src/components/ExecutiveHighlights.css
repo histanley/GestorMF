@@ -2233,3 +2233,606 @@ body.light-theme .mp-view-btn.mp-view-btn-tv,
   background: rgba(2, 132, 199, 0.1) !important;
   border-color: rgba(2, 132, 199, 0.35) !important;
 }
+
+/* ============================================================================
+ * ALMOXARIFADO & ESTOQUE INTEGRADO + SUBMENU PRODUTOS & MODAIS EXECUTIVOS
+ * ============================================================================ */
+
+/* Melhoria de largura, rolagem interna e proporção das janelas Mega Print */
+.mp-item-modal-card {
+  max-width: 760px !important;
+  width: min(95vw, 760px) !important;
+  max-height: 90vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.mp-item-modal-card.mp-exec-modal-wide {
+  max-width: 820px !important;
+  width: min(95vw, 820px) !important;
+}
+
+.mp-item-modal-card .mp-item-form-modern {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mp-stock-link-card {
+  border-color: rgba(249, 115, 22, 0.32) !important;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.07), rgba(15, 23, 42, 0.6)) !important;
+}
+
+.mp-stock-autosync-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  font-size: 0.79rem;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.mp-stock-autosync-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #10b981;
+}
+
+.mp-unit-cost-hint {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.1);
+  border: 1px solid rgba(14, 165, 233, 0.26);
+  font-size: 0.78rem;
+  color: #bae6fd;
+}
+
+/* Submenu Flutuante de Produtos & Serviços -> Catálogo | Almoxarifado */
+.mp-products-submenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 285px;
+  z-index: 120;
+  padding: 7px;
+  border-radius: 13px;
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mp-psub-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.mp-psub-item:hover {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.mp-psub-item.active {
+  background: rgba(249, 115, 22, 0.14);
+  border-color: rgba(249, 115, 22, 0.45);
+}
+
+.mp-psub-item div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mp-psub-item strong {
+  font-size: 0.82rem;
+  color: #f8fafc;
+}
+
+.mp-psub-item small {
+  font-size: 0.71rem;
+  color: #94a3b8;
+}
+
+.mp-psub-alert-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+  font-size: 0.71rem;
+  font-weight: 800;
+}
+
+/* Barra de Submenu Interna: Catálogo Comercial vs Almoxarifado */
+.mp-products-subnav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.mp-subnav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.mp-subnav-pill:hover {
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.6);
+}
+
+.mp-subnav-pill.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.18));
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+}
+
+.mp-subnav-pill.is-warehouse.active {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.24), rgba(234, 88, 12, 0.16));
+  border-color: rgba(251, 146, 60, 0.6);
+  color: #ffffff;
+}
+
+.mp-subnav-count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e2e8f0;
+}
+
+.mp-subnav-count.is-alert {
+  background: rgba(239, 68, 68, 0.24);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+/* Coluna de Estoque no Catálogo */
+.mp-cat-stock-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.mp-cat-stock-pill small {
+  opacity: 0.72;
+  font-size: 0.7rem;
+}
+
+.mp-cat-stock-pill.is-ok { border-color: rgba(16, 185, 129, 0.38); color: #a7f3d0; }
+.mp-cat-stock-pill.is-low { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+.mp-cat-stock-pill.is-out { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+
+/* Painel do Almoxarifado */
+.mp-warehouse-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mp-wh-alert-banner {
+  padding: 13px 16px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(245, 158, 11, 0.1));
+  border: 1px solid rgba(239, 68, 68, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-wh-alert-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-wh-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fca5a5;
+  font-size: 0.9rem;
+}
+
+.mp-wh-alert-head > span {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.mp-wh-alert-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-wh-alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 0.77rem;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.mp-wh-alert-chip.is-out {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fecaca;
+}
+
+.mp-wh-ac-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mp-wh-ac-repor-btn {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  font-size: 0.71rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mp-wh-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mp-wh-kpi-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.mp-wh-kpi-card:hover { transform: translateY(-1px); }
+
+.mp-wh-kpi-lbl {
+  display: block;
+  font-size: 0.75rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.mp-wh-kpi-val {
+  display: block;
+  font-size: 1.45rem;
+  font-weight: 900;
+  margin-top: 2px;
+}
+
+.mp-wh-kpi-card.is-blue { border-color: rgba(56, 189, 248, 0.3); color: #38bdf8; }
+.mp-wh-kpi-card.is-amber { border-color: rgba(245, 158, 11, 0.35); color: #fbbf24; }
+.mp-wh-kpi-card.is-red { border-color: rgba(239, 68, 68, 0.38); color: #f87171; }
+.mp-wh-kpi-card.is-emerald { border-color: rgba(16, 185, 129, 0.35); color: #34d399; }
+
+.mp-wh-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mp-wh-view-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mp-wh-linked-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mp-wh-linked-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.71rem;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-wh-balance-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mp-wh-balance-num.is-ok { color: #34d399; }
+.mp-wh-balance-num.is-low { color: #fbbf24; }
+.mp-wh-balance-num.is-out { color: #f87171; }
+
+.mp-wh-gauge {
+  height: 6px;
+  width: 120px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+
+.mp-wh-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.mp-wh-gauge-fill.is-ok { background: #10b981; }
+.mp-wh-gauge-fill.is-low { background: #f59e0b; }
+.mp-wh-gauge-fill.is-out { background: #ef4444; }
+
+.mp-wh-min-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 0.74rem;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #cbd5e1;
+}
+
+.mp-wh-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.mp-wh-status-pill.is-ok { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+.mp-wh-status-pill.is-low { background: rgba(245, 158, 11, 0.16); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
+.mp-wh-status-pill.is-out { background: rgba(239, 68, 68, 0.18); color: #fecaca; border: 1px solid rgba(239, 68, 68, 0.5); }
+
+.mp-wh-btn-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mp-wh-btn-entry:hover {
+  background: rgba(16, 185, 129, 0.3);
+  color: #ffffff;
+}
+
+.mp-wh-catalog-link-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.mp-wh-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.6);
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.mp-wh-cat-chip.is-selected {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+
+/* Prévia de Consumo de Estoque no Modal de Aprovação de Orçamento */
+.mp-approval-stock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mp-approval-stock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 0.77rem;
+  color: #cbd5e1;
+}
+
+.mp-approval-stock-row.is-alert {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+}
+
+@media (max-width: 900px) {
+  .mp-wh-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Tema Claro para Almoxarifado, Submenu e Modais */
+body.light-theme .mp-products-submenu,
+[data-theme="light"] .mp-products-submenu {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+}
+
+body.light-theme .mp-psub-item,
+[data-theme="light"] .mp-psub-item {
+  color: #1e293b;
+}
+
+body.light-theme .mp-psub-item:hover,
+[data-theme="light"] .mp-psub-item:hover {
+  background: #f1f5f9;
+}
+
+body.light-theme .mp-psub-item strong,
+[data-theme="light"] .mp-psub-item strong {
+  color: #0f172a;
+}
+
+body.light-theme .mp-products-subnav-bar,
+[data-theme="light"] .mp-products-subnav-bar {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+body.light-theme .mp-subnav-pill,
+[data-theme="light"] .mp-subnav-pill {
+  color: #475569;
+}
+
+body.light-theme .mp-subnav-pill.active,
+[data-theme="light"] .mp-subnav-pill.active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+body.light-theme .mp-subnav-pill.is-warehouse.active,
+[data-theme="light"] .mp-subnav-pill.is-warehouse.active {
+  background: #ea580c;
+  color: #ffffff;
+}
+
+body.light-theme .mp-wh-kpi-card,
+[data-theme="light"] .mp-wh-kpi-card {
+  background: #ffffff;
+}
+
+body.light-theme .mp-wh-alert-banner,
+[data-theme="light"] .mp-wh-alert-banner {
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+body.light-theme .mp-wh-alert-title,
+[data-theme="light"] .mp-wh-alert-title {
+  color: #991b1b;
+}
+
+body.light-theme .mp-wh-alert-head > span,
+[data-theme="light"] .mp-wh-alert-head > span {
+  color: #475569;
+}
+
+body.light-theme .mp-wh-alert-chip,
+[data-theme="light"] .mp-wh-alert-chip {
+  background: #ffffff;
+  color: #92400e;
+}
+
+body.light-theme .mp-wh-alert-chip.is-out,
+[data-theme="light"] .mp-wh-alert-chip.is-out {
+  color: #991b1b;
+}
+
+body.light-theme .mp-stock-link-card,
+[data-theme="light"] .mp-stock-link-card {
+  background: #fff7ed !important;
+}
+
+body.light-theme .mp-stock-autosync-toggle,
+[data-theme="light"] .mp-stock-autosync-toggle {
+  color: #065f46;
+  background: #ecfdf5;
+}
+
+body.light-theme .mp-unit-cost-hint,
+[data-theme="light"] .mp-unit-cost-hint {
+  color: #075985;
+  background: #f0f9ff;
+}
+
+body.light-theme .mp-approval-stock-row,
+[data-theme="light"] .mp-approval-stock-row {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body.light-theme .mp-approval-stock-row.is-alert,
+[data-theme="light"] .mp-approval-stock-row.is-alert {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #92400e;
+}

@@ -1,0 +1,733 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  X,
+  Printer,
+  Share2,
+  Download,
+  FileText,
+  Calendar,
+  Clock,
+  User,
+  ShieldCheck,
+  QrCode as QrIcon,
+  Loader,
+  Building,
+  CreditCard,
+  CheckCircle,
+  Hammer,
+  DollarSign,
+  EyeOff,
+  Scissors,
+  Play,
+} from 'lucide-react';
+import QRCode from 'qrcode';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+import { alertDialog } from '../utils/dialog';
+
+function formatDateBR(dateStr) {
+  if (!dateStr) return 'A definir';
+  const parts = String(dateStr).split('T')[0].split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dateStr;
+}
+
+function formatCurrency(val) {
+  const num = Number(val) || 0;
+  return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+const OS_STAGES = [
+  'Aguardando Arte',
+  'Em Produção',
+  'Acabamento',
+  'Pronto para Retirada',
+  'Entregue',
+];
+
+export default function MegaPrintServiceOrderModal({
+  company = 'megaprint',
+  sale,
+  linkedQuote = null,
+  currentUser,
+  onViewOriginalQuote = null,
+  onClose,
+}) {
+  const [showValues, setShowValues] = useState(true);
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const sheetRef = useRef(null);
+
+  if (!sale) return null;
+
+  const isMegaFilmes =
+    company === 'megafilmes' ||
+    String(sale?.company || '').toLowerCase() === 'megafilmes' ||
+    String(sale?.code || '').toUpperCase().startsWith('MF');
+
+  const brandTitle = isMegaFilmes
+    ? 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS'
+    : 'MEGA PRINT COMUNICAÇÃO VISUAL';
+  const brandShort = isMegaFilmes ? 'MegaFilmes' : 'Mega Print';
+
+  const authorizerName = currentUser?.name || sale.seller_name || linkedQuote?.seller_name || 'Gestão Mega Print';
+  const rawRole = String(currentUser?.role || '').toUpperCase();
+  const authorizerRole =
+    rawRole === 'ADMIN'
+      ? 'Direção Comercial & Produção'
+      : 'Coordenação Operacional & Vendas';
+
+  const parsedItems = useMemo(() => {
+    if (Array.isArray(sale.items) && sale.items.length > 0) return sale.items;
+    if (typeof sale.items_json === 'string') {
+      try {
+        const parsed = JSON.parse(sale.items_json);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {}
+    }
+    if (Array.isArray(linkedQuote?.items)) return linkedQuote.items;
+    return [];
+  }, [sale, linkedQuote]);
+
+  const totalM2 = useMemo(() => {
+    return parsedItems.reduce((acc, it) => {
+      if (it.calc_type === 'm2' || (Number(it.width) > 0 && Number(it.height) > 0)) {
+        const area = Number(it.m2) || Number(it.width) * Number(it.height) || 0;
+        return acc + area * (Number(it.quantity) || 1);
+      }
+      return acc;
+    }, 0);
+  }, [parsedItems]);
+
+  const osHash = useMemo(() => {
+    const totalNum = Number(sale.total) || 0;
+    const str = `OS-${sale.code || 'MP'}-${totalNum.toFixed(2)}-${sale.sale_date || ''}-${authorizerName}`;
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash << 5) - hash + str.charCodeAt(i);
+      hash |= 0;
+    }
+    return 'OS-AUTH-' + Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
+  }, [sale, authorizerName]);
+
+  useEffect(() => {
+    if (sheetRef.current) {
+      sheetRef.current.scrollTop = 0;
+    }
+  }, [sale]);
+
+  useEffect(() => {
+    const verifyUrl = `https://gestormf.shop/validar.php?code=${encodeURIComponent(
+      sale.code || 'OS'
+    )}&type=service_order&auth=${encodeURIComponent(osHash)}`;
+
+    QRCode.toDataURL(verifyUrl, {
+      width: 200,
+      margin: 1,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    })
+      .then((url) => setQrCodeDataUrl(url))
+      .catch(() => {});
+  }, [sale, osHash]);
+
+  const currentStage = sale.production_status || 'Aguardando Arte';
+  const currentStageIdx = Math.max(0, OS_STAGES.indexOf(currentStage));
+
+  const startDate = sale.production_start_date || sale.sale_date;
+  const deadlineText = sale.delivery_deadline || linkedQuote?.delivery_deadline || 'Conforme programação';
+  const paymentMethod = sale.payment_method || linkedQuote?.payment_method || 'Conforme aprovado';
+  const totalVal = Number(sale.total) || 0;
+  const paidVal = Number(sale.paid_amount) || 0;
+  const remainingVal = Math.max(0, totalVal - paidVal);
+
+  const clientDoc = sale.client_document || linkedQuote?.client_document || '';
+  const clientEmail = sale.client_email || linkedQuote?.client_email || '';
+  const clientAddress = sale.client_address || linkedQuote?.client_address || '';
+
+  const handlePrint = () => {
+    if (!sheetRef.current) return;
+    document.body.classList.add('printing-rental-contract');
+    window.print();
+    setTimeout(() => {
+      document.body.classList.remove('printing-rental-contract');
+    }, 1500);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!sheetRef.current || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    try {
+      const element = sheetRef.current;
+      const images = Array.from(element.querySelectorAll('img'));
+      await Promise.all(
+        images.map((img) => {
+          if (img.complete) return Promise.resolve();
+          return new Promise((resolve) => {
+            img.onload = resolve;
+            img.onerror = resolve;
+          });
+        })
+      );
+
+      const prevMinHeight = element.style.minHeight;
+      const targetMinHeight = Math.max(element.offsetHeight, Math.round(element.offsetWidth * 1.4142));
+      element.style.minHeight = `${targetMinHeight}px`;
+
+      const canvas = await html2canvas(element, {
+        scale: 2.2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+      });
+
+      element.style.minHeight = prevMinHeight;
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
+
+      const cleanCode = String(sale.code || 'OS').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const suffix = showValues ? 'Completa' : 'Producao';
+      const filename = `Ordem_de_Servico_${cleanCode}_${suffix}.pdf`;
+      pdf.save(filename);
+
+      alertDialog({
+        title: 'Ordem de Serviço Baixada!',
+        message: `O arquivo ${filename} foi salvo no seu dispositivo.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      console.error('Erro ao exportar Ordem de Serviço:', err);
+      window.print();
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    const itemsText = parsedItems
+      .map((it, idx) => {
+        const dim =
+          it.calc_type === 'm2' && it.width && it.height
+            ? ` [${it.width}m × ${it.height}m = ${it.m2 || (Number(it.width) * Number(it.height)).toFixed(2)}m²]`
+            : '';
+        const fin = it.finishing ? ` • Acabamento: ${it.finishing}` : '';
+        const val = showValues && it.total ? ` — ${formatCurrency(it.total)}` : '';
+        return `  ${idx + 1}. *${it.name}* (${it.quantity || 1}x)${dim}${fin}${val}`;
+      })
+      .join('\n');
+
+    let text = `🛠️ *${brandTitle} — ORDEM DE SERVIÇO OFICIAL*
+📋 *O.S. Nº:* #${sale.code}${linkedQuote?.code ? ` (Ref. Orçamento #${linkedQuote.code})` : ''}
+👤 *Cliente:* ${sale.client_name}
+📌 *Status Atual:* ${currentStage}
+
+📅 *CRONOGRAMA DE EXECUÇÃO:*
+• *Aprovação / Emissão:* ${formatDateBR(sale.sale_date)}
+• *Início na Fila de Produção:* ${formatDateBR(startDate)}
+• *Prazo de Execução:* ${deadlineText}
+• *Previsão / Limite de Entrega:* *${formatDateBR(sale.delivery_date)}*
+
+📦 *Itens & Especificações da O.S.:*
+${itemsText}`;
+
+    if (showValues) {
+      text += `\n\n💰 *Resumo Financeiro da O.S.:*
+• *Valor Total:* ${formatCurrency(totalVal)}
+• *Valor Pago / Entrada:* ${formatCurrency(paidVal)}
+• *Saldo na Entrega:* *${formatCurrency(remainingVal)}* (${sale.payment_status || 'Pendente'})`;
+    }
+
+    if (sale.production_notes) {
+      text += `\n\n⚙️ *Instruções Técnicas:* ${sale.production_notes}`;
+    }
+
+    text += `\n\n🔐 *Registro Digital:* ${osHash}`;
+
+    try {
+      await navigator.clipboard.writeText(text);
+      const rawPhone = String(sale.client_phone || '').replace(/\D/g, '');
+      const whatsappUrl =
+        rawPhone.length >= 10
+          ? `https://api.whatsapp.com/send?phone=55${rawPhone}&text=${encodeURIComponent(text)}`
+          : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+      window.open(whatsappUrl, '_blank');
+    } catch {
+      alertDialog({
+        title: 'Aviso',
+        message: 'Não foi possível copiar automaticamente para a área de transferência.',
+        variant: 'warning',
+      });
+    }
+  };
+
+  return (
+    <div className="modal-overlay rental-contract-overlay">
+      <div className="rental-contract-modal" onClick={(e) => e.stopPropagation()}>
+        {/* Barra Superior da Ordem de Serviço */}
+        <div className="rc-modal-topbar no-print">
+          <div className="rc-topbar-left">
+            <div className="rc-topbar-brand-badge" style={{ borderColor: 'rgba(14, 165, 233, 0.45)', background: 'rgba(14, 165, 233, 0.14)' }}>
+              <Hammer size={16} style={{ color: '#38bdf8' }} />
+              <span>Ordem de Serviço (O.S.)</span>
+            </div>
+            <span className="rc-topbar-status-chip">
+              #{sale.code} • {currentStage}
+            </span>
+          </div>
+
+          <div className="rc-topbar-actions" style={{ flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="rc-action-btn"
+              style={{
+                background: showValues ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)',
+                borderColor: showValues ? 'rgba(16, 185, 129, 0.45)' : 'rgba(245, 158, 11, 0.45)',
+                color: showValues ? '#34d399' : '#fbbf24',
+              }}
+              onClick={() => setShowValues((v) => !v)}
+              title="Alternar entre Via do Cliente (com valores) e Via da Oficina/Produção (sem valores)"
+            >
+              {showValues ? <DollarSign size={14} /> : <EyeOff size={14} />}
+              <span>{showValues ? 'Via Cliente (c/ Valores)' : 'Via Produção (s/ Valores)'}</span>
+            </button>
+
+            {linkedQuote && typeof onViewOriginalQuote === 'function' && (
+              <button
+                type="button"
+                className="rc-action-btn"
+                onClick={() => onViewOriginalQuote(linkedQuote)}
+                title="Consultar proposta comercial original"
+              >
+                <FileText size={14} />
+                <span>Ver Orçamento Orig.</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="rc-action-btn rc-action-whatsapp"
+              onClick={handleShareWhatsApp}
+              title="Compartilhar Ordem de Serviço no WhatsApp"
+            >
+              <Share2 size={15} />
+              <span>WhatsApp</span>
+            </button>
+
+            <button
+              type="button"
+              className="rc-action-btn rc-action-download"
+              onClick={handleDownloadPdf}
+              disabled={isDownloadingPdf}
+              title="Baixar Ordem de Serviço em PDF"
+            >
+              {isDownloadingPdf ? (
+                <>
+                  <Loader size={15} className="spinner" />
+                  <span>Gerando PDF...</span>
+                </>
+              ) : (
+                <>
+                  <Download size={15} />
+                  <span>Baixar O.S. (PDF)</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="rc-action-btn rc-action-print"
+              onClick={handlePrint}
+              title="Imprimir Ordem de Serviço (A4)"
+            >
+              <Printer size={15} />
+              <span>Imprimir</span>
+            </button>
+
+            <button
+              type="button"
+              className="rc-action-btn rc-action-close"
+              onClick={onClose}
+              title="Fechar"
+            >
+              <X size={16} />
+              <span>Fechar</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Folha A4 Oficial da Ordem de Serviço */}
+        <div className="rc-document-sheet rc-document-sheet-megaprint" ref={sheetRef}>
+          <div className="rc-doc-header-official rc-doc-header-megaprint">
+            <div className="rc-header-logo-col rc-header-logo-col-megaprint">
+              <img
+                src={isMegaFilmes ? '/assets/megafilmes-logo-light.png' : '/assets/megaprint-logo-light.png?v=20261130_4'}
+                alt={brandTitle}
+                className="rc-header-logo-img rc-header-logo-img-megaprint"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = isMegaFilmes ? '/logo-light.png' : '/assets/megaprint-logo.jpg';
+                }}
+              />
+            </div>
+
+            <div className="rc-header-center-info">
+              <div className="rc-header-company-text">
+                <div className="rc-ci-row rc-ci-main">{brandTitle}</div>
+                <div className="rc-ci-row">S. O. DO NASCIMENTO • CNPJ: 54.901.981/0001-77</div>
+                <div className="rc-ci-row">Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR</div>
+                <div className="rc-ci-row">Fone / WhatsApp: (95) 98121-3537 • megaprintrr@gmail.com</div>
+              </div>
+            </div>
+
+            <div className="rc-header-meta-col">
+              <div className="rc-contract-meta-card" style={{ borderColor: '#0284c7', background: '#f0f9ff' }}>
+                <span className="rc-meta-type-tag" style={{ background: '#0284c7', color: '#ffffff' }}>
+                  ORDEM DE SERVIÇO
+                </span>
+                <strong className="rc-meta-code-val" style={{ color: '#0369a1' }}>
+                  #{sale.code}
+                </strong>
+                <span className="rc-meta-legal-ref">
+                  {linkedQuote?.code ? `Ref. Orçamento #${linkedQuote.code}` : 'Documento Oficial de Execução'}
+                </span>
+                <span className="rc-meta-issue-date">
+                  Aprovação: {formatDateBR(sale.sale_date)}
+                </span>
+                <span className="rc-meta-date" style={{ color: '#0369a1', fontWeight: 700 }}>
+                  Status: {currentStage}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="rc-title-bar"
+            style={{
+              background: 'linear-gradient(90deg, #0f172a 0%, #0369a1 100%)',
+              color: '#ffffff',
+            }}
+          >
+            <h2 style={{ color: '#ffffff' }}>
+              {showValues
+                ? 'ORDEM DE SERVIÇO & EXECUÇÃO DE PRODUÇÃO — VIA DO CLIENTE / GESTÃO'
+                : 'ORDEM DE SERVIÇO TÉCNICA — FICHA DE PRODUÇÃO & ACABAMENTO (OFICINA)'}
+            </h2>
+          </div>
+
+          {/* CRONOGRAMA OFICIAL DE PRAZOS VÁLIDOS (4 COLUNAS) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: '8px',
+              margin: '10px 0 12px',
+            }}
+          >
+            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px' }}>
+              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
+                1. Aprovação / Venda
+              </span>
+              <strong style={{ fontSize: '0.84rem', color: '#0f172a' }}>
+                <Calendar size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#0284c7' }} />
+                {formatDateBR(sale.sale_date)}
+              </strong>
+            </div>
+
+            <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '8px 10px' }}>
+              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>
+                2. Início na Fila (Produção)
+              </span>
+              <strong style={{ fontSize: '0.84rem', color: '#1e3a8a' }}>
+                <Play size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#2563eb' }} />
+                {formatDateBR(startDate)}
+              </strong>
+            </div>
+
+            <div style={{ background: '#fefce8', border: '1px solid #fde047', borderRadius: '8px', padding: '8px 10px' }}>
+              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#a16207', textTransform: 'uppercase' }}>
+                3. Prazo Contratado
+              </span>
+              <strong style={{ fontSize: '0.8rem', color: '#713f12' }}>
+                <Clock size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#ca8a04' }} />
+                {deadlineText}
+              </strong>
+            </div>
+
+            <div style={{ background: '#ecfdf5', border: '1.5px solid #34d399', borderRadius: '8px', padding: '8px 10px' }}>
+              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>
+                4. Data Limite / Entrega
+              </span>
+              <strong style={{ fontSize: '0.88rem', color: '#065f46' }}>
+                <CheckCircle size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#059669' }} />
+                {formatDateBR(sale.delivery_date)}
+              </strong>
+            </div>
+          </div>
+
+          {/* ESTEIRA DE ETAPAS DA ORDEM DE SERVIÇO */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(5, 1fr)',
+              gap: '6px',
+              marginBottom: '12px',
+              padding: '7px 10px',
+              borderRadius: '8px',
+              background: '#f1f5f9',
+              border: '1px solid #cbd5e1',
+            }}
+          >
+            {OS_STAGES.map((st, idx) => {
+              const isDone = idx <= currentStageIdx;
+              const isCurrent = idx === currentStageIdx;
+              return (
+                <div
+                  key={st}
+                  style={{
+                    textAlign: 'center',
+                    padding: '4px 6px',
+                    borderRadius: '6px',
+                    fontSize: '0.67rem',
+                    fontWeight: isCurrent ? 900 : 700,
+                    background: isCurrent ? '#0284c7' : isDone ? '#dbeafe' : '#ffffff',
+                    color: isCurrent ? '#ffffff' : isDone ? '#1e40af' : '#64748b',
+                    border: `1px solid ${isCurrent ? '#0369a1' : isDone ? '#93c5fd' : '#e2e8f0'}`,
+                  }}
+                >
+                  {idx + 1}. {st}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* DADOS DO CLIENTE E UNIDADE EXECUTORA */}
+          <div className="rc-parties-grid">
+            <div className="rc-party-card">
+              <h3 className="rc-card-title">
+                <User size={13} /> DADOS DO CLIENTE / SOLICITANTE
+              </h3>
+              <p><strong>Cliente:</strong> {sale.client_name}</p>
+              <p>
+                <strong>Telefone / WhatsApp:</strong> {sale.client_phone || 'Não informado'}
+                {clientDoc ? ` • CPF/CNPJ: ${clientDoc}` : ''}
+              </p>
+              {clientEmail && <p><strong>E-mail:</strong> {clientEmail}</p>}
+              {clientAddress && <p><strong>Endereço / Local:</strong> {clientAddress}</p>}
+            </div>
+
+            <div className="rc-party-card">
+              <h3 className="rc-card-title">
+                <Building size={13} /> UNIDADE DE PRODUÇÃO &amp; RESPONSÁVEL
+              </h3>
+              <p><strong>Unidade Executora:</strong> {brandTitle}</p>
+              <p><strong>Consultor / Emissor:</strong> {sale.seller_name || authorizerName}</p>
+              <p>
+                <strong>Volume Técnico:</strong> {parsedItems.length} item(ns)
+                {totalM2 > 0 ? ` • Área Total: ${totalM2.toFixed(2)} m²` : ''}
+              </p>
+              {showValues && (
+                <p>
+                  <strong>Condição de Pagamento:</strong> <CreditCard size={11} style={{ verticalAlign: '-1px' }} /> {paymentMethod}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* TABELA TÉCNICA DE ITENS A PRODUZIR */}
+          <div className="rc-items-section" style={{ marginTop: '10px' }}>
+            <table className="rc-items-table">
+              <thead>
+                <tr>
+                  <th style={{ width: showValues ? '38%' : '48%' }}>Produto / Material / Serviço a Executar</th>
+                  <th style={{ width: showValues ? '22%' : '26%' }}>Medidas / Área (m²)</th>
+                  <th style={{ width: '10%', textAlign: 'center' }}>Qtd</th>
+                  {!showValues && <th style={{ width: '16%' }}>Acabamento</th>}
+                  {showValues && (
+                    <>
+                      <th style={{ width: '15%', textAlign: 'right' }}>Unit. / m²</th>
+                      <th style={{ width: '15%', textAlign: 'right' }}>Subtotal</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {parsedItems.map((it, idx) => {
+                  const hasDim =
+                    (it.calc_type === 'm2' || (Number(it.width) > 0 && Number(it.height) > 0)) &&
+                    it.width &&
+                    it.height;
+                  const itemM2 = hasDim
+                    ? Number(it.m2) || Number(Number(it.width) * Number(it.height)).toFixed(2)
+                    : 0;
+
+                  return (
+                    <tr key={idx}>
+                      <td>
+                        <strong>{it.name}</strong>
+                        {it.category && <span className="rc-table-cat"> • {it.category}</span>}
+                        {showValues && it.finishing && (
+                          <div className="rc-table-asset-sub">
+                            <Scissors size={10} style={{ verticalAlign: '-1px' }} /> Acabamento: <strong>{it.finishing}</strong>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        {hasDim ? (
+                          <span>
+                            <strong>{it.width}m × {it.height}m</strong> ({itemM2} m²/peça)
+                          </span>
+                        ) : (
+                          <span>Unidade / Serviço</span>
+                        )}
+                      </td>
+                      <td style={{ textAlign: 'center', fontWeight: 800 }}>{it.quantity || 1}</td>
+                      {!showValues && (
+                        <td>
+                          <strong>{it.finishing || 'Padrão'}</strong>
+                        </td>
+                      )}
+                      {showValues && (
+                        <>
+                          <td style={{ textAlign: 'right' }}>{formatCurrency(it.unit_price)}</td>
+                          <td style={{ textAlign: 'right' }}>
+                            <strong>{formatCurrency(it.total)}</strong>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* INSTRUÇÕES TÉCNICAS DA PRODUÇÃO & OBSERVAÇÕES */}
+          {(sale.production_notes || sale.notes) && (
+            <div
+              style={{
+                background: '#fffbeb',
+                border: '1px solid #fcd34d',
+                borderRadius: '8px',
+                padding: '10px 14px',
+                marginTop: '10px',
+                fontSize: '0.76rem',
+                color: '#78350f',
+              }}
+            >
+              {sale.production_notes && (
+                <div style={{ marginBottom: sale.notes ? '6px' : 0 }}>
+                  <strong style={{ color: '#92400e' }}>⚙️ Instruções Técnicas da Produção / Acabamento: </strong>
+                  <span>{sale.production_notes}</span>
+                </div>
+              )}
+              {sale.notes && (
+                <div>
+                  <strong style={{ color: '#334155' }}>📝 Observações da O.S.: </strong>
+                  <span>{sale.notes}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* QUADRO FINANCEIRO DA ORDEM DE SERVIÇO (OCULTO NA VIA DA OFICINA) */}
+          {showValues && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                padding: '10px 16px',
+                marginTop: '10px',
+                gap: '16px',
+              }}
+            >
+              <div style={{ fontSize: '0.75rem', color: '#334155' }}>
+                <strong style={{ color: '#0f172a' }}>Situação Financeira da O.S.: {sale.payment_status || 'Pendente'}</strong>
+                <div>Chave Pix p/ Quitação: <strong>95998151738</strong> ou CNPJ <strong>54.901.981/0001-77</strong></div>
+                <div>Favorecido: S. O. DO NASCIMENTO ({brandShort})</div>
+              </div>
+
+              <div style={{ textAlign: 'right', minWidth: '235px' }}>
+                <div style={{ fontSize: '0.79rem', color: '#475569' }}>
+                  Valor Total da O.S.: <strong>{formatCurrency(totalVal)}</strong>
+                </div>
+                <div style={{ fontSize: '0.79rem', color: '#15803d' }}>
+                  Sinal / Valor Pago: <strong>{formatCurrency(paidVal)}</strong>
+                </div>
+                <div
+                  style={{
+                    fontSize: '1.06rem',
+                    fontWeight: 900,
+                    color: remainingVal > 0 ? '#b45309' : '#15803d',
+                    marginTop: '2px',
+                  }}
+                >
+                  {remainingVal > 0
+                    ? `SALDO NA ENTREGA: ${formatCurrency(remainingVal)}`
+                    : 'ORDEM DE SERVIÇO QUITADA'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TERMOS DE EXECUÇÃO E CONFERÊNCIA DE ENTREGA */}
+          <div className="rc-terms-box" style={{ marginTop: '10px' }}>
+            <h4 className="rc-terms-title">TERMOS DE EXECUÇÃO &amp; PROTOCOLO DE ENTREGA DA ORDEM DE SERVIÇO</h4>
+            <ol className="rc-terms-list">
+              <li><strong>PRAZOS VÁLIDOS:</strong> O cronograma desta O.S. considera o início em <strong>{formatDateBR(startDate)}</strong> e previsão de conclusão/entrega até <strong>{formatDateBR(sale.delivery_date)}</strong> ({deadlineText}), condicionado à aprovação final da arte.</li>
+              <li><strong>CONFERÊNCIA NA RETIRADA:</strong> No ato da entrega/retirada, o cliente ou portador autorizado confere medidas, acabamento e quantidade dos itens descritos nesta Ordem de Serviço.</li>
+              <li><strong>PADRÃO GRÁFICO CMYK:</strong> Impressões seguem padrão industrial CMYK, podendo apresentar variação natural de até 10% em relação a telas luminosas (RGB).</li>
+            </ol>
+          </div>
+
+          {/* ASSINATURA DE RECEBIMENTO + QR CODE DE VALIDAÇÃO */}
+          <div className="rc-signatures-grid-v2 rc-signatures-megaprint">
+            <div className="rc-sig-client-box">
+              <div className="rc-sig-line"></div>
+              <span className="rc-sig-name">{sale.client_name}</span>
+              <span className="rc-sig-role">ASSINATURA DE CONFERÊNCIA / RECEBIMENTO DA O.S.</span>
+              <span className="rc-sig-doc">Data da Retirada: ____/____/________ • Hora: ____:____</span>
+              <small className="rc-sig-subtext">Declaro ter conferido e recebido os materiais/serviços desta O.S.</small>
+            </div>
+
+            <div className="rc-sig-systemic-box">
+              <div className="rc-qrcode-wrap">
+                {qrCodeDataUrl ? (
+                  <img src={qrCodeDataUrl} alt="QR Code da O.S." className="rc-qrcode-img" />
+                ) : (
+                  <div className="rc-qrcode-placeholder"><QrIcon size={34} /></div>
+                )}
+              </div>
+              <div className="rc-systemic-info">
+                <span className="rc-systemic-badge">
+                  <ShieldCheck size={11} /> ORDEM DE SERVIÇO AUTENTICADA
+                </span>
+                <strong className="rc-systemic-authorizer">{authorizerName}</strong>
+                <span className="rc-systemic-role">{authorizerRole} • {brandShort}</span>
+                <span className="rc-systemic-hash">Selo O.S.: <code>{osHash}</code></span>
+                <span className="rc-systemic-validity">Documento operacional emitido pelo sistema MegaGestão</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

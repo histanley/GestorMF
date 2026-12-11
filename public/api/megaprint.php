@@ -191,6 +191,139 @@ function ensureMegaPrintTables($db)
             $db->exec("ALTER TABLE megaprint_quotes ADD COLUMN client_notes TEXT NULL AFTER client_address");
         } catch (Exception $e) {}
     });
+
+    // Migração V8: Almoxarifado / Estoque Interligado à Produção + Prazos de O.S. (Início na Fila e Entrega)
+    runVersionedMigration($db, 'schema_megaprint_v8_warehouse_and_os_schedule', function ($db) {
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS megaprint_stock (
+                id VARCHAR(64) PRIMARY KEY,
+                company VARCHAR(32) NOT NULL DEFAULT 'megaprint',
+                name VARCHAR(191) NOT NULL,
+                category VARCHAR(64) NOT NULL DEFAULT 'Insumos Gerais',
+                unit VARCHAR(32) NOT NULL DEFAULT 'un',
+                current_qty DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                min_qty DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                reference_qty DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                unit_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+                supplier VARCHAR(191) NULL,
+                notes TEXT NULL,
+                active TINYINT(1) NOT NULL DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_mp_stock_company (company),
+                INDEX idx_mp_stock_cat (category)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS megaprint_stock_movements (
+                id VARCHAR(64) PRIMARY KEY,
+                company VARCHAR(32) NOT NULL DEFAULT 'megaprint',
+                stock_id VARCHAR(64) NOT NULL,
+                stock_name VARCHAR(191) NOT NULL,
+                movement_type VARCHAR(24) NOT NULL DEFAULT 'entry',
+                qty_delta DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                balance_after DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                reference_code VARCHAR(64) NULL,
+                sale_id VARCHAR(64) NULL,
+                purchase_id VARCHAR(64) NULL,
+                notes TEXT NULL,
+                actor_name VARCHAR(191) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_mp_stmov_company (company),
+                INDEX idx_mp_stmov_stock (stock_id),
+                INDEX idx_mp_stmov_sale (sale_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ");
+
+        try {
+            $db->exec("ALTER TABLE megaprint_items ADD COLUMN stock_item_id VARCHAR(64) NULL");
+        } catch (Exception $e) {}
+        try {
+            $db->exec("ALTER TABLE megaprint_items ADD COLUMN stock_consumption DECIMAL(10, 4) NOT NULL DEFAULT 1.0000");
+        } catch (Exception $e) {}
+
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN production_start_date DATE NULL AFTER sale_date");
+        } catch (Exception $e) {}
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN delivery_deadline VARCHAR(64) NULL AFTER delivery_date");
+        } catch (Exception $e) {}
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN payment_method VARCHAR(64) NULL AFTER payment_status");
+        } catch (Exception $e) {}
+
+        try {
+            $db->exec("ALTER TABLE megaprint_purchases ADD COLUMN stock_id VARCHAR(64) NULL AFTER item_id");
+        } catch (Exception $e) {}
+
+        // Carga inicial de insumos essenciais do Almoxarifado Mega Print se estiver vazio
+        $cntStock = (int)$db->query("SELECT COUNT(*) FROM megaprint_stock WHERE company = 'megaprint'")->fetchColumn();
+        if ($cntStock === 0) {
+            $defaultStock = [
+                ['mps-lona-440', 'Bobina Lona Frontlight 440g', 'Lonas & Banners', 'm2', 50.00, 8.00, 50.00, 18.00, 'Bobina padrão para banners, faixas e painéis'],
+                ['mps-adesivo-vinil', 'Bobina Adesivo Vinil Brilho / Fosco', 'Adesivos & Vinis', 'm2', 50.00, 8.00, 50.00, 16.00, 'Vinil adesivo branco para impressão digital e recorte'],
+                ['mps-adesivo-perf', 'Bobina Adesivo Perfurado p/ Vidro', 'Adesivos & Vinis', 'm2', 30.00, 5.00, 30.00, 28.00, 'Película perfurada para vitrines e veículos'],
+                ['mps-papel-a4', 'Papel Sulfite A4 75g / 90g', 'Papelaria & Impressão', 'folha', 500.00, 100.00, 500.00, 0.08, 'Folhas A4 avulsas/resmas para impressão rápida'],
+                ['mps-papel-foto', 'Papel Fotográfico Glossy A4', 'Papelaria & Impressão', 'folha', 100.00, 20.00, 100.00, 0.65, 'Papel fotográfico brilho alta resolução'],
+                ['mps-chapa-acrilico', 'Chapa de Acrílico Cristal / Branco', 'Placas & Sinalização', 'm2', 10.00, 2.00, 10.00, 145.00, 'Acrílico para placas PIX, troféus e letreiros'],
+                ['mps-chapa-ps-pvc', 'Chapa PS / PVC Expandido', 'Placas & Sinalização', 'm2', 15.00, 3.00, 15.00, 48.00, 'Placas de sinalização interna e externa'],
+                ['mps-caneca-sub', 'Caneca Branca Sublimática 325ml', 'Brindes & Promocional', 'un', 36.00, 10.00, 36.00, 11.50, 'Caneca de porcelana resinada para personalização'],
+            ];
+            $insSt = $db->prepare("
+                INSERT IGNORE INTO megaprint_stock (id, company, name, category, unit, current_qty, min_qty, reference_qty, unit_cost, notes, active)
+                VALUES (?, 'megaprint', ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            ");
+            foreach ($defaultStock as $ds) {
+                $insSt->execute($ds);
+            }
+
+            // Vincula automaticamente itens existentes do catálogo compatíveis que ainda não tenham vínculo
+            $autoLinks = [
+                ['%perfurado%', 'mps-adesivo-perf'],
+                ['%adesivo%', 'mps-adesivo-vinil'],
+                ['%lona%', 'mps-lona-440'],
+                ['%banner%', 'mps-lona-440'],
+                ['%faixa%', 'mps-lona-440'],
+                ['%fotograf%', 'mps-papel-foto'],
+                ['%sulfite%', 'mps-papel-a4'],
+                ['%a4%', 'mps-papel-a4'],
+                ['%acrilic%', 'mps-chapa-acrilico'],
+                ['%placa pix%', 'mps-chapa-acrilico'],
+                ['%pvc%', 'mps-chapa-ps-pvc'],
+                ['%placa ps%', 'mps-chapa-ps-pvc'],
+                ['%caneca%', 'mps-caneca-sub'],
+            ];
+            $updLink = $db->prepare("UPDATE megaprint_items SET stock_item_id = ? WHERE company = 'megaprint' AND stock_item_id IS NULL AND LOWER(name) LIKE ?");
+            foreach ($autoLinks as $al) {
+                $updLink->execute([$al[1], $al[0]]);
+            }
+        }
+    });
+}
+
+function computeMegaPrintStockMetrics($row)
+{
+    $curr = round((float)($row['current_qty'] ?? 0), 2);
+    $min = round((float)($row['min_qty'] ?? 0), 2);
+    $ref = round((float)($row['reference_qty'] ?? 0), 2);
+    $cost = round((float)($row['unit_cost'] ?? 0), 2);
+    $effectiveMin = $min > 0 ? $min : ($ref > 0 ? round($ref * 0.15, 2) : 0);
+
+    $isOut = $curr <= 0;
+    $isLow = !$isOut && $effectiveMin > 0 && $curr <= $effectiveMin;
+    $status = $isOut ? 'out' : ($isLow ? 'low' : 'ok');
+
+    $row['current_qty'] = $curr;
+    $row['min_qty'] = $min;
+    $row['reference_qty'] = $ref;
+    $row['effective_min_qty'] = $effectiveMin;
+    $row['unit_cost'] = $cost;
+    $row['is_out_of_stock'] = $isOut;
+    $row['is_low_stock'] = $isLow;
+    $row['stock_status'] = $status;
+    $row['active'] = (bool)($row['active'] ?? 1);
+    return $row;
 }
 
 function resolveCommercialCompany($user, $data = null)
@@ -962,6 +1095,8 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
         $it['cost'] = (float)$it['cost'];
         $it['min_m2'] = (float)$it['min_m2'];
         $it['stock_qty'] = (int)$it['stock_qty'];
+        $it['stock_item_id'] = !empty($it['stock_item_id']) ? (string)$it['stock_item_id'] : '';
+        $it['stock_consumption'] = isset($it['stock_consumption']) && (float)$it['stock_consumption'] > 0 ? (float)$it['stock_consumption'] : 1.0;
         $it['active'] = (bool)$it['active'];
     }
 
@@ -984,6 +1119,29 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
         $purchases = [];
     }
 
+    // Almoxarifado / Estoque de Insumos & Movimentações
+    $stock = [];
+    $stockMovements = [];
+    try {
+        $stmtSt = $db->prepare("SELECT * FROM megaprint_stock WHERE active = 1 AND company = ? ORDER BY category ASC, name ASC");
+        $stmtSt->execute([$company]);
+        $rawStock = $stmtSt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rawStock as $stRow) {
+            $stock[] = computeMegaPrintStockMetrics($stRow);
+        }
+
+        $stmtMov = $db->prepare("SELECT * FROM megaprint_stock_movements WHERE company = ? ORDER BY created_at DESC LIMIT 300");
+        $stmtMov->execute([$company]);
+        $stockMovements = $stmtMov->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($stockMovements as &$mv) {
+            $mv['qty_delta'] = (float)$mv['qty_delta'];
+            $mv['balance_after'] = (float)$mv['balance_after'];
+        }
+    } catch (Exception $e) {
+        $stock = [];
+        $stockMovements = [];
+    }
+
     jsonResponse([
         'success' => true,
         'company' => $company,
@@ -992,6 +1150,8 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
         'items' => $items,
         'clients' => $clients,
         'purchases' => $purchases,
+        'stock' => $stock,
+        'stock_movements' => $stockMovements,
     ]);
 }
 
@@ -1165,18 +1325,23 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
     $stmtInsS = $db->prepare("
         INSERT INTO megaprint_sales (
             id, company, code, quote_id, client_id, client_name, client_phone, seller_name,
-            sale_date, delivery_date, items_json, total, paid_amount, payment_status,
-            production_status, sale_type, notes, art_url
+            sale_date, production_start_date, delivery_date, delivery_deadline, items_json,
+            total, paid_amount, payment_status, payment_method,
+            production_status, sale_type, notes, production_notes, art_url
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     ");
 
-    $deliveryDate = !empty($data['delivery_date']) ? $data['delivery_date'] : date('Y-m-d', strtotime('+3 days'));
+    $productionStartDate = !empty($data['production_start_date']) ? $data['production_start_date'] : date('Y-m-d');
+    $deliveryDate = !empty($data['delivery_date']) ? $data['delivery_date'] : date('Y-m-d', strtotime($productionStartDate . ' +3 days'));
+    $deliveryDeadline = !empty($data['delivery_deadline']) ? $data['delivery_deadline'] : ($quote['delivery_deadline'] ?? null);
+    $paymentMethod = !empty($data['payment_method']) ? $data['payment_method'] : ($quote['payment_method'] ?? null);
     $paidAmount = isset($data['paid_amount']) ? (float)$data['paid_amount'] : (float)$quote['total'];
     $paymentStatus = $paidAmount >= (float)$quote['total'] ? 'Pago' : ($paidAmount > 0 ? 'Parcial' : 'Pendente');
     $productionStatus = !empty($data['production_status']) ? $data['production_status'] : 'Aguardando Arte';
     $artUrl = !empty($data['art_url']) ? $data['art_url'] : ($quote['art_url'] ?? null);
+    $productionNotes = isset($data['production_notes']) && trim((string)$data['production_notes']) !== '' ? trim((string)$data['production_notes']) : null;
 
     $stmtInsS->execute([
         $saleId,
@@ -1188,14 +1353,18 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
         $quote['client_phone'],
         $quote['seller_name'],
         date('Y-m-d'),
+        $productionStartDate,
         $deliveryDate,
+        $deliveryDeadline,
         $quote['items_json'],
         (float)$quote['total'],
         $paidAmount,
         $paymentStatus,
+        $paymentMethod,
         $productionStatus,
         'Sob Encomenda',
         "Gerado a partir do Orçamento #{$quote['code']}. " . ($quote['notes'] ?? ''),
+        $productionNotes,
         $artUrl
     ]);
 
@@ -1203,11 +1372,152 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
     $stmtUpdQ = $db->prepare("UPDATE megaprint_quotes SET status = 'Aprovado', sale_id = ? WHERE id = ?");
     $stmtUpdQ->execute([$saleId, $quoteId]);
 
+    // =========================================================================
+    // BAIXA AUTOMÁTICA NO ALMOXARIFADO / ESTOQUE (NUNCA IMPEDE A VENDA, GERA ALERTA)
+    // =========================================================================
+    $stockDebited = [];
+    $stockAlerts = [];
+    try {
+        $soldItems = json_decode($quote['items_json'] ?? '[]', true) ?: [];
+        $actorName = $user['name'] ?? ($user['username'] ?? 'Sistema');
+
+        foreach ($soldItems as $idx => $sItem) {
+            $stockRow = null;
+            $consumptionFactor = 1.0;
+
+            // 1. Tenta pelo stock_item_id direto no item do orçamento
+            if (!empty($sItem['stock_item_id'])) {
+                $st = $db->prepare("SELECT * FROM megaprint_stock WHERE id = ? AND active = 1 LIMIT 1");
+                $st->execute([$sItem['stock_item_id']]);
+                $stockRow = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                if (!empty($sItem['stock_consumption']) && (float)$sItem['stock_consumption'] > 0) {
+                    $consumptionFactor = (float)$sItem['stock_consumption'];
+                }
+            }
+
+            // 2. Tenta pelo item_id do catálogo
+            if (!$stockRow && !empty($sItem['item_id'])) {
+                $stCat = $db->prepare("SELECT stock_item_id, stock_consumption FROM megaprint_items WHERE id = ? LIMIT 1");
+                $stCat->execute([$sItem['item_id']]);
+                $catRow = $stCat->fetch(PDO::FETCH_ASSOC);
+                if (!empty($catRow['stock_item_id'])) {
+                    $st = $db->prepare("SELECT * FROM megaprint_stock WHERE id = ? AND active = 1 LIMIT 1");
+                    $st->execute([$catRow['stock_item_id']]);
+                    $stockRow = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                    if (!empty($catRow['stock_consumption']) && (float)$catRow['stock_consumption'] > 0) {
+                        $consumptionFactor = (float)$catRow['stock_consumption'];
+                    }
+                }
+            }
+
+            // 3. Tenta pelo nome exato do item no catálogo ou diretamente no Almoxarifado
+            $soldName = trim((string)($sItem['name'] ?? ''));
+            if (!$stockRow && $soldName !== '') {
+                $stCatN = $db->prepare("SELECT stock_item_id, stock_consumption FROM megaprint_items WHERE company = ? AND LOWER(name) = LOWER(?) AND stock_item_id IS NOT NULL AND stock_item_id != '' LIMIT 1");
+                $stCatN->execute([$company, $soldName]);
+                $catRowN = $stCatN->fetch(PDO::FETCH_ASSOC);
+                if (!empty($catRowN['stock_item_id'])) {
+                    $st = $db->prepare("SELECT * FROM megaprint_stock WHERE id = ? AND active = 1 LIMIT 1");
+                    $st->execute([$catRowN['stock_item_id']]);
+                    $stockRow = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                    if (!empty($catRowN['stock_consumption']) && (float)$catRowN['stock_consumption'] > 0) {
+                        $consumptionFactor = (float)$catRowN['stock_consumption'];
+                    }
+                }
+
+                if (!$stockRow) {
+                    $stDirect = $db->prepare("SELECT * FROM megaprint_stock WHERE company = ? AND active = 1 AND LOWER(name) = LOWER(?) LIMIT 1");
+                    $stDirect->execute([$company, $soldName]);
+                    $stockRow = $stDirect->fetch(PDO::FETCH_ASSOC) ?: null;
+                }
+            }
+
+            if ($stockRow) {
+                $qty = max(0.01, (float)($sItem['quantity'] ?? 1));
+                $calcType = (string)($sItem['calc_type'] ?? 'unit');
+                $w = (float)($sItem['width'] ?? 0);
+                $h = (float)($sItem['height'] ?? 0);
+                $m2Val = (float)($sItem['m2'] ?? 0);
+                if ($m2Val <= 0 && $w > 0 && $h > 0) {
+                    $m2Val = $w * $h;
+                }
+
+                if ($calcType === 'm2' || ($stockRow['unit'] === 'm2' && $m2Val > 0)) {
+                    $baseAmount = ($m2Val > 0 ? $m2Val : 1.0) * $qty;
+                } else {
+                    $baseAmount = $qty;
+                }
+
+                $debitQty = round($baseAmount * $consumptionFactor, 2);
+                if ($debitQty > 0) {
+                    $updSt = $db->prepare("UPDATE megaprint_stock SET current_qty = current_qty - ? WHERE id = ?");
+                    $updSt->execute([$debitQty, $stockRow['id']]);
+
+                    // Sincroniza também stock_qty legado na tabela de catálogo se aplicável
+                    try {
+                        $updCatLegacy = $db->prepare("UPDATE megaprint_items SET stock_qty = GREATEST(0, ROUND(?)) WHERE stock_item_id = ?");
+                        $updCatLegacy->execute([(float)$stockRow['current_qty'] - $debitQty, $stockRow['id']]);
+                    } catch (Exception $eLeg) {}
+
+                    $reSt = $db->prepare("SELECT * FROM megaprint_stock WHERE id = ? LIMIT 1");
+                    $reSt->execute([$stockRow['id']]);
+                    $afterRow = computeMegaPrintStockMetrics($reSt->fetch(PDO::FETCH_ASSOC) ?: $stockRow);
+
+                    $movId = 'mpsm-' . round(microtime(true) * 1000) . '-' . $idx . '-' . mt_rand(10, 99);
+                    $insMov = $db->prepare("
+                        INSERT INTO megaprint_stock_movements (
+                            id, company, stock_id, stock_name, movement_type, qty_delta, balance_after,
+                            reference_code, sale_id, notes, actor_name
+                        ) VALUES (?, ?, ?, ?, 'sale_debit', ?, ?, ?, ?, ?, ?)
+                    ");
+                    $insMov->execute([
+                        $movId,
+                        $company,
+                        $stockRow['id'],
+                        $stockRow['name'],
+                        -$debitQty,
+                        $afterRow['current_qty'],
+                        $saleCode,
+                        $saleId,
+                        "Baixa automática O.S. #{$saleCode} ({$quote['client_name']}) • {$soldName}",
+                        $actorName,
+                    ]);
+
+                    $stockDebited[] = [
+                        'stock_id' => $stockRow['id'],
+                        'name' => $stockRow['name'],
+                        'unit' => $stockRow['unit'],
+                        'debited' => $debitQty,
+                        'balance_after' => $afterRow['current_qty'],
+                        'status' => $afterRow['stock_status'],
+                    ];
+
+                    if ($afterRow['stock_status'] === 'out' || $afterRow['stock_status'] === 'low') {
+                        $stockAlerts[$stockRow['id']] = [
+                            'stock_id' => $stockRow['id'],
+                            'name' => $stockRow['name'],
+                            'unit' => $stockRow['unit'],
+                            'current_qty' => $afterRow['current_qty'],
+                            'min_qty' => $afterRow['effective_min_qty'],
+                            'status' => $afterRow['stock_status'],
+                        ];
+                    }
+                }
+            }
+        }
+    } catch (Exception $eStock) {
+        // Nunca bloqueia a criação da venda por falha auxiliar de estoque
+    }
+
     jsonResponse([
         'success' => true,
         'sale_id' => $saleId,
         'sale_code' => $saleCode,
-        'message' => "Orçamento aprovado com sucesso! Pedido de Venda #{$saleCode} gerado e enviado para a produção."
+        'production_start_date' => $productionStartDate,
+        'delivery_date' => $deliveryDate,
+        'stock_debited' => $stockDebited,
+        'stock_alerts' => array_values($stockAlerts),
+        'message' => "Orçamento aprovado com sucesso! Ordem de Serviço #{$saleCode} gerada e programada para a produção."
     ]);
 }
 
@@ -1262,6 +1572,18 @@ if ($method === 'POST' && $action === 'update_sale_status') {
         $updates[] = "delivery_date = ?";
         $params[] = $data['delivery_date'];
     }
+    if (isset($data['production_start_date'])) {
+        $updates[] = "production_start_date = ?";
+        $params[] = $data['production_start_date'];
+    }
+    if (isset($data['delivery_deadline'])) {
+        $updates[] = "delivery_deadline = ?";
+        $params[] = $data['delivery_deadline'];
+    }
+    if (isset($data['payment_method'])) {
+        $updates[] = "payment_method = ?";
+        $params[] = $data['payment_method'];
+    }
 
     // Registra histórico de operador por etapa (Arte Anexada, Em Produção, Acabamento, Pronto para Retirada, Entregue)
     $stageEvent = $data['stage_event'] ?? null;
@@ -1310,10 +1632,50 @@ if ($method === 'POST' && $action === 'delete_sale') {
     $id = $data['id'] ?? '';
     if (!$id) jsonError('ID não informado', 422);
 
+    // Estorna automaticamente os insumos debitados no Almoxarifado por esta O.S.
+    try {
+        $stMovs = $db->prepare("SELECT * FROM megaprint_stock_movements WHERE sale_id = ? AND movement_type = 'sale_debit'");
+        $stMovs->execute([$id]);
+        $debits = $stMovs->fetchAll(PDO::FETCH_ASSOC);
+        $actorName = $user['name'] ?? ($user['username'] ?? 'Sistema');
+
+        foreach ($debits as $k => $deb) {
+            $restoreQty = abs((float)$deb['qty_delta']);
+            if ($restoreQty > 0) {
+                $upd = $db->prepare("UPDATE megaprint_stock SET current_qty = current_qty + ? WHERE id = ?");
+                $upd->execute([$restoreQty, $deb['stock_id']]);
+
+                $re = $db->prepare("SELECT current_qty FROM megaprint_stock WHERE id = ? LIMIT 1");
+                $re->execute([$deb['stock_id']]);
+                $bal = (float)$re->fetchColumn();
+
+                $revId = 'mpsm-rev-' . round(microtime(true) * 1000) . '-' . $k;
+                $insRev = $db->prepare("
+                    INSERT INTO megaprint_stock_movements (
+                        id, company, stock_id, stock_name, movement_type, qty_delta, balance_after,
+                        reference_code, sale_id, notes, actor_name
+                    ) VALUES (?, ?, ?, ?, 'sale_reversal', ?, ?, ?, ?, ?, ?)
+                ");
+                $insRev->execute([
+                    $revId,
+                    $deb['company'] ?? 'megaprint',
+                    $deb['stock_id'],
+                    $deb['stock_name'],
+                    $restoreQty,
+                    $bal,
+                    $deb['reference_code'],
+                    $id,
+                    "Estorno automático por exclusão da O.S. #{$deb['reference_code']}",
+                    $actorName,
+                ]);
+            }
+        }
+    } catch (Exception $eRev) {}
+
     $stmt = $db->prepare("DELETE FROM megaprint_sales WHERE id = ?");
     $stmt->execute([$id]);
 
-    jsonResponse(['success' => true, 'message' => 'Venda excluída com sucesso.']);
+    jsonResponse(['success' => true, 'message' => 'Venda excluída e estoque estornado com sucesso.']);
 }
 
 // 8. SALVAR ITEM (PRODUTO / SERVIÇO) (POST ?action=save_item)
@@ -1326,11 +1688,73 @@ if ($method === 'POST' && $action === 'save_item') {
     $idPrefix = $company === 'megafilmes' ? 'mfi-' : 'mpi-';
     $id = !empty($data['id']) ? $data['id'] : $idPrefix . round(microtime(true) * 1000);
 
+    $stockItemId = !empty($data['stock_item_id']) ? trim((string)$data['stock_item_id']) : null;
+    $stockConsumption = isset($data['stock_consumption']) && (float)$data['stock_consumption'] > 0
+        ? (float)$data['stock_consumption']
+        : 1.0;
+
+    // Criação/atualização integrada de item próprio no Almoxarifado direto pela janela do Catálogo
+    if (!empty($data['auto_create_stock'])) {
+        $calcType = $data['calc_type'] ?? 'unit';
+        $stockUnit = !empty($data['stock_unit']) ? $data['stock_unit'] : ($calcType === 'm2' ? 'm2' : 'un');
+        $initQty = round((float)($data['stock_current_qty'] ?? ($data['stock_qty'] ?? 0)), 2);
+        $minQty = round((float)($data['stock_min_qty'] ?? 0), 2);
+        $refQty = max($initQty, $minQty > 0 ? $minQty * 4 : $initQty);
+        $actorName = $user['name'] ?? ($user['username'] ?? 'Gestor');
+
+        if ($stockItemId) {
+            $updOwnSt = $db->prepare("
+                UPDATE megaprint_stock
+                SET name = ?, category = ?, unit = ?, current_qty = ?, min_qty = ?, reference_qty = GREATEST(reference_qty, ?), unit_cost = ?, active = 1
+                WHERE id = ?
+            ");
+            $updOwnSt->execute([
+                trim($data['name']),
+                $data['category'] ?? 'Impressão',
+                $stockUnit,
+                $initQty,
+                $minQty,
+                $initQty,
+                (float)($data['cost'] ?? 0),
+                $stockItemId,
+            ]);
+        } else {
+            $stockItemId = 'mps-' . round(microtime(true) * 1000);
+            $insOwnSt = $db->prepare("
+                INSERT INTO megaprint_stock (
+                    id, company, name, category, unit, current_qty, min_qty, reference_qty, unit_cost, notes, active
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            ");
+            $insOwnSt->execute([
+                $stockItemId,
+                $company,
+                trim($data['name']),
+                $data['category'] ?? 'Impressão',
+                $stockUnit,
+                $initQty,
+                $minQty,
+                $refQty,
+                (float)($data['cost'] ?? 0),
+                'Criado automaticamente a partir do Catálogo de Produtos & Serviços',
+            ]);
+
+            if ($initQty > 0) {
+                $movId = 'mpsm-init-' . round(microtime(true) * 1000);
+                $insMov = $db->prepare("
+                    INSERT INTO megaprint_stock_movements (
+                        id, company, stock_id, stock_name, movement_type, qty_delta, balance_after, notes, actor_name
+                    ) VALUES (?, ?, ?, ?, 'entry', ?, ?, 'Saldo inicial cadastrado pelo Catálogo', ?)
+                ");
+                $insMov->execute([$movId, $company, $stockItemId, trim($data['name']), $initQty, $initQty, $actorName]);
+            }
+        }
+    }
+
     $stmt = $db->prepare("
         INSERT INTO megaprint_items (
-            id, company, name, type, calc_type, category, price, cost, unit_label, min_m2, description, stock_qty, active
+            id, company, name, type, calc_type, category, price, cost, unit_label, min_m2, description, stock_qty, stock_item_id, stock_consumption, active
         ) VALUES (
-            :id, :company, :name, :type, :calc_type, :category, :price, :cost, :unit_label, :min_m2, :description, :stock_qty, :active
+            :id, :company, :name, :type, :calc_type, :category, :price, :cost, :unit_label, :min_m2, :description, :stock_qty, :stock_item_id, :stock_consumption, :active
         )
         ON DUPLICATE KEY UPDATE
             company = VALUES(company),
@@ -1344,6 +1768,8 @@ if ($method === 'POST' && $action === 'save_item') {
             min_m2 = VALUES(min_m2),
             description = VALUES(description),
             stock_qty = VALUES(stock_qty),
+            stock_item_id = VALUES(stock_item_id),
+            stock_consumption = VALUES(stock_consumption),
             active = VALUES(active)
     ");
 
@@ -1359,11 +1785,13 @@ if ($method === 'POST' && $action === 'save_item') {
         ':unit_label' => $data['unit_label'] ?? ($company === 'megafilmes' ? 'serviço' : 'un'),
         ':min_m2' => (float)($data['min_m2'] ?? 0),
         ':description' => $data['description'] ?? '',
-        ':stock_qty' => (int)($data['stock_qty'] ?? 0),
+        ':stock_qty' => (int)($data['stock_qty'] ?? ($data['stock_current_qty'] ?? 0)),
+        ':stock_item_id' => $stockItemId,
+        ':stock_consumption' => $stockConsumption,
         ':active' => isset($data['active']) ? (int)$data['active'] : 1
     ]);
 
-    jsonResponse(['success' => true, 'id' => $id, 'company' => $company, 'message' => 'Item salvo com sucesso!']);
+    jsonResponse(['success' => true, 'id' => $id, 'stock_item_id' => $stockItemId, 'company' => $company, 'message' => 'Item salvo com sucesso!']);
 }
 
 // 9. EXCLUIR ITEM (POST ?action=delete_item)
@@ -1491,22 +1919,34 @@ if ($method === 'POST' && $action === 'save_purchase') {
         jsonError('Nome do material comprado é obrigatório.', 422);
     }
 
-    $id = !empty($data['id']) ? $data['id'] : ($company === 'megafilmes' ? 'mfp-' : 'mpp-') . round(microtime(true) * 1000);
+    $isNewPurchase = empty($data['id']);
+    $id = !$isNewPurchase ? $data['id'] : ($company === 'megafilmes' ? 'mfp-' : 'mpp-') . round(microtime(true) * 1000);
     $purchaseDate = !empty($data['purchase_date']) ? $data['purchase_date'] : date('Y-m-d');
     $qty = (float)($data['quantity_bought'] ?? 0);
     $totalCost = (float)($data['total_cost'] ?? 0);
+    $stockId = !empty($data['stock_id']) ? trim((string)$data['stock_id']) : null;
+
+    if (!$stockId && !empty($data['item_id'])) {
+        $stCat = $db->prepare("SELECT stock_item_id FROM megaprint_items WHERE id = ? LIMIT 1");
+        $stCat->execute([$data['item_id']]);
+        $linkedSt = $stCat->fetchColumn();
+        if (!empty($linkedSt)) {
+            $stockId = (string)$linkedSt;
+        }
+    }
 
     $stmt = $db->prepare("
         INSERT INTO megaprint_purchases (
-            id, company, item_id, material_name, category, supplier, purchase_date,
+            id, company, item_id, stock_id, material_name, category, supplier, purchase_date,
             unit_type, quantity_bought, total_cost, invoice_code, notes, created_by
         ) VALUES (
-            :id, :company, :item_id, :material_name, :category, :supplier, :purchase_date,
+            :id, :company, :item_id, :stock_id, :material_name, :category, :supplier, :purchase_date,
             :unit_type, :quantity_bought, :total_cost, :invoice_code, :notes, :created_by
         )
         ON DUPLICATE KEY UPDATE
             company = VALUES(company),
             item_id = VALUES(item_id),
+            stock_id = VALUES(stock_id),
             material_name = VALUES(material_name),
             category = VALUES(category),
             supplier = VALUES(supplier),
@@ -1518,10 +1958,13 @@ if ($method === 'POST' && $action === 'save_purchase') {
             notes = VALUES(notes)
     ");
 
+    $actorName = $user['name'] ?? ($user['username'] ?? 'Gestor');
+
     $stmt->execute([
         ':id' => $id,
         ':company' => $company,
         ':item_id' => !empty($data['item_id']) ? $data['item_id'] : null,
+        ':stock_id' => $stockId,
         ':material_name' => trim($data['material_name']),
         ':category' => !empty($data['category']) ? trim($data['category']) : 'Outros Serviços',
         ':supplier' => !empty($data['supplier']) ? trim($data['supplier']) : null,
@@ -1531,10 +1974,92 @@ if ($method === 'POST' && $action === 'save_purchase') {
         ':total_cost' => $totalCost,
         ':invoice_code' => !empty($data['invoice_code']) ? trim($data['invoice_code']) : null,
         ':notes' => $data['notes'] ?? null,
-        ':created_by' => $user['name'] ?? ($user['username'] ?? 'Gestor'),
+        ':created_by' => $actorName,
     ]);
 
-    jsonResponse(['success' => true, 'id' => $id, 'company' => $company, 'message' => 'Compra de material registrada com sucesso!']);
+    // Se for uma nova compra vinculada ao Almoxarifado (ou solicitada entrada automática no estoque), soma no saldo!
+    if ($isNewPurchase && $qty > 0) {
+        try {
+            if (!$stockId && !empty($data['add_to_stock'])) {
+                $stMatch = $db->prepare("SELECT id FROM megaprint_stock WHERE company = ? AND active = 1 AND LOWER(name) = LOWER(?) LIMIT 1");
+                $stMatch->execute([$company, trim($data['material_name'])]);
+                $foundId = $stMatch->fetchColumn();
+                if ($foundId) {
+                    $stockId = (string)$foundId;
+                } else {
+                    $stockId = 'mps-' . round(microtime(true) * 1000);
+                    $unitCostCalc = $qty > 0 && $totalCost > 0 ? round($totalCost / $qty, 2) : 0;
+                    $insNewSt = $db->prepare("
+                        INSERT INTO megaprint_stock (
+                            id, company, name, category, unit, current_qty, min_qty, reference_qty, unit_cost, supplier, active
+                        ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 1)
+                    ");
+                    $insNewSt->execute([
+                        $stockId,
+                        $company,
+                        trim($data['material_name']),
+                        !empty($data['category']) ? trim($data['category']) : 'Insumos Gerais',
+                        !empty($data['unit_type']) ? $data['unit_type'] : 'm2',
+                        round($qty * 0.15, 2),
+                        $qty,
+                        $unitCostCalc,
+                        !empty($data['supplier']) ? trim($data['supplier']) : null,
+                    ]);
+                }
+                $db->prepare("UPDATE megaprint_purchases SET stock_id = ? WHERE id = ?")->execute([$stockId, $id]);
+            }
+
+            if ($stockId) {
+                $unitCostUpd = ($qty > 0 && $totalCost > 0) ? round($totalCost / $qty, 2) : null;
+                if ($unitCostUpd !== null) {
+                    $updSt = $db->prepare("
+                        UPDATE megaprint_stock
+                        SET current_qty = current_qty + ?,
+                            reference_qty = GREATEST(reference_qty, current_qty + ?),
+                            unit_cost = ?,
+                            supplier = COALESCE(?, supplier)
+                        WHERE id = ?
+                    ");
+                    $updSt->execute([$qty, $qty, $unitCostUpd, !empty($data['supplier']) ? trim($data['supplier']) : null, $stockId]);
+                } else {
+                    $updSt = $db->prepare("
+                        UPDATE megaprint_stock
+                        SET current_qty = current_qty + ?,
+                            reference_qty = GREATEST(reference_qty, current_qty + ?)
+                        WHERE id = ?
+                    ");
+                    $updSt->execute([$qty, $qty, $stockId]);
+                }
+
+                $reSt = $db->prepare("SELECT name, current_qty FROM megaprint_stock WHERE id = ? LIMIT 1");
+                $reSt->execute([$stockId]);
+                $stAfter = $reSt->fetch(PDO::FETCH_ASSOC);
+                if ($stAfter) {
+                    $movId = 'mpsm-pur-' . round(microtime(true) * 1000);
+                    $insMov = $db->prepare("
+                        INSERT INTO megaprint_stock_movements (
+                            id, company, stock_id, stock_name, movement_type, qty_delta, balance_after,
+                            reference_code, purchase_id, notes, actor_name
+                        ) VALUES (?, ?, ?, ?, 'entry', ?, ?, ?, ?, ?, ?)
+                    ");
+                    $insMov->execute([
+                        $movId,
+                        $company,
+                        $stockId,
+                        $stAfter['name'],
+                        $qty,
+                        (float)$stAfter['current_qty'],
+                        !empty($data['invoice_code']) ? trim($data['invoice_code']) : 'COMPRA',
+                        $id,
+                        'Entrada por compra de material' . (!empty($data['supplier']) ? " ({$data['supplier']})" : ''),
+                        $actorName,
+                    ]);
+                }
+            }
+        } catch (Exception $ePurSt) {}
+    }
+
+    jsonResponse(['success' => true, 'id' => $id, 'stock_id' => $stockId, 'company' => $company, 'message' => 'Compra de material registrada com sucesso!']);
 }
 
 // 14. EXCLUIR COMPRA DE MATERIAL (POST ?action=delete_purchase)
@@ -1548,6 +2073,204 @@ if ($method === 'POST' && $action === 'delete_purchase') {
     $stmt->execute([$id]);
 
     jsonResponse(['success' => true, 'message' => 'Registro de compra removido com sucesso.']);
+}
+
+// 15. SALVAR / CONFIGURAR ITEM DO ALMOXARIFADO (POST ?action=save_stock_item)
+if ($method === 'POST' && $action === 'save_stock_item') {
+    $user = requireAuth();
+    $data = json_decode(file_get_contents('php://input'), true);
+    $company = resolveCommercialCompany($user, $data);
+    if (!$data || empty($data['name'])) {
+        jsonError('Nome do insumo/produto do almoxarifado é obrigatório.', 422);
+    }
+
+    $isNew = empty($data['id']);
+    $id = !$isNew ? trim((string)$data['id']) : 'mps-' . round(microtime(true) * 1000);
+    $name = trim((string)$data['name']);
+    $category = !empty($data['category']) ? trim((string)$data['category']) : 'Insumos Gerais';
+    $unit = !empty($data['unit']) ? trim((string)$data['unit']) : 'un';
+    $currQty = round((float)($data['current_qty'] ?? 0), 2);
+    $minQty = round((float)($data['min_qty'] ?? 0), 2);
+    $refQty = isset($data['reference_qty']) && (float)$data['reference_qty'] > 0
+        ? round((float)$data['reference_qty'], 2)
+        : max($currQty, $minQty > 0 ? round($minQty / 0.15, 2) : 0);
+    $unitCost = round((float)($data['unit_cost'] ?? 0), 2);
+    $supplier = !empty($data['supplier']) ? trim((string)$data['supplier']) : null;
+    $notes = $data['notes'] ?? null;
+    $actorName = $user['name'] ?? ($user['username'] ?? 'Gestor');
+
+    $prevQty = null;
+    if (!$isNew) {
+        $stPrev = $db->prepare("SELECT current_qty FROM megaprint_stock WHERE id = ? LIMIT 1");
+        $stPrev->execute([$id]);
+        $foundPrev = $stPrev->fetchColumn();
+        if ($foundPrev !== false) $prevQty = round((float)$foundPrev, 2);
+    }
+
+    $stmt = $db->prepare("
+        INSERT INTO megaprint_stock (
+            id, company, name, category, unit, current_qty, min_qty, reference_qty, unit_cost, supplier, notes, active
+        ) VALUES (
+            :id, :company, :name, :category, :unit, :current_qty, :min_qty, :reference_qty, :unit_cost, :supplier, :notes, 1
+        )
+        ON DUPLICATE KEY UPDATE
+            name = VALUES(name),
+            category = VALUES(category),
+            unit = VALUES(unit),
+            current_qty = VALUES(current_qty),
+            min_qty = VALUES(min_qty),
+            reference_qty = GREATEST(reference_qty, VALUES(current_qty)),
+            unit_cost = VALUES(unit_cost),
+            supplier = VALUES(supplier),
+            notes = VALUES(notes),
+            active = 1
+    ");
+    $stmt->execute([
+        ':id' => $id,
+        ':company' => $company,
+        ':name' => $name,
+        ':category' => $category,
+        ':unit' => $unit,
+        ':current_qty' => $currQty,
+        ':min_qty' => $minQty,
+        ':reference_qty' => $refQty,
+        ':unit_cost' => $unitCost,
+        ':supplier' => $supplier,
+        ':notes' => $notes,
+    ]);
+
+    if ($isNew && $currQty != 0) {
+        $movId = 'mpsm-' . round(microtime(true) * 1000);
+        $db->prepare("
+            INSERT INTO megaprint_stock_movements (id, company, stock_id, stock_name, movement_type, qty_delta, balance_after, notes, actor_name)
+            VALUES (?, ?, ?, ?, 'entry', ?, ?, 'Saldo inicial cadastrado no Almoxarifado', ?)
+        ")->execute([$movId, $company, $id, $name, $currQty, $currQty, $actorName]);
+    } elseif ($prevQty !== null && abs($currQty - $prevQty) >= 0.01) {
+        $delta = round($currQty - $prevQty, 2);
+        $movId = 'mpsm-' . round(microtime(true) * 1000);
+        $db->prepare("
+            INSERT INTO megaprint_stock_movements (id, company, stock_id, stock_name, movement_type, qty_delta, balance_after, notes, actor_name)
+            VALUES (?, ?, ?, ?, 'adjustment', ?, ?, 'Ajuste manual de inventário', ?)
+        ")->execute([$movId, $company, $id, $name, $delta, $currQty, $actorName]);
+    }
+
+    if (!empty($data['linked_catalog_ids']) && is_array($data['linked_catalog_ids'])) {
+        $updCat = $db->prepare("UPDATE megaprint_items SET stock_item_id = ? WHERE id = ? AND company = ?");
+        foreach ($data['linked_catalog_ids'] as $catId) {
+            if ($catId) $updCat->execute([$id, $catId, $company]);
+        }
+    }
+
+    jsonResponse(['success' => true, 'id' => $id, 'message' => 'Item do Almoxarifado salvo com sucesso!']);
+}
+
+// 16. MOVIMENTAR ESTOQUE DO ALMOXARIFADO: ENTRADA / SAÍDA / AJUSTE (POST ?action=adjust_stock)
+if ($method === 'POST' && $action === 'adjust_stock') {
+    $user = requireAuth();
+    $data = json_decode(file_get_contents('php://input'), true);
+    $company = resolveCommercialCompany($user, $data);
+    $stockId = $data['stock_id'] ?? '';
+    $mode = $data['mode'] ?? 'entry'; // 'entry' | 'out' | 'set'
+    $qty = round((float)($data['quantity'] ?? 0), 2);
+
+    if (!$stockId) jsonError('Item do almoxarifado não informado.', 422);
+    if ($mode !== 'set' && $qty <= 0) jsonError('Informe uma quantidade maior que zero.', 422);
+
+    $st = $db->prepare("SELECT * FROM megaprint_stock WHERE id = ? AND company = ? LIMIT 1");
+    $st->execute([$stockId, $company]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) jsonError('Insumo não encontrado no almoxarifado.', 404);
+
+    $prev = round((float)$row['current_qty'], 2);
+    if ($mode === 'entry') {
+        $delta = $qty;
+        $next = round($prev + $qty, 2);
+        $movType = 'entry';
+    } elseif ($mode === 'out') {
+        $delta = -$qty;
+        $next = round($prev - $qty, 2);
+        $movType = 'adjustment';
+    } else {
+        $next = $qty;
+        $delta = round($next - $prev, 2);
+        $movType = 'adjustment';
+    }
+
+    $newRef = $mode === 'entry' ? max((float)$row['reference_qty'], $next) : (float)$row['reference_qty'];
+    $totalCost = round((float)($data['total_cost'] ?? 0), 2);
+    $newUnitCost = ($mode === 'entry' && $totalCost > 0 && $qty > 0)
+        ? round($totalCost / $qty, 2)
+        : (float)$row['unit_cost'];
+    $supplier = !empty($data['supplier']) ? trim((string)$data['supplier']) : $row['supplier'];
+
+    $db->prepare("
+        UPDATE megaprint_stock
+        SET current_qty = ?, reference_qty = ?, unit_cost = ?, supplier = ?
+        WHERE id = ?
+    ")->execute([$next, $newRef, $newUnitCost, $supplier, $stockId]);
+
+    $actorName = $user['name'] ?? ($user['username'] ?? 'Gestor');
+    $purchaseId = null;
+
+    // Se for entrada com valor pago > 0, também registra em megaprint_purchases para integrar com Relatórios Financeiros!
+    if ($mode === 'entry' && $totalCost > 0 && !empty($data['record_purchase'])) {
+        $purchaseId = ($company === 'megafilmes' ? 'mfp-' : 'mpp-') . round(microtime(true) * 1000);
+        $db->prepare("
+            INSERT INTO megaprint_purchases (
+                id, company, stock_id, material_name, category, supplier, purchase_date,
+                unit_type, quantity_bought, total_cost, invoice_code, notes, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ")->execute([
+            $purchaseId,
+            $company,
+            $stockId,
+            $row['name'],
+            $row['category'],
+            $supplier,
+            !empty($data['purchase_date']) ? $data['purchase_date'] : date('Y-m-d'),
+            $row['unit'] === 'm2' ? 'm2' : 'un',
+            $qty,
+            $totalCost,
+            !empty($data['invoice_code']) ? trim((string)$data['invoice_code']) : null,
+            $data['notes'] ?? 'Reposição lançada via Almoxarifado',
+            $actorName,
+        ]);
+    }
+
+    $movId = 'mpsm-' . round(microtime(true) * 1000);
+    $db->prepare("
+        INSERT INTO megaprint_stock_movements (
+            id, company, stock_id, stock_name, movement_type, qty_delta, balance_after,
+            reference_code, purchase_id, notes, actor_name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ")->execute([
+        $movId,
+        $company,
+        $stockId,
+        $row['name'],
+        $movType,
+        $delta,
+        $next,
+        !empty($data['invoice_code']) ? trim((string)$data['invoice_code']) : ($mode === 'entry' ? 'ENTRADA' : 'AJUSTE'),
+        $purchaseId,
+        !empty($data['notes']) ? trim((string)$data['notes']) : ($mode === 'entry' ? 'Entrada / Reposição de estoque' : 'Ajuste de estoque'),
+        $actorName,
+    ]);
+
+    jsonResponse(['success' => true, 'balance_after' => $next, 'message' => 'Estoque atualizado com sucesso!']);
+}
+
+// 17. EXCLUIR ITEM DO ALMOXARIFADO (POST ?action=delete_stock_item)
+if ($method === 'POST' && $action === 'delete_stock_item') {
+    $user = requireAuth();
+    $data = json_decode(file_get_contents('php://input'), true);
+    $id = $data['id'] ?? '';
+    if (!$id) jsonError('ID não informado.', 422);
+
+    $db->prepare("UPDATE megaprint_stock SET active = 0 WHERE id = ?")->execute([$id]);
+    $db->prepare("UPDATE megaprint_items SET stock_item_id = NULL WHERE stock_item_id = ?")->execute([$id]);
+
+    jsonResponse(['success' => true, 'message' => 'Item removido do almoxarifado.']);
 }
 
 // Se nenhuma ação coincidir

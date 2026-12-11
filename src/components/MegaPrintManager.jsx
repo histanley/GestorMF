@@ -86,8 +86,43 @@ import {
 import { alertDialog, confirmDialog } from '../utils/dialog';
 import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
 import MegaPrintProposalModal from './MegaPrintProposalModal';
+import MegaPrintServiceOrderModal from './MegaPrintServiceOrderModal';
+import MegaPrintWarehouseSection from './MegaPrintWarehouseSection';
 import MegaPrintClientHistoryModal from './MegaPrintClientHistoryModal';
 import MegaPrintReports from './MegaPrintReports';
+
+function addBusinessDaysToIso(startDateIso, businessDaysToAdd = 3) {
+  const baseStr = startDateIso || new Date().toISOString().split('T')[0];
+  const [y, m, d] = baseStr.split('-').map(Number);
+  const dt = new Date(y || 2026, (m || 1) - 1, d || 1);
+  let remaining = Math.max(0, Math.round(Number(businessDaysToAdd) || 0));
+  while (remaining > 0) {
+    dt.setDate(dt.getDate() + 1);
+    if (dt.getDay() !== 0) {
+      remaining--;
+    }
+  }
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function computeDeliveryDateFromDeadline(startDateIso, deadlineStr = '') {
+  const dl = String(deadlineStr || '').toLowerCase();
+  if (dl.includes('mesmo dia') || dl.includes('pronta entrega')) {
+    return startDateIso;
+  }
+  if (dl.includes('24 horas') || dl.includes('express')) {
+    return addBusinessDaysToIso(startDateIso, 1);
+  }
+  const rangeMatch = dl.match(/(\d+)\s*(?:a\s*(\d+))?\s*dias/i);
+  if (rangeMatch) {
+    const days = Number(rangeMatch[2] || rangeMatch[1] || 3);
+    return addBusinessDaysToIso(startDateIso, days);
+  }
+  return addBusinessDaysToIso(startDateIso, 3);
+}
 
 const PAYMENT_OPTIONS = [
   { label: 'Pix à Vista', desc: 'Pagamento integral na aprovação', icon: QrCode },
@@ -232,7 +267,23 @@ export default function MegaPrintManager({
   const [items, setItems] = useState([]);
   const [clients, setClients] = useState([]);
   const [purchases, setPurchases] = useState([]);
+  const [stock, setStock] = useState([]);
+  const [stockMovements, setStockMovements] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isProductsMenuOpen, setIsProductsMenuOpen] = useState(false);
+
+  // Modal de Visualização Oficial da Ordem de Serviço (O.S.)
+  const [previewServiceOrder, setPreviewServiceOrder] = useState(null);
+
+  // Modal de Aprovação de Orçamento -> Ordem de Serviço (com Data de Entrada na Fila & Prazo)
+  const [approvingQuote, setApprovingQuote] = useState(null);
+  const [isConvertingQuote, setIsConvertingQuote] = useState(false);
+  const [approvalForm, setApprovalForm] = useState({
+    production_start_date: new Date().toISOString().split('T')[0],
+    delivery_date: new Date().toISOString().split('T')[0],
+    paid_amount: 0,
+    production_notes: '',
+  });
 
   // Fila de Produção para Colaboradores e Gestão
   const [queueFilter, setQueueFilter] = useState('ACTIVE'); // 'ACTIVE' | 'ALL' | 'URGENT' | 'PROD' | 'FINISHING' | 'READY' | 'DELIVERED'
@@ -349,7 +400,12 @@ export default function MegaPrintManager({
     unit_label: 'm²',
     min_m2: 0,
     description: '',
-    stock_qty: 0
+    stock_qty: 0,
+    stock_item_id: '',
+    stock_consumption: 1,
+    auto_create_stock: false,
+    stock_current_qty: 0,
+    stock_min_qty: 5,
   });
 
   const handleOpenTvDashboard = () => {
@@ -371,6 +427,8 @@ export default function MegaPrintManager({
         setItems(res.items || []);
         setClients(res.clients || []);
         setPurchases(res.purchases || []);
+        setStock(res.stock || []);
+        setStockMovements(res.stock_movements || []);
       }
     } catch (err) {
       console.warn('Erro ao carregar dados comerciais:', err);
@@ -446,9 +504,22 @@ export default function MegaPrintManager({
     setItems([]);
     setClients([]);
     setPurchases([]);
+    setStock([]);
+    setStockMovements([]);
     setItemCategoryFilter('ALL');
     loadData(activeCompany);
   }, [activeCompany]);
+
+  const lowStockCount = useMemo(
+    () => (stock || []).filter((st) => st.stock_status === 'out' || st.stock_status === 'low').length,
+    [stock]
+  );
+
+  const stockByIdMap = useMemo(() => {
+    const m = new Map();
+    (stock || []).forEach((st) => m.set(String(st.id), st));
+    return m;
+  }, [stock]);
 
   // Sincroniza contagem e dados da Mega Print com o menu principal e Meu Espaço Mega Print
   useEffect(() => {
@@ -461,10 +532,12 @@ export default function MegaPrintManager({
         sales,
         items,
         clients,
+        stock,
+        lowStockCount,
         activeQueueCount
       });
     }
-  }, [quotes, sales, items, clients, onDataSync]);
+  }, [quotes, sales, items, clients, stock, lowStockCount, onDataSync]);
 
   // -------------------------------------------------------------
   // Cálculos de KPIs
@@ -1015,7 +1088,12 @@ export default function MegaPrintManager({
     setIsQuoteModalOpen(true);
   };
 
-  // Visualiza o orçamento vinculado a uma venda
+  // Visualiza a Ordem de Serviço Oficial (O.S.) de uma venda aprovada
+  const handleViewServiceOrder = (sale) => {
+    setPreviewServiceOrder(sale);
+  };
+
+  // Visualiza o orçamento original vinculado a uma venda (histórico comercial)
   const handleViewSaleQuote = (sale) => {
     let q = quotes.find(
       (x) =>
@@ -1614,36 +1692,78 @@ export default function MegaPrintManager({
     }
   };
 
-  // Converter Orçamento em Venda / Pedido
-  const handleConvertToSale = async (quote) => {
-    const ok = await confirmDialog({
-      title: 'Aprovar Orçamento & Enviar para Produção',
-      message: `Deseja aprovar o orçamento #${quote.code} de ${quote.client_name} (R$ ${Number(quote.total).toFixed(2)}) e gerar a Ordem de Venda/Produção?`,
-      confirmText: 'Aprovar e Gerar Pedido',
-      cancelText: 'Cancelar',
-      variant: 'primary'
-    });
-    if (!ok) return;
+  // Abre modal de aprovação de Orçamento -> Ordem de Serviço (com Data de Entrada na Fila & Prazo)
+  const handleConvertToSale = (quote) => {
+    const todayIso = new Date().toISOString().split('T')[0];
+    const suggestedDelivery = computeDeliveryDateFromDeadline(todayIso, quote.delivery_deadline);
+    const totalNum = Number(quote.total) || 0;
+    const pm = String(quote.payment_method || '').toLowerCase();
+    let suggestedPaid = totalNum;
+    if (pm.includes('50%')) suggestedPaid = Number((totalNum * 0.5).toFixed(2));
+    else if (pm.includes('30%')) suggestedPaid = Number((totalNum * 0.3).toFixed(2));
+    else if (pm.includes('boleto') || pm.includes('empenho') || pm.includes('fatur')) suggestedPaid = 0;
 
+    setApprovingQuote(quote);
+    setApprovalForm({
+      production_start_date: todayIso,
+      delivery_date: suggestedDelivery,
+      paid_amount: suggestedPaid,
+      production_notes: '',
+    });
+  };
+
+  const handleConfirmConvertQuoteToSale = async (e) => {
+    e.preventDefault();
+    if (!approvingQuote) return;
+    setIsConvertingQuote(true);
     try {
-      const res = await apiConvertQuoteToSale(quote.id, {
-        delivery_date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        paid_amount: quote.total
-      }, activeCompany);
+      const res = await apiConvertQuoteToSale(
+        approvingQuote.id,
+        {
+          production_start_date: approvalForm.production_start_date,
+          delivery_date: approvalForm.delivery_date,
+          delivery_deadline: approvingQuote.delivery_deadline || '',
+          payment_method: approvingQuote.payment_method || '',
+          paid_amount: Number(approvalForm.paid_amount) || 0,
+          production_notes: approvalForm.production_notes || '',
+        },
+        activeCompany
+      );
       if (res && res.success) {
+        const alerts = Array.isArray(res.stock_alerts) ? res.stock_alerts : [];
+        setApprovingQuote(null);
         if (previewQuote) setPreviewQuote(null);
-        await alertDialog({
-          title: 'Orçamento Aprovado!',
-          message: res.message || 'Pedido gerado com sucesso e encaminhado para a equipe de produção!',
-          variant: 'success'
-        });
-        loadData();
+        await loadData(activeCompany);
         setActiveSubTab('sales');
+
+        let alertText = '';
+        if (alerts.length > 0) {
+          const listStr = alerts
+            .map((a) => `• ${a.name}: saldo ${a.current_qty} ${a.unit} (mín: ${a.min_qty} ${a.unit})`)
+            .join('\n');
+          alertText = `\n\n⚠️ ALERTA DO ALMOXARIFADO (Providenciar Reposição):\n${listStr}`;
+        }
+
+        await alertDialog({
+          title: `Ordem de Serviço #${res.sale_code} Gerada!`,
+          message: `${res.message || 'Orçamento aprovado e programado na fila de produção!'}${alertText}`,
+          variant: alerts.length > 0 ? 'warning' : 'success',
+        });
       } else {
-        alertDialog({ title: 'Erro', message: res?.error || 'Não foi possível converter em venda.', variant: 'danger' });
+        await alertDialog({
+          title: 'Erro',
+          message: res?.error || 'Não foi possível gerar a Ordem de Serviço.',
+          variant: 'danger',
+        });
       }
-    } catch (err) {
-      alertDialog({ title: 'Erro de Conexão', message: 'Falha ao converter orçamento.', variant: 'danger' });
+    } catch {
+      await alertDialog({
+        title: 'Erro de Conexão',
+        message: 'Falha ao aprovar orçamento.',
+        variant: 'danger',
+      });
+    } finally {
+      setIsConvertingQuote(false);
     }
   };
 
@@ -1942,15 +2062,57 @@ export default function MegaPrintManager({
                 </>
               )}
 
-              <button
-                type="button"
-                className={`mp-nav-tab ${activeSubTab === 'items' ? 'is-active' : ''}`}
-                onClick={() => setActiveSubTab('items')}
-              >
-                <Layers size={15} />
-                <span>Produtos &amp; Serviços</span>
-                <span className="mp-tab-pill">{items.length}</span>
-              </button>
+              <div className="mp-products-dropdown-wrap" style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className={`mp-nav-tab ${activeSubTab === 'items' || activeSubTab === 'stock' ? 'is-active' : ''}`}
+                  onClick={() => setIsProductsMenuOpen((v) => !v)}
+                >
+                  <Layers size={15} />
+                  <span>{activeSubTab === 'stock' ? 'Produtos • Almoxarifado' : 'Produtos & Serviços'}</span>
+                  <span className={`mp-tab-pill ${lowStockCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
+                    {lowStockCount > 0 ? `🚨 ${lowStockCount}` : items.length}
+                  </span>
+                  <ChevronDown size={13} style={{ marginLeft: 2, opacity: 0.75 }} />
+                </button>
+
+                {isProductsMenuOpen && (
+                  <div className="mp-products-submenu" onMouseLeave={() => setIsProductsMenuOpen(false)}>
+                    <button
+                      type="button"
+                      className={`mp-psub-item ${activeSubTab === 'items' ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveSubTab('items');
+                        setIsProductsMenuOpen(false);
+                      }}
+                    >
+                      <Layers size={15} className="text-blue" />
+                      <div>
+                        <strong>Catálogo de Produtos &amp; Serviços</strong>
+                        <small>Tabela comercial, preços m²/un e vínculos ({items.length})</small>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`mp-psub-item ${activeSubTab === 'stock' ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveSubTab('stock');
+                        setIsProductsMenuOpen(false);
+                      }}
+                    >
+                      <Package size={15} className="text-orange" />
+                      <div>
+                        <strong>Almoxarifado &amp; Estoque</strong>
+                        <small>Insumos, canecas, lonas, entradas e estoque mínimo ({stock.length})</small>
+                      </div>
+                      {lowStockCount > 0 && (
+                        <span className="mp-psub-alert-badge">🚨 {lowStockCount}</span>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {isManagerOrAdmin && (
                 <>
@@ -2471,10 +2633,10 @@ export default function MegaPrintManager({
                               <button
                                 type="button"
                                 className="mp-table-btn-quote"
-                                onClick={() => handleViewSaleQuote(item)}
-                                title="Ver orçamento associado"
+                                onClick={() => handleViewServiceOrder(item)}
+                                title="Visualizar / Imprimir Ordem de Serviço (O.S.)"
                               >
-                                <Eye size={11} /> Orçamento
+                                <Eye size={11} /> O.S.
                               </button>
                             )}
                           </div>
@@ -2655,10 +2817,10 @@ export default function MegaPrintManager({
                             <button
                               type="button"
                               className="mp-qcard-view-btn"
-                              title="Visualizar Proposta / Orçamento"
-                              onClick={() => handleViewSaleQuote(item)}
+                              title="Visualizar / Imprimir Ordem de Serviço (O.S.)"
+                              onClick={() => handleViewServiceOrder(item)}
                             >
-                              <Eye size={12} /> Ver Orçamento
+                              <Eye size={12} /> Ver O.S.
                             </button>
                           )}
                         </div>
@@ -3376,9 +3538,10 @@ export default function MegaPrintManager({
               <table className="mp-table">
                 <thead>
                   <tr>
-                    <th>Código da Venda</th>
+                    <th>Ordem de Serviço (O.S.)</th>
                     <th>Cliente</th>
-                    <th>Data da Venda</th>
+                    <th>Aprovação</th>
+                    <th>Início na Fila</th>
                     <th>Previsão Entrega</th>
                     <th>Valor Total</th>
                     <th>Status Pagamento</th>
@@ -3393,8 +3556,8 @@ export default function MegaPrintManager({
                         <div className="mp-code-stack">
                           <span
                             className="mp-code-clickable"
-                            title="Visualizar Proposta / Orçamento desta Venda"
-                            onClick={() => handleViewSaleQuote(s)}
+                            title="Visualizar / Imprimir Ordem de Serviço Oficial (PDF)"
+                            onClick={() => handleViewServiceOrder(s)}
                           >
                             <Eye size={13} className="text-blue" /> <strong className="mp-code-tag">#{s.code}</strong>
                           </span>
@@ -3402,7 +3565,7 @@ export default function MegaPrintManager({
                             <button
                               type="button"
                               className="mp-ref-pill mp-ref-pill-clickable"
-                              title="Visualizar o orçamento original vinculado a esta venda"
+                              title="Consultar o orçamento comercial original que gerou esta O.S."
                               onClick={() => handleViewSaleQuote(s)}
                             >
                               <FileText size={10} /> Ref. Orçamento
@@ -3433,7 +3596,12 @@ export default function MegaPrintManager({
                         </div>
                       </td>
                       <td>{formatDateBR(s.sale_date)}</td>
-                      <td>{formatDateBR(s.delivery_date)}</td>
+                      <td>
+                        <strong style={{ color: '#38bdf8' }}>
+                          {formatDateBR(s.production_start_date || s.sale_date)}
+                        </strong>
+                      </td>
+                      <td><strong>{formatDateBR(s.delivery_date)}</strong></td>
                       <td className="mp-td-val">
                         <strong style={{ whiteSpace: 'nowrap' }}>{formatBRL(s.total)}</strong>
                       </td>
@@ -3466,8 +3634,8 @@ export default function MegaPrintManager({
                           <button
                             type="button"
                             className="mp-btn-icon"
-                            title="Visualizar Proposta / Orçamento desta Venda"
-                            onClick={() => handleViewSaleQuote(s)}
+                            title="Visualizar / Baixar Ordem de Serviço (PDF)"
+                            onClick={() => handleViewServiceOrder(s)}
                           >
                             <Eye size={15} />
                           </button>
@@ -3502,14 +3670,51 @@ export default function MegaPrintManager({
       )}
 
       {/* ============================================================== */}
-      {/* CONTEÚDO: CATÁLOGO DE PRODUTOS & SERVIÇOS                       */}
+      {/* SUBMENU INTERNO: CATÁLOGO DE PRODUTOS & SERVIÇOS vs ALMOXARIFADO */}
       {/* ============================================================== */}
+      {(activeSubTab === 'items' || activeSubTab === 'stock') && (
+        <div className="mp-products-subnav-bar">
+          <button
+            type="button"
+            className={`mp-subnav-pill ${activeSubTab === 'items' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('items')}
+          >
+            <Layers size={15} />
+            <span>Catálogo de Produtos &amp; Serviços</span>
+            <span className="mp-subnav-count">{items.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mp-subnav-pill is-warehouse ${activeSubTab === 'stock' ? 'active' : ''}`}
+            onClick={() => setActiveSubTab('stock')}
+          >
+            <Package size={15} />
+            <span>Almoxarifado &amp; Estoque de Insumos</span>
+            <span className={`mp-subnav-count ${lowStockCount > 0 ? 'is-alert' : ''}`}>
+              {lowStockCount > 0 ? `🚨 ${lowStockCount} alerta(s)` : stock.length}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {activeSubTab === 'stock' && (
+        <MegaPrintWarehouseSection
+          company={activeCompany}
+          stock={stock}
+          stockMovements={stockMovements}
+          items={items}
+          isManagerOrAdmin={isManagerOrAdmin}
+          onRefresh={() => loadData(activeCompany)}
+        />
+      )}
+
       {activeSubTab === 'items' && (
         <div className="mp-items-section">
           <div className="mp-section-intro">
             <div>
               <h3>Catálogo de Produtos &amp; Serviços Gráficos</h3>
-              <p>Cadastre materiais com precificação por metro quadrado (m²) ou unidade para agilizar seus orçamentos.</p>
+              <p>Cadastre materiais com precificação por metro quadrado (m²) ou unidade e vincule ao Almoxarifado para baixa automática.</p>
             </div>
             {isManagerOrAdmin ? (
               <button
@@ -3528,7 +3733,12 @@ export default function MegaPrintManager({
                     unit_label: 'm²',
                     min_m2: 0,
                     description: '',
-                    stock_qty: 0
+                    stock_qty: 0,
+                    stock_item_id: '',
+                    stock_consumption: 1,
+                    auto_create_stock: false,
+                    stock_current_qty: 0,
+                    stock_min_qty: 5,
                   });
                   setIsItemModalOpen(true);
                 }}
@@ -3633,9 +3843,9 @@ export default function MegaPrintManager({
                     <th>Tipo</th>
                     <th>Cálculo</th>
                     <th>Categoria</th>
+                    <th>Estoque / Almoxarifado</th>
                     <th>Preço de Venda</th>
                     <th>Custo Estimado</th>
-                    <th>Mínimo (m²)</th>
                     <th style={{ textAlign: 'right' }}>{isManagerOrAdmin ? 'Ações' : 'Status'}</th>
                   </tr>
                 </thead>
@@ -3647,7 +3857,9 @@ export default function MegaPrintManager({
                       </td>
                     </tr>
                   ) : (
-                    filteredCatalogItems.map((it) => (
+                    filteredCatalogItems.map((it) => {
+                      const linkedSt = it.stock_item_id ? stockByIdMap.get(String(it.stock_item_id)) : null;
+                      return (
                       <tr key={it.id}>
                         <td>
                           <div className="mp-catalog-item-cell">
@@ -3666,11 +3878,34 @@ export default function MegaPrintManager({
                           </span>
                         </td>
                         <td>{it.category}</td>
+                        <td>
+                          {linkedSt ? (
+                            <span
+                              className={`mp-cat-stock-pill ${
+                                linkedSt.stock_status === 'out'
+                                  ? 'is-out'
+                                  : linkedSt.stock_status === 'low'
+                                    ? 'is-low'
+                                    : 'is-ok'
+                              }`}
+                              onClick={() => setActiveSubTab('stock')}
+                              style={{ cursor: 'pointer' }}
+                              title={`Vinculado a "${linkedSt.name}" no Almoxarifado (clique para abrir)`}
+                            >
+                              {linkedSt.stock_status === 'out' ? '🔴' : linkedSt.stock_status === 'low' ? '🟡' : '🟢'}{' '}
+                              <strong>{linkedSt.current_qty} {linkedSt.unit === 'm2' ? 'm²' : linkedSt.unit}</strong>
+                              <small>({linkedSt.name})</small>
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '0.76rem', opacity: 0.55 }}>
+                              {it.type === 'service' ? 'Mão de obra' : 'Sem vínculo'}
+                            </span>
+                          )}
+                        </td>
                         <td className="mp-td-val">
                           <strong>R$ {Number(it.price).toFixed(2)}</strong> /{it.unit_label || 'un'}
                         </td>
                         <td>R$ {Number(it.cost).toFixed(2)}</td>
-                        <td>{it.calc_type === 'm2' && it.min_m2 > 0 ? `${it.min_m2} m²` : '—'}</td>
                         {isManagerOrAdmin ? (
                           <td style={{ textAlign: 'right' }}>
                             <div className="mp-actions-cluster">
@@ -3678,8 +3913,16 @@ export default function MegaPrintManager({
                                 type="button"
                                 className="mp-btn-icon"
                                 onClick={() => {
+                                  const existingSt = it.stock_item_id ? stockByIdMap.get(String(it.stock_item_id)) : null;
                                   setEditingItem(it);
-                                  setItemForm({ ...it });
+                                  setItemForm({
+                                    ...it,
+                                    stock_item_id: it.stock_item_id || '',
+                                    stock_consumption: Number(it.stock_consumption) > 0 ? Number(it.stock_consumption) : 1,
+                                    auto_create_stock: false,
+                                    stock_current_qty: existingSt ? Number(existingSt.current_qty) || 0 : Number(it.stock_qty) || 0,
+                                    stock_min_qty: existingSt ? Number(existingSt.min_qty) || 5 : 5,
+                                  });
                                   setIsItemModalOpen(true);
                                 }}
                               >
@@ -3713,7 +3956,8 @@ export default function MegaPrintManager({
                           </td>
                         )}
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -3828,6 +4072,7 @@ export default function MegaPrintManager({
           items={items}
           clients={clients}
           purchases={purchases}
+          stock={stock}
           currentUser={currentUser}
           onRefreshData={() => loadData(activeCompany)}
         />
@@ -4735,6 +4980,233 @@ export default function MegaPrintManager({
       )}
 
       {/* ============================================================== */}
+      {/* MODAL ORDEM DE SERVIÇO OFICIAL (O.S. EM PDF / IMPRESSÃO)       */}
+      {/* ============================================================== */}
+      {previewServiceOrder && (
+        <MegaPrintServiceOrderModal
+          company={activeCompany}
+          sale={previewServiceOrder}
+          linkedQuote={
+            quotes.find(
+              (x) =>
+                (previewServiceOrder.quote_id &&
+                  (x.id === previewServiceOrder.quote_id || x.code === previewServiceOrder.quote_id)) ||
+                (x.sale_id && x.sale_id === previewServiceOrder.id)
+            ) || null
+          }
+          currentUser={currentUser}
+          onViewOriginalQuote={(origQ) => {
+            setPreviewServiceOrder(null);
+            setPreviewQuote(origQ);
+          }}
+          onClose={() => setPreviewServiceOrder(null)}
+        />
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL DE APROVAÇÃO DE ORÇAMENTO -> ORDEM DE SERVIÇO & FILA     */}
+      {/* ============================================================== */}
+      {approvingQuote && (
+        <div className="mp-modal-overlay" onClick={() => setApprovingQuote(null)}>
+          <div className="mp-modal-card mp-item-modal-card mp-exec-modal-wide" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-modal-header mp-item-modal-header">
+              <div className="mp-modal-title">
+                <div className="mp-modal-title-icon">
+                  <CheckCircle size={20} className="text-emerald" />
+                </div>
+                <div>
+                  <strong>Aprovar Orçamento #{approvingQuote.code} &amp; Gerar Ordem de Serviço</strong>
+                  <span className="mp-modal-subtitle">
+                    Cliente: {approvingQuote.client_name} • Total: {formatBRL(approvingQuote.total)} • Prazo do Orçamento:{' '}
+                    {approvingQuote.delivery_deadline || '2 a 3 dias úteis'}
+                  </span>
+                </div>
+              </div>
+              <button type="button" className="mp-btn-close" onClick={() => setApprovingQuote(null)}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmConvertQuoteToSale} className="mp-item-form-modern">
+              <div className="mp-form-section-card">
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <Play size={13} className="text-blue" />
+                      <span>Data de Entrada na Fila / Início de Produção *</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      className="mp-input-styled font-bold"
+                      value={approvalForm.production_start_date}
+                      onChange={(e) => {
+                        const nextStart = e.target.value;
+                        const autoDelivery = computeDeliveryDateFromDeadline(
+                          nextStart,
+                          approvingQuote.delivery_deadline
+                        );
+                        setApprovalForm((prev) => ({
+                          ...prev,
+                          production_start_date: nextStart,
+                          delivery_date: autoDelivery,
+                        }));
+                      }}
+                    />
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>
+                      <Calendar size={13} className="text-emerald" />
+                      <span>Data Prevista de Entrega / Finalização *</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      className="mp-input-styled font-bold"
+                      value={approvalForm.delivery_date}
+                      onChange={(e) =>
+                        setApprovalForm((prev) => ({ ...prev, delivery_date: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="mp-unit-cost-hint" style={{ marginTop: '8px' }}>
+                  📅 Prazo informado ao cliente no orçamento: <strong>{approvingQuote.delivery_deadline || '2 a 3 dias úteis'}</strong>{' '}
+                  — a data de entrega foi calculada automaticamente a partir da entrada na fila e pode ser ajustada se necessário.
+                </div>
+              </div>
+
+              <div className="mp-form-section-card">
+                <div className="mp-form-grid-2">
+                  <div className="mp-form-group">
+                    <label>
+                      <DollarSign size={13} className="text-emerald" />
+                      <span>Valor Pago / Entrada Recebida (R$)</span>
+                    </label>
+                    <div className="mp-input-currency-wrapper">
+                      <span className="mp-currency-prefix">R$</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={Number(approvingQuote.total) || 9999999}
+                        className="mp-input-styled mp-input-with-prefix font-bold"
+                        value={approvalForm.paid_amount}
+                        onChange={(e) =>
+                          setApprovalForm((prev) => ({
+                            ...prev,
+                            paid_amount: parseFloat(e.target.value) || 0,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>
+                      <CreditCard size={13} />
+                      <span>Condição Acordada</span>
+                    </label>
+                    <input
+                      type="text"
+                      disabled
+                      className="mp-input-styled"
+                      value={approvingQuote.payment_method || 'Conforme proposta'}
+                    />
+                  </div>
+                </div>
+
+                <div className="mp-form-group" style={{ marginTop: '10px' }}>
+                  <label>
+                    <FileText size={13} className="text-amber" />
+                    <span>Instruções Iniciais para a Fila de Produção (Opcional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="mp-input-styled"
+                    placeholder="Ex: Priorizar impressão hoje à tarde; cliente enviará arte vetorizada..."
+                    value={approvalForm.production_notes}
+                    onChange={(e) =>
+                      setApprovalForm((prev) => ({ ...prev, production_notes: e.target.value }))
+                    }
+                  />
+                </div>
+              </div>
+
+              {/* PRÉVIA DE IMPACTO NO ALMOXARIFADO (NÃO BLOQUEIA A VENDA) */}
+              {Array.isArray(approvingQuote.items) && approvingQuote.items.length > 0 && (
+                <div className="mp-form-section-card">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 700, marginBottom: 8 }}>
+                    <Package size={14} className="text-orange" />
+                    <span>Baixa Automática Prevista no Almoxarifado:</span>
+                  </label>
+                  <div className="mp-approval-stock-list">
+                    {approvingQuote.items.map((qIt, idx) => {
+                      const catMatch =
+                        items.find((c) => String(c.id) === String(qIt.item_id)) ||
+                        items.find((c) => String(c.name || '').toLowerCase() === String(qIt.name || '').toLowerCase());
+                      const stItem =
+                        (catMatch?.stock_item_id && stockByIdMap.get(String(catMatch.stock_item_id))) ||
+                        stock.find((s) => String(s.name || '').toLowerCase() === String(qIt.name || '').toLowerCase()) ||
+                        null;
+
+                      const qty = Number(qIt.quantity) || 1;
+                      const m2 =
+                        qIt.calc_type === 'm2'
+                          ? (Number(qIt.m2) || Number(qIt.width || 0) * Number(qIt.height || 0) || 1) * qty
+                          : qty;
+                      const factor = Number(catMatch?.stock_consumption) > 0 ? Number(catMatch.stock_consumption) : 1;
+                      const debit = Number((m2 * factor).toFixed(2));
+                      const after = stItem ? Number((Number(stItem.current_qty || 0) - debit).toFixed(2)) : null;
+                      const willAlert =
+                        stItem && (after <= 0 || (stItem.effective_min_qty > 0 && after <= stItem.effective_min_qty));
+
+                      return (
+                        <div key={idx} className={`mp-approval-stock-row ${willAlert ? 'is-alert' : ''}`}>
+                          <span>
+                            <strong>{qIt.name}</strong> ({qty}x)
+                          </span>
+                          {stItem ? (
+                            <span>
+                              Debita <strong>-{debit} {stItem.unit}</strong> de <em>{stItem.name}</em> (Saldo após:{' '}
+                              <strong>{after} {stItem.unit}</strong>)
+                              {willAlert && ' ⚠️ Gerará Alerta de Compra'}
+                            </span>
+                          ) : (
+                            <span style={{ opacity: 0.65 }}>Sem insumo físico vinculado</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="mp-modal-actions mp-item-modal-actions">
+                <button
+                  type="button"
+                  className="mp-btn-cancel-modern"
+                  onClick={() => setApprovingQuote(null)}
+                >
+                  <X size={15} /> Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="mp-btn-action-primary-modern"
+                  disabled={isConvertingQuote}
+                >
+                  <CheckCircle size={16} />{' '}
+                  {isConvertingQuote ? 'Gerando Ordem de Serviço...' : 'Confirmar & Gerar Ordem de Serviço'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
       {/* MODAL 2: PROPOSTA COMERCIAL OFICIAL COM AUTENTICAÇÃO DIGITAL   */}
       {/* ============================================================== */}
       {previewQuote && (
@@ -4943,6 +5415,99 @@ export default function MegaPrintManager({
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Bloco 2.5: Vínculo com Almoxarifado & Baixa Automática de Estoque */}
+              <div className="mp-form-section-card mp-stock-link-card">
+                <div className="mp-form-group">
+                  <label>
+                    <Package size={13} className="text-orange" />
+                    <span>Vínculo com o Almoxarifado / Baixa Automática na Venda</span>
+                  </label>
+                  <select
+                    className="mp-select-styled"
+                    value={itemForm.auto_create_stock ? '__AUTO_CREATE__' : (itemForm.stock_item_id || '')}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__AUTO_CREATE__') {
+                        setItemForm((prev) => ({
+                          ...prev,
+                          auto_create_stock: true,
+                        }));
+                      } else {
+                        setItemForm((prev) => ({
+                          ...prev,
+                          auto_create_stock: false,
+                          stock_item_id: val,
+                        }));
+                      }
+                    }}
+                  >
+                    <option value="">-- Sem baixa física no Almoxarifado (apenas mão de obra / serviço) --</option>
+                    <option value="__AUTO_CREATE__">
+                      ✨ Criar / controlar estoque próprio deste produto no Almoxarifado (ex: Canecas, Placas)
+                    </option>
+                    {stock.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        📦 Consumir de: {st.name} (Saldo: {st.current_qty} {st.unit} • Mín: {st.effective_min_qty || st.min_qty} {st.unit})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {itemForm.auto_create_stock ? (
+                  <div className="mp-form-grid-2" style={{ marginTop: '10px' }}>
+                    <div className="mp-form-group">
+                      <label>
+                        <span>Saldo Inicial / Atual no Almoxarifado ({itemForm.calc_type === 'm2' ? 'm²' : 'un'})</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        className="mp-input-styled font-bold"
+                        value={itemForm.stock_current_qty ?? 0}
+                        onChange={(e) =>
+                          setItemForm({ ...itemForm, stock_current_qty: parseFloat(e.target.value) || 0 })
+                        }
+                      />
+                    </div>
+
+                    <div className="mp-form-group">
+                      <label>
+                        <AlertTriangle size={13} className="text-amber" />
+                        <span>Quantidade Mínima para Gerar Alerta</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="mp-input-styled font-bold"
+                        value={itemForm.stock_min_qty ?? 5}
+                        onChange={(e) =>
+                          setItemForm({ ...itemForm, stock_min_qty: parseFloat(e.target.value) || 0 })
+                        }
+                      />
+                    </div>
+                  </div>
+                ) : itemForm.stock_item_id ? (
+                  <div className="mp-form-group" style={{ marginTop: '10px' }}>
+                    <label>
+                      <span>
+                        Fator de Consumo por {itemForm.calc_type === 'm2' ? '1 m² vendido' : '1 unidade vendida'} (padrão = 1)
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      className="mp-input-styled"
+                      value={itemForm.stock_consumption ?? 1}
+                      onChange={(e) =>
+                        setItemForm({ ...itemForm, stock_consumption: parseFloat(e.target.value) || 1 })
+                      }
+                    />
+                  </div>
+                ) : null}
               </div>
 
               {/* Bloco 3: Especificações Técnicas */}

@@ -44,6 +44,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Briefcase,
+  Package,
 } from 'lucide-react';
 
 import MapView from './components/MapView';
@@ -402,21 +403,24 @@ export default function App() {
   // acessa nativamente apenas o módulo Mega Print (menu principal transformado) e seu Meu Espaço Mega Print
   const isMegaPrintOnlyUser = Boolean(isMegaPrintMember && !isAdminUser);
 
-  const [megaPrintSubTab, setMegaPrintSubTab] = useState('queue'); // 'queue' | 'quotes' | 'sales' | 'items' | 'clients' | 'reports'
+  const [megaPrintSubTab, setMegaPrintSubTab] = useState('queue'); // 'queue' | 'quotes' | 'sales' | 'items' | 'stock' | 'clients' | 'reports'
+  const [isMpProductsNavOpen, setIsMpProductsNavOpen] = useState(false);
   const [adminCommercialSubTab, setAdminCommercialSubTab] = useState(null);
   const [megaPrintSnapshot, setMegaPrintSnapshot] = useState({
     quotes: [],
     sales: [],
     items: [],
     clients: [],
+    stock: [],
+    lowStockCount: 0,
     activeQueueCount: 0,
   });
 
   const knownMegaPrintSalesRef = useRef(null);
 
-  // Carrega dados da Mega Print periodicamente para o colaborador Mega Print ter contadores, Meu Espaço e Notificações em tempo real
+  // Carrega dados da Mega Print periodicamente para contadores, Almoxarifado (alertas de estoque) e Notificações em tempo real
   useEffect(() => {
-    if (!currentUser || !isMegaPrintOnlyUser) {
+    if (!currentUser || !canAccessMegaPrint) {
       knownMegaPrintSalesRef.current = null;
       return;
     }
@@ -427,6 +431,10 @@ export default function App() {
         .then((res) => {
           if (!active || !res || !res.success) return;
           const salesArr = res.sales || [];
+          const stockArr = res.stock || [];
+          const lowStockCount = stockArr.filter(
+            (st) => st.stock_status === 'out' || st.stock_status === 'low'
+          ).length;
           const activeQueueCount = salesArr.filter(
             (s) => (s.production_status || 'Aguardando Arte') !== 'Entregue'
           ).length;
@@ -435,6 +443,8 @@ export default function App() {
             sales: salesArr,
             items: res.items || [],
             clients: res.clients || [],
+            stock: stockArr,
+            lowStockCount,
             activeQueueCount,
           });
         })
@@ -452,7 +462,66 @@ export default function App() {
       active = false;
       clearInterval(mpInterval);
     };
-  }, [currentUser, isMegaPrintOnlyUser]);
+  }, [currentUser, canAccessMegaPrint]);
+
+  // Alertas automáticos de Estoque Baixo / Em Falta no Almoxarifado Mega Print (para Administradores e Gestores Mega Print)
+  useEffect(() => {
+    const canReceiveStockAlerts = isAdminUser || (isMegaPrintMember && isManagerUser);
+    if (!currentUser || !canReceiveStockAlerts) return;
+    const stockArr = Array.isArray(megaPrintSnapshot?.stock) ? megaPrintSnapshot.stock : [];
+    if (stockArr.length === 0) return;
+
+    const alertMap = new Map();
+    stockArr.forEach((st) => {
+      if (st.stock_status === 'out' || st.stock_status === 'low') {
+        alertMap.set(String(st.id), st);
+      }
+    });
+
+    setNotifications((prev) => {
+      const existingIds = new Set(prev.map((n) => n.id));
+      let changed = false;
+
+      const nextList = prev.map((n) => {
+        if (n.megaPrintStockId && !n.isResolved && !alertMap.has(String(n.megaPrintStockId))) {
+          changed = true;
+          return {
+            ...n,
+            isResolved: true,
+            read: true,
+            details: '✅ Estoque normalizado no Almoxarifado Mega Print.',
+          };
+        }
+        return n;
+      });
+
+      const toAdd = [];
+      alertMap.forEach((st) => {
+        const notifId = `notif-mp-stock-${st.id}-${st.stock_status}`;
+        if (!existingIds.has(notifId)) {
+          const isOut = st.stock_status === 'out';
+          toAdd.push({
+            id: notifId,
+            type: 'megaprint',
+            megaPrintCategory: 'stock',
+            megaPrintStockId: st.id,
+            priority: isOut ? 'URGENT' : 'HIGH',
+            title: isOut
+              ? `🔴 Em Falta no Almoxarifado Mega Print: ${st.name}`
+              : `🟡 Estoque Baixo na Mega Print: ${st.name}`,
+            message: `Saldo atual: ${st.current_qty} ${st.unit} (mínimo configurado: ${st.effective_min_qty || st.min_qty} ${st.unit}).`,
+            description: `Saldo atual: ${st.current_qty} ${st.unit} (mínimo: ${st.effective_min_qty || st.min_qty} ${st.unit}).`,
+            details: 'Providencie a aquisição/reposição do insumo em Produtos & Serviços → Almoxarifado.',
+            timestamp: Date.now(),
+            read: false,
+          });
+        }
+      });
+
+      if (toAdd.length === 0 && !changed) return prev;
+      return [...toAdd, ...nextList];
+    });
+  }, [megaPrintSnapshot?.stock, currentUser, isAdminUser, isMegaPrintMember, isManagerUser]);
 
   // Nota: O isolamento rigoroso de notificações Mega Print (permitindo apenas pedidos/prazos Mega Print e missões escaladas ao próprio colaborador)
   // é aplicado logo abaixo após o cálculo de assignedMissionIds.
@@ -1302,7 +1371,13 @@ export default function App() {
       setIsNotificationsOpen(false);
       if (canAccessMegaPrint) {
         setActiveTab('megaprint');
-        setMegaPrintSubTab('queue');
+        if (notif.megaPrintCategory === 'stock' || notif.megaPrintStockId) {
+          setCommercialCompany('megaprint');
+          setMegaPrintSubTab('stock');
+          setAdminCommercialSubTab('stock');
+        } else {
+          setMegaPrintSubTab('queue');
+        }
       }
       return;
     }
@@ -3641,17 +3716,70 @@ export default function App() {
                 <span className="tab-badge">{megaPrintSnapshot.sales.length}</span>
               </button>
 
-              <button
-                className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'items' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('items'); }}
-                title="Cadastro de Produtos, Materiais e Serviços"
+              <div
+                className="commercial-nav-dropdown-wrap"
+                style={{ position: 'relative' }}
+                onMouseLeave={() => setIsMpProductsNavOpen(false)}
               >
-                <span className="tab-icon-box">
-                  <Layers size={15} />
-                </span>
-                <span className="tab-label">Produtos &amp; Serviços</span>
-                <span className="tab-badge">{megaPrintSnapshot.items.length}</span>
-              </button>
+                <button
+                  type="button"
+                  className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && (megaPrintSubTab === 'items' || megaPrintSubTab === 'stock') ? 'active' : ''}`}
+                  onClick={() => setIsMpProductsNavOpen((v) => !v)}
+                  title="Produtos & Serviços e Submenu de Almoxarifado / Estoque"
+                >
+                  <span className="tab-icon-box">
+                    <Layers size={15} />
+                  </span>
+                  <span className="tab-label">
+                    {megaPrintSubTab === 'stock' ? 'Produtos • Estoque' : 'Produtos & Serviços'}
+                  </span>
+                  <span className={`tab-badge ${megaPrintSnapshot.lowStockCount > 0 ? 'badge-danger-pulse' : ''}`}>
+                    {megaPrintSnapshot.lowStockCount > 0
+                      ? `🚨 ${megaPrintSnapshot.lowStockCount}`
+                      : megaPrintSnapshot.items.length}
+                  </span>
+                  <ChevronDown size={12} style={{ marginLeft: 2, opacity: 0.8 }} />
+                </button>
+
+                {isMpProductsNavOpen && (
+                  <div className="mp-products-submenu mp-top-header-submenu">
+                    <button
+                      type="button"
+                      className={`mp-psub-item ${activeTab === 'megaprint' && megaPrintSubTab === 'items' ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveTab('megaprint');
+                        setMegaPrintSubTab('items');
+                        setIsMpProductsNavOpen(false);
+                      }}
+                    >
+                      <Layers size={15} className="text-blue" />
+                      <div>
+                        <strong>Catálogo de Produtos &amp; Serviços</strong>
+                        <small>Tabela comercial, m²/un e vínculos ({megaPrintSnapshot.items.length})</small>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`mp-psub-item ${activeTab === 'megaprint' && megaPrintSubTab === 'stock' ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveTab('megaprint');
+                        setMegaPrintSubTab('stock');
+                        setIsMpProductsNavOpen(false);
+                      }}
+                    >
+                      <Package size={15} className="text-orange" />
+                      <div>
+                        <strong>Almoxarifado &amp; Estoque</strong>
+                        <small>Insumos, canecas, lonas e estoque mínimo ({(megaPrintSnapshot.stock || []).length})</small>
+                      </div>
+                      {megaPrintSnapshot.lowStockCount > 0 && (
+                        <span className="mp-psub-alert-badge">🚨 {megaPrintSnapshot.lowStockCount}</span>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <button
                 className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && megaPrintSubTab === 'clients' ? 'active' : ''}`}
@@ -4085,6 +4213,17 @@ export default function App() {
                     <Layers size={18} />
                     <span>Produtos &amp; Serviços</span>
                     <span className="md-nav-badge">{megaPrintSnapshot.items.length}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'stock' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('stock'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <Package size={18} />
+                    <span>Almoxarifado &amp; Estoque</span>
+                    <span className="md-nav-badge">
+                      {megaPrintSnapshot.lowStockCount > 0 ? `🚨 ${megaPrintSnapshot.lowStockCount}` : (megaPrintSnapshot.stock || []).length}
+                    </span>
                   </button>
 
                   <button
