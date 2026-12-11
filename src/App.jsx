@@ -2339,7 +2339,7 @@ export default function App() {
 
   // Handlers de Missões
   const handleOpenNewMission = (coords = null) => {
-    if (!canCreateMission) {
+    if (!canCreateMission || isMegaPrintOnlyUser) {
       alert('Seu nível de acesso atual (Usuário) permite apenas consulta operacional e acompanhamento de status. A criação de novas missões é reservada para Gestores e Administradores.');
       return;
     }
@@ -3896,7 +3896,7 @@ export default function App() {
 
         {/* Ações Rápidas no Header */}
         <div className="header-right">
-          {canCreateMission && (
+          {canCreateMission && !isMegaPrintOnlyUser && (
             <button className="btn-new-mission" onClick={() => handleOpenNewMission()}>
               <span className="btn-new-mission-icon">
                 <Plus size={15} />
@@ -4230,7 +4230,7 @@ export default function App() {
               )}
             </nav>
 
-            {canCreateMission && (
+            {canCreateMission && !isMegaPrintOnlyUser && (
               <div className="md-quick-action">
                 <button
                   type="button"
@@ -5054,7 +5054,7 @@ export default function App() {
             {missions.length > 0 && <span className="mbn-badge">{missions.length}</span>}
           </button>
 
-          {canCreateMission && (
+          {canCreateMission && !isMegaPrintOnlyUser && (
             <button
               type="button"
               className="mbn-center-action"
