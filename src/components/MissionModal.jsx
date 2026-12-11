@@ -312,6 +312,28 @@ export default function MissionModal({
     mealAllowanceNotes: '',
   });
 
+  // Menu inline de Pós-Produção diretamente no chip do colaborador (Editar Fotos / Editar Vídeos)
+  const [openEditorMenu, setOpenEditorMenu] = useState(null);
+  useEffect(() => {
+    if (!openEditorMenu) return undefined;
+    const handleOutsideClick = (e) => {
+      if (!e.target.closest('.pp-editor-chip-wrap.is-menu-open')) {
+        setOpenEditorMenu(null);
+      }
+    };
+    const handleEscapeKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpenEditorMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscapeKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscapeKey);
+    };
+  }, [openEditorMenu]);
+
   const [searchResults, setSearchResults] = useState([]);
   const [isSearchingAddress, setIsSearchingAddress] = useState(false);
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
@@ -1446,22 +1468,33 @@ export default function MissionModal({
     });
   };
 
-  // Toggle editores designados para a pós-produção e define tarefa padrão (Editar Fotos vs Editar Vídeos)
-  const toggleEditor = (memberId) => {
+  // Abre ou fecha o menu inline de Pós-Produção em cima do chip do colaborador
+  const openOrToggleEditorMenu = (memberId, event) => {
     if (formData.editionStatus === 'Não se aplica') return;
-    const memberObj = members.find((mb) => String(mb.id) === String(memberId)) || null;
+    if (openEditorMenu && String(openEditorMenu.id) === String(memberId)) {
+      setOpenEditorMenu(null);
+      return;
+    }
+    let align = 'left';
+    const btnRect = event?.currentTarget?.getBoundingClientRect();
+    const wrapRect = event?.currentTarget?.closest('.post-prod-chips-wrapper')?.getBoundingClientRect();
+    if (btnRect && wrapRect && btnRect.left + 250 > wrapRect.right) {
+      align = 'right';
+    }
+    setOpenEditorMenu({ id: memberId, align });
+  };
+
+  // Remove um colaborador da pós-produção e limpa suas tarefas selecionadas
+  const removeEditor = (memberId) => {
     setFormData((prev) => {
-      const current = prev.editorIds || [];
-      const exists = current.includes(memberId);
-      const next = exists ? current.filter((id) => id !== memberId) : [...current, memberId];
+      const nextIds = (prev.editorIds || []).filter((id) => String(id) !== String(memberId));
       const nextTasks = { ...(prev.editorTasks || {}) };
-      if (exists) {
-        delete nextTasks[memberId];
-      } else if (!Array.isArray(nextTasks[memberId]) || nextTasks[memberId].length === 0) {
-        nextTasks[memberId] = resolveDefaultEditorTasksForMember(memberObj, prev);
-      }
-      return { ...prev, editorIds: next, editorTasks: nextTasks };
+      delete nextTasks[memberId];
+      return { ...prev, editorIds: nextIds, editorTasks: nextTasks };
     });
+    if (openEditorMenu && String(openEditorMenu.id) === String(memberId)) {
+      setOpenEditorMenu(null);
+    }
   };
 
   // Alterna tarefa de pós-produção ('photo' = Editar Fotos/Designer Gráfico | 'video' = Editar Vídeos/Editor de Vídeo)
@@ -1469,23 +1502,36 @@ export default function MissionModal({
     if (formData.editionStatus === 'Não se aplica') return;
     const memberObj = members.find((mb) => String(mb.id) === String(memberId)) || null;
     setFormData((prev) => {
+      const currentIds = prev.editorIds || [];
+      const isAlreadySelected = currentIds.some((id) => String(id) === String(memberId));
       const curMap = { ...(prev.editorTasks || {}) };
-      const existing = Array.isArray(curMap[memberId]) && curMap[memberId].length > 0
-        ? curMap[memberId]
-        : resolveDefaultEditorTasksForMember(memberObj, prev);
-      const hasTask = existing.includes(taskKey);
-      let nextList;
-      if (hasTask) {
-        // Mantém sempre pelo menos 1 tarefa marcada
-        if (existing.length <= 1) {
-          nextList = [taskKey === 'photo' ? 'video' : 'photo'];
-        } else {
-          nextList = existing.filter((t) => t !== taskKey);
-        }
-      } else {
-        nextList = [...existing, taskKey];
+
+      if (!isAlreadySelected) {
+        curMap[memberId] = [taskKey];
+        return {
+          ...prev,
+          editorIds: [...currentIds, memberId],
+          editorTasks: curMap,
+        };
       }
-      curMap[memberId] = nextList;
+
+      const existing = resolveEditorPostProdTasks(memberObj, prev).tasks;
+      const hasTask = existing.includes(taskKey);
+      if (hasTask) {
+        const nextList = existing.filter((t) => t !== taskKey);
+        if (nextList.length === 0) {
+          delete curMap[memberId];
+          return {
+            ...prev,
+            editorIds: currentIds.filter((id) => String(id) !== String(memberId)),
+            editorTasks: curMap,
+          };
+        }
+        curMap[memberId] = nextList;
+        return { ...prev, editorTasks: curMap };
+      }
+
+      curMap[memberId] = [...existing, taskKey];
       return { ...prev, editorTasks: curMap };
     });
   };
@@ -3934,6 +3980,7 @@ export default function MissionModal({
                         onChange={(e) => {
                           const val = e.target.value;
                           const isValNotApp = !hasMissionPostProduction({ editionStatus: val });
+                          if (isValNotApp) setOpenEditorMenu(null);
                           setFormData((prev) => ({
                             ...prev,
                             editionStatus: val,
@@ -4099,26 +4146,151 @@ export default function MissionModal({
                         .filter((m) => !isEditorRole(m))
                         .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
 
-                      const selectedEditorObjs = (formData.editorIds || [])
-                        .map((id) => members.find((mb) => String(mb.id) === String(id)))
-                        .filter(Boolean);
+                      const isGroupMenuOpen = (list) =>
+                        Boolean(openEditorMenu) && list.some((mb) => String(mb.id) === String(openEditorMenu.id));
+
+                      const getSelectedTasksLabel = (m) => {
+                        const tasks = resolveEditorPostProdTasks(m, formData).tasks;
+                        if (tasks.includes('photo') && tasks.includes('video')) return '📸 Fotos • 🎬 Vídeos';
+                        if (tasks.includes('photo')) return '📸 Fotos';
+                        return '🎬 Vídeos';
+                      };
+
+                      const renderEditorMenuPopover = (m, isEditor, align = 'left') => {
+                        const activeTasks = isEditor ? resolveEditorPostProdTasks(m, formData).tasks : [];
+                        const defaultTasks = resolveDefaultEditorTasksForMember(m, formData);
+                        const isPhotoSelected = activeTasks.includes('photo');
+                        const isVideoSelected = activeTasks.includes('video');
+
+                        return (
+                          <div
+                            className={`pp-editor-menu ${align === 'right' ? 'align-right' : ''}`}
+                            role="menu"
+                            aria-label={`Definir edição para ${m.name}`}
+                          >
+                            <div className="pp-editor-menu-head">
+                              <strong>{m.name}</strong>
+                              <span>Escolha o que vai editar</span>
+                            </div>
+
+                            <div className="pp-editor-menu-options">
+                              <button
+                                type="button"
+                                className={`pp-editor-menu-item is-photo ${isPhotoSelected ? 'is-selected' : ''}`}
+                                onClick={() => toggleEditorTask(m.id, 'photo')}
+                              >
+                                <span className="pp-editor-menu-item-icon is-photo">
+                                  <Camera size={14} />
+                                </span>
+                                <span className="pp-editor-menu-item-text">
+                                  <strong>
+                                    Editar Fotos
+                                    {!isEditor && defaultTasks.includes('photo') && (
+                                      <span className="pp-editor-menu-suggest">Padrão</span>
+                                    )}
+                                  </strong>
+                                  <small>Designer Gráfico</small>
+                                </span>
+                                <span className={`pp-editor-menu-check ${isPhotoSelected ? 'is-checked' : ''}`}>
+                                  {isPhotoSelected && <Check size={12} />}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                className={`pp-editor-menu-item is-video ${isVideoSelected ? 'is-selected' : ''}`}
+                                onClick={() => toggleEditorTask(m.id, 'video')}
+                              >
+                                <span className="pp-editor-menu-item-icon is-video">
+                                  <Film size={14} />
+                                </span>
+                                <span className="pp-editor-menu-item-text">
+                                  <strong>
+                                    Editar Vídeos
+                                    {!isEditor && defaultTasks.includes('video') && (
+                                      <span className="pp-editor-menu-suggest">Padrão</span>
+                                    )}
+                                  </strong>
+                                  <small>Editor de Vídeo</small>
+                                </span>
+                                <span className={`pp-editor-menu-check ${isVideoSelected ? 'is-checked' : ''}`}>
+                                  {isVideoSelected && <Check size={12} />}
+                                </span>
+                              </button>
+                            </div>
+
+                            <div className="pp-editor-menu-footer">
+                              {isEditor && (
+                                <button
+                                  type="button"
+                                  className="pp-editor-menu-remove"
+                                  onClick={() => removeEditor(m.id)}
+                                >
+                                  Remover
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="pp-editor-menu-done"
+                                onClick={() => setOpenEditorMenu(null)}
+                              >
+                                Concluir
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      };
 
                       const renderEditorChip = (m, accentClass = '') => {
-                        const isEditor = (formData.editorIds || []).includes(m.id);
+                        const isEditor = (formData.editorIds || []).some((id) => String(id) === String(m.id));
+                        const isMenuOpen = Boolean(openEditorMenu) && String(openEditorMenu.id) === String(m.id);
                         return (
-                          <button
+                          <div
                             key={m.id}
-                            type="button"
-                            disabled={isEditionNotApplicable}
-                            className={`driver-quick-chip is-editor-role ${accentClass} ${isEditor ? 'active' : ''}`}
-                            onClick={() => toggleEditor(m.id)}
-                            title={`Designar ${m.name} (${m.company || 'MegaFilmes'} • ${m.role})`}
+                            className={`pp-editor-chip-wrap ${isMenuOpen ? 'is-menu-open' : ''}`}
                           >
-                            <Film size={12} className="chip-editor-icon" />
-                            <span className="chip-editor-name">{m.name}</span>
-                            <span className="chip-editor-role-tag">{getSpecialtyTag(m)}</span>
-                            {isEditor && <Check size={12} className="chip-editor-check" />}
-                          </button>
+                            <button
+                              type="button"
+                              disabled={isEditionNotApplicable}
+                              className={`driver-quick-chip is-editor-role ${accentClass} ${isEditor ? 'active' : ''}`}
+                              onClick={(e) => openOrToggleEditorMenu(m.id, e)}
+                              aria-expanded={isMenuOpen}
+                              title={`Clique para escolher Editar Fotos / Editar Vídeos para ${m.name}`}
+                            >
+                              <Film size={12} className="chip-editor-icon" />
+                              <span className="chip-editor-name">{m.name}</span>
+                              {isEditor ? (
+                                <>
+                                  <span className="pp-chip-selected-badge">{getSelectedTasksLabel(m)}</span>
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    className="pp-chip-remove-x"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      removeEditor(m.id);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        removeEditor(m.id);
+                                      }
+                                    }}
+                                    title={`Remover ${m.name} da pós-produção`}
+                                  >
+                                    <X size={11} />
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="chip-editor-role-tag">{getSpecialtyTag(m)}</span>
+                                  <ChevronDown size={11} className="pp-chip-chevron" />
+                                </>
+                              )}
+                            </button>
+                            {isMenuOpen && renderEditorMenuPopover(m, isEditor, openEditorMenu.align)}
+                          </div>
                         );
                       };
 
@@ -4126,7 +4298,7 @@ export default function MissionModal({
                         <div className="post-prod-chips-wrapper">
                           {/* GRUPO 1A: EDITORES & PÓS-PRODUÇÃO MEGAFILMES */}
                           {megaFilmesEditors.length > 0 && (
-                            <div className="editor-group-block pp-company-group is-filmes">
+                            <div className={`editor-group-block pp-company-group is-filmes ${isGroupMenuOpen(megaFilmesEditors) ? 'has-open-menu' : ''}`}>
                               <div className="editor-group-header">
                                 <Film size={13} style={{ color: '#fbbf24' }} />
                                 <span className="editor-group-title">
@@ -4142,7 +4314,7 @@ export default function MissionModal({
 
                           {/* GRUPO 1B: DESIGNERS & PÓS-PRODUÇÃO MEGA PRINT */}
                           {megaPrintEditors.length > 0 && (
-                            <div className="editor-group-block pp-company-group is-print">
+                            <div className={`editor-group-block pp-company-group is-print ${isGroupMenuOpen(megaPrintEditors) ? 'has-open-menu' : ''}`}>
                               <div className="editor-group-header">
                                 <Building2 size={13} style={{ color: '#22d3ee' }} />
                                 <span className="editor-group-title">
@@ -4158,7 +4330,7 @@ export default function MissionModal({
 
                           {/* GRUPO 2: DEMAIS COLABORADORES */}
                           {otherMembers.length > 0 && (
-                            <div className="editor-group-block other-members-block">
+                            <div className={`editor-group-block other-members-block ${isGroupMenuOpen(otherMembers) ? 'has-open-menu' : ''}`}>
                               <div className="editor-group-header other-header">
                                 <Users size={12} />
                                 <span className="editor-group-title other-title">
@@ -4167,80 +4339,55 @@ export default function MissionModal({
                               </div>
                               <div className="driver-quick-chips">
                                 {otherMembers.map((m) => {
-                                  const isEditor = (formData.editorIds || []).includes(m.id);
+                                  const isEditor = (formData.editorIds || []).some((id) => String(id) === String(m.id));
+                                  const isMenuOpen = Boolean(openEditorMenu) && String(openEditorMenu.id) === String(m.id);
                                   const compTag = isPrintMember(m) ? 'Mega Print' : 'MegaFilmes';
                                   return (
-                                    <button
+                                    <div
                                       key={m.id}
-                                      type="button"
-                                      disabled={isEditionNotApplicable}
-                                      className={`driver-quick-chip ${isEditor ? 'active' : ''}`}
-                                      onClick={() => toggleEditor(m.id)}
-                                      title={`Designar ${m.name} (${compTag})`}
+                                      className={`pp-editor-chip-wrap ${isMenuOpen ? 'is-menu-open' : ''}`}
                                     >
-                                      <Users size={11} />
-                                      <span>{m.name}</span>
-                                      <small style={{ opacity: 0.7 }}>({compTag} • {m.role || 'Equipe'})</small>
-                                      {isEditor && <Check size={11} />}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* SELETOR EXPLÍCITO DE TAREFA POR EDITOR SELECIONADO: EDITAR FOTOS VS EDITAR VÍDEOS */}
-                          {!isEditionNotApplicable && selectedEditorObjs.length > 0 && (
-                            <div className="pp-editor-tasks-panel">
-                              <div className="pp-editor-tasks-head">
-                                <strong>🎯 O que cada colaborador selecionado vai editar? (Define a Pontuação / XP)</strong>
-                                <span>Escolha Editar Fotos (Designer Gráfico), Editar Vídeos (Editor de Vídeo) ou ambos</span>
-                              </div>
-                              <div className="pp-editor-tasks-list">
-                                {selectedEditorObjs.map((ed) => {
-                                  const resolved = resolveEditorPostProdTasks(ed, formData);
-                                  const hasPhoto = resolved.tasks.includes('photo');
-                                  const hasVideo = resolved.tasks.includes('video');
-                                  const compLabel = isPrintMember(ed) ? 'Mega Print' : 'MegaFilmes';
-                                  return (
-                                    <div key={`task-${ed.id}`} className="pp-editor-task-row">
-                                      <div className="pp-editor-task-member">
-                                        <strong>{ed.name}</strong>
-                                        <span>{compLabel} • {ed.role || 'Colaborador'}</span>
-                                      </div>
-
-                                      <div className="pp-editor-task-toggles">
-                                        <button
-                                          type="button"
-                                          className={`pp-task-toggle-btn is-photo ${hasPhoto ? 'is-selected' : ''}`}
-                                          onClick={() => toggleEditorTask(ed.id, 'photo')}
-                                          title="Marcar para edição de fotos / artes (pontua como Designer Gráfico)"
-                                        >
-                                          <Camera size={13} />
-                                          <span>Editar Fotos</span>
-                                          {hasPhoto && <Check size={12} />}
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          className={`pp-task-toggle-btn is-video ${hasVideo ? 'is-selected' : ''}`}
-                                          onClick={() => toggleEditorTask(ed.id, 'video')}
-                                          title="Marcar para edição de vídeo (pontua como Editor de Vídeo)"
-                                        >
-                                          <Film size={13} />
-                                          <span>Editar Vídeos</span>
-                                          {hasVideo && <Check size={12} />}
-                                        </button>
-
-                                        <button
-                                          type="button"
-                                          className="pp-task-remove-btn"
-                                          onClick={() => toggleEditor(ed.id)}
-                                          title={`Remover ${ed.name} da pós-produção`}
-                                        >
-                                          <X size={13} />
-                                        </button>
-                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={isEditionNotApplicable}
+                                        className={`driver-quick-chip ${isEditor ? 'active' : ''}`}
+                                        onClick={(e) => openOrToggleEditorMenu(m.id, e)}
+                                        aria-expanded={isMenuOpen}
+                                        title={`Clique para escolher Editar Fotos / Editar Vídeos para ${m.name} (${compTag})`}
+                                      >
+                                        <Users size={11} />
+                                        <span>{m.name}</span>
+                                        {isEditor ? (
+                                          <>
+                                            <span className="pp-chip-selected-badge">{getSelectedTasksLabel(m)}</span>
+                                            <span
+                                              role="button"
+                                              tabIndex={0}
+                                              className="pp-chip-remove-x"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                removeEditor(m.id);
+                                              }}
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                  e.preventDefault();
+                                                  e.stopPropagation();
+                                                  removeEditor(m.id);
+                                                }
+                                              }}
+                                              title={`Remover ${m.name} da pós-produção`}
+                                            >
+                                              <X size={11} />
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <small style={{ opacity: 0.7 }}>({compTag} • {m.role || 'Equipe'})</small>
+                                            <ChevronDown size={11} className="pp-chip-chevron" />
+                                          </>
+                                        )}
+                                      </button>
+                                      {isMenuOpen && renderEditorMenuPopover(m, isEditor, openEditorMenu.align)}
                                     </div>
                                   );
                                 })}

@@ -1100,127 +1100,278 @@ body.light-theme .mission-detail-modal .mdm-shift-badge.shift-business,
   color: #e0f2fe;
 }
 
-.pp-editor-tasks-panel {
-  margin-top: 14px;
-  padding: 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(99, 102, 241, 0.28);
-  background: rgba(15, 23, 42, 0.62);
+.post-prod-chips-wrapper,
+.editor-group-block,
+.pp-company-group {
+  overflow: visible !important;
 }
 
-.pp-editor-tasks-head {
-  display: flex;
-  flex-wrap: wrap;
+.editor-group-block.has-open-menu {
+  position: relative;
+  z-index: 45;
+}
+
+.pp-editor-chip-wrap {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
 }
 
-.pp-editor-tasks-head strong {
-  font-size: 0.84rem;
+.pp-editor-chip-wrap.is-menu-open {
+  z-index: 60;
+}
+
+.pp-chip-chevron {
+  opacity: 0.7;
+  margin-left: 2px;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.pp-editor-chip-wrap.is-menu-open .pp-chip-chevron {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+.pp-chip-selected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   color: #f8fafc;
 }
 
-.pp-editor-tasks-head span {
-  font-size: 0.74rem;
-  color: #94a3b8;
-}
-
-.pp-editor-tasks-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.pp-editor-task-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(30, 41, 59, 0.55);
-}
-
-.pp-editor-task-member {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 160px;
-}
-
-.pp-editor-task-member strong {
-  font-size: 0.86rem;
-  color: #f1f5f9;
-}
-
-.pp-editor-task-member small {
-  font-size: 0.74rem;
-  color: #94a3b8;
-}
-
-.pp-editor-task-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.pp-task-toggle-btn {
+.pp-chip-remove-x {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 0.78rem;
-  font-weight: 600;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fecaca;
   cursor: pointer;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(15, 23, 42, 0.65);
-  color: #cbd5e1;
-  transition: all 0.18s ease;
+  transition: all 0.16s ease;
 }
 
-.pp-task-toggle-btn:hover {
-  border-color: rgba(148, 163, 184, 0.52);
+.pp-chip-remove-x:hover {
+  background: rgba(239, 68, 68, 0.42);
   color: #ffffff;
 }
 
-.pp-task-toggle-btn.is-photo.is-selected {
-  background: rgba(16, 185, 129, 0.18);
+@keyframes ppMenuFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pp-editor-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 242px;
+  z-index: 70;
+  border-radius: 12px;
+  padding: 8px;
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  animation: ppMenuFadeIn 0.16s ease-out;
+}
+
+.pp-editor-menu.align-right {
+  left: auto;
+  right: 0;
+}
+
+.pp-editor-menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.pp-editor-menu-head strong {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.pp-editor-menu-head span {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.pp-editor-menu-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pp-editor-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(30, 41, 59, 0.65);
+  color: #e2e8f0;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
+}
+
+.pp-editor-menu-item:hover {
+  border-color: rgba(148, 163, 184, 0.42);
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.pp-editor-menu-item.is-photo.is-selected {
+  background: rgba(16, 185, 129, 0.16);
   border-color: rgba(16, 185, 129, 0.65);
-  color: #6ee7b7;
-  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
 }
 
-.pp-task-toggle-btn.is-video.is-selected {
-  background: rgba(139, 92, 246, 0.22);
-  border-color: rgba(167, 139, 250, 0.72);
-  color: #ddd6fe;
-  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.28);
+.pp-editor-menu-item.is-video.is-selected {
+  background: rgba(139, 92, 246, 0.18);
+  border-color: rgba(167, 139, 250, 0.7);
 }
 
-.pp-task-remove-btn {
+.pp-editor-menu-item-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  background: rgba(239, 68, 68, 0.12);
-  color: #fca5a5;
-  cursor: pointer;
-  font-size: 0.85rem;
-  transition: all 0.18s ease;
+  border-radius: 8px;
+  flex-shrink: 0;
 }
 
-.pp-task-remove-btn:hover {
-  background: rgba(239, 68, 68, 0.24);
+.pp-editor-menu-item-icon.is-photo {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+}
+
+.pp-editor-menu-item-icon.is-video {
+  background: rgba(139, 92, 246, 0.18);
+  color: #c4b5fd;
+}
+
+.pp-editor-menu-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pp-editor-menu-item-text strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.pp-editor-menu-item-text small {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.pp-editor-menu-suggest {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+.pp-editor-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.65);
+  color: transparent;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.pp-editor-menu-item.is-photo .pp-editor-menu-check.is-checked {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.pp-editor-menu-item.is-video .pp-editor-menu-check.is-checked {
+  background: #8b5cf6;
+  border-color: #8b5cf6;
+  color: #ffffff;
+}
+
+.pp-editor-menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.pp-editor-menu-remove,
+.pp-editor-menu-done {
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.pp-editor-menu-remove {
+  margin-right: auto;
+  border: 1px solid rgba(239, 68, 68, 0.32);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+.pp-editor-menu-remove:hover {
+  background: rgba(239, 68, 68, 0.25);
   border-color: rgba(239, 68, 68, 0.6);
+  color: #ffffff;
+}
+
+.pp-editor-menu-done {
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.2);
+  color: #e0e7ff;
+}
+
+.pp-editor-menu-done:hover {
+  background: rgba(99, 102, 241, 0.36);
   color: #ffffff;
 }
 
@@ -1300,70 +1451,130 @@ body.light-theme .driver-quick-chip.is-company-print.active,
   color: #0c4a6e;
 }
 
-body.light-theme .pp-editor-tasks-panel,
-[data-theme="light"] .pp-editor-tasks-panel {
-  background: #f8fafc;
-  border-color: rgba(79, 70, 229, 0.25);
-}
-
-body.light-theme .pp-editor-tasks-head strong,
-[data-theme="light"] .pp-editor-tasks-head strong {
+body.light-theme .pp-chip-selected-badge,
+[data-theme="light"] .pp-chip-selected-badge {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(15, 23, 42, 0.18);
   color: #0f172a;
 }
 
-body.light-theme .pp-editor-tasks-head span,
-[data-theme="light"] .pp-editor-tasks-head span {
-  color: #475569;
+body.light-theme .pp-chip-remove-x,
+[data-theme="light"] .pp-chip-remove-x {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
 }
 
-body.light-theme .pp-editor-task-row,
-[data-theme="light"] .pp-editor-task-row {
+body.light-theme .pp-chip-remove-x:hover,
+[data-theme="light"] .pp-chip-remove-x:hover {
+  background: rgba(220, 38, 38, 0.24);
+  color: #7f1d1d;
+}
+
+body.light-theme .pp-editor-menu,
+[data-theme="light"] .pp-editor-menu {
   background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.12);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
 }
 
-body.light-theme .pp-editor-task-member strong,
-[data-theme="light"] .pp-editor-task-member strong {
+body.light-theme .pp-editor-menu-head,
+[data-theme="light"] .pp-editor-menu-head {
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+body.light-theme .pp-editor-menu-head strong,
+[data-theme="light"] .pp-editor-menu-head strong {
   color: #0f172a;
 }
 
-body.light-theme .pp-editor-task-member small,
-[data-theme="light"] .pp-editor-task-member small {
+body.light-theme .pp-editor-menu-head span,
+[data-theme="light"] .pp-editor-menu-head span {
   color: #64748b;
 }
 
-body.light-theme .pp-task-toggle-btn,
-[data-theme="light"] .pp-task-toggle-btn {
-  background: #f1f5f9;
-  border-color: rgba(15, 23, 42, 0.18);
-  color: #334155;
+body.light-theme .pp-editor-menu-item,
+[data-theme="light"] .pp-editor-menu-item {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #1e293b;
 }
 
-body.light-theme .pp-task-toggle-btn:hover,
-[data-theme="light"] .pp-task-toggle-btn:hover {
-  border-color: rgba(15, 23, 42, 0.38);
+body.light-theme .pp-editor-menu-item:hover,
+[data-theme="light"] .pp-editor-menu-item:hover {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.28);
+}
+
+body.light-theme .pp-editor-menu-item.is-photo.is-selected,
+[data-theme="light"] .pp-editor-menu-item.is-photo.is-selected {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(5, 150, 105, 0.55);
+}
+
+body.light-theme .pp-editor-menu-item.is-video.is-selected,
+[data-theme="light"] .pp-editor-menu-item.is-video.is-selected {
+  background: rgba(139, 92, 246, 0.12);
+  border-color: rgba(109, 40, 217, 0.55);
+}
+
+body.light-theme .pp-editor-menu-item-icon.is-photo,
+[data-theme="light"] .pp-editor-menu-item-icon.is-photo {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+}
+
+body.light-theme .pp-editor-menu-item-icon.is-video,
+[data-theme="light"] .pp-editor-menu-item-icon.is-video {
+  background: rgba(139, 92, 246, 0.15);
+  color: #6d28d9;
+}
+
+body.light-theme .pp-editor-menu-item-text strong,
+[data-theme="light"] .pp-editor-menu-item-text strong {
   color: #0f172a;
 }
 
-body.light-theme .pp-task-toggle-btn.is-photo.is-selected,
-[data-theme="light"] .pp-task-toggle-btn.is-photo.is-selected {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(5, 150, 105, 0.6);
-  color: #065f46;
+body.light-theme .pp-editor-menu-item-text small,
+[data-theme="light"] .pp-editor-menu-item-text small {
+  color: #64748b;
 }
 
-body.light-theme .pp-task-toggle-btn.is-video.is-selected,
-[data-theme="light"] .pp-task-toggle-btn.is-video.is-selected {
-  background: rgba(139, 92, 246, 0.14);
-  border-color: rgba(109, 40, 217, 0.6);
-  color: #5b21b6;
+body.light-theme .pp-editor-menu-suggest,
+[data-theme="light"] .pp-editor-menu-suggest {
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(2, 132, 199, 0.3);
+  color: #0369a1;
 }
 
-body.light-theme .pp-task-remove-btn,
-[data-theme="light"] .pp-task-remove-btn {
+body.light-theme .pp-editor-menu-check,
+[data-theme="light"] .pp-editor-menu-check {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.25);
+}
+
+body.light-theme .pp-editor-menu-footer,
+[data-theme="light"] .pp-editor-menu-footer {
+  border-top-color: rgba(15, 23, 42, 0.1);
+}
+
+body.light-theme .pp-editor-menu-remove,
+[data-theme="light"] .pp-editor-menu-remove {
   background: rgba(239, 68, 68, 0.1);
   border-color: rgba(220, 38, 38, 0.28);
   color: #b91c1c;
+}
+
+body.light-theme .pp-editor-menu-done,
+[data-theme="light"] .pp-editor-menu-done {
+  background: rgba(79, 70, 229, 0.12);
+  border-color: rgba(79, 70, 229, 0.35);
+  color: #4338ca;
+}
+
+body.light-theme .pp-editor-menu-done:hover,
+[data-theme="light"] .pp-editor-menu-done:hover {
+  background: rgba(79, 70, 229, 0.22);
 }
 
 body.light-theme .mission-detail-modal .mdm-editor-task-pill.is-photo,
