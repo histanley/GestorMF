@@ -4099,39 +4099,58 @@ export default function MissionModal({
                     {(() => {
                       const isPrintMember = (m) => String(m?.company || '').toLowerCase().includes('print');
 
-                      const isEditorRole = (m) => {
+                      const cleanRoleStr = (val) =>
+                        String(val || '')
+                          .trim()
+                          .toLowerCase()
+                          .normalize('NFD')
+                          .replace(/[\u0300-\u036f]/g, '');
+
+                      const hasGraphicDesignRole = (m) => {
                         const rolesToCheck = [
                           m?.role,
                           ...(Array.isArray(m?.secondaryRoles) ? m.secondaryRoles : []),
                         ].filter(Boolean);
 
                         return rolesToCheck.some((rawRole) => {
-                          const r = String(rawRole)
-                            .toLowerCase()
-                            .normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '');
+                          const official = normalizeToOfficialRole(rawRole);
+                          const r = cleanRoleStr(rawRole);
                           return (
-                            r.includes('editor') ||
-                            r.includes('edicao') ||
-                            r.includes('designer') ||
-                            r.includes('pos') ||
-                            r.includes('video') ||
-                            r.includes('arte') ||
-                            r.includes('motion') ||
-                            r.includes('foto')
+                            official === 'Designer Gráfico' ||
+                            r.includes('arte-finalista') ||
+                            r.includes('arte finalista')
                           );
                         });
                       };
 
+                      const hasVideoEditorRole = (m) => {
+                        const rolesToCheck = [
+                          m?.role,
+                          ...(Array.isArray(m?.secondaryRoles) ? m.secondaryRoles : []),
+                        ].filter(Boolean);
+
+                        return rolesToCheck.some((rawRole) => normalizeToOfficialRole(rawRole) === 'Editor de Vídeo');
+                      };
+
+                      // Regra estrita por empresa:
+                      // - Mega Print: apenas quem realmente possui função de Designer Gráfico / Arte-Finalista
+                      // - MegaFilmes: apenas quem realmente possui função de Editor de Vídeo ou Designer Gráfico
+                      const isEditorRole = (m) => {
+                        if (isPrintMember(m)) {
+                          return hasGraphicDesignRole(m);
+                        }
+                        return hasVideoEditorRole(m) || hasGraphicDesignRole(m);
+                      };
+
                       const getSpecialtyTag = (m) => {
-                        const defTasks = resolveDefaultEditorTasksForMember(m, formData);
-                        const roles = [m?.role, ...(Array.isArray(m?.secondaryRoles) ? m.secondaryRoles : [])]
-                          .filter(Boolean)
-                          .map(normalizeToOfficialRole);
-                        const hasPhoto = roles.includes('Designer Gráfico') || roles.includes('Fotógrafo(a)') || defTasks.includes('photo');
-                        const hasVideo = roles.includes('Editor de Vídeo');
+                        const hasPhoto = hasGraphicDesignRole(m);
+                        const hasVideo = hasVideoEditorRole(m);
+                        if (isPrintMember(m)) {
+                          return hasPhoto ? '🎨 Designer Gráfico' : (m?.role || 'Mega Print');
+                        }
                         if (hasPhoto && hasVideo) return '🎬 Vídeo • 📸 Fotos';
                         if (hasPhoto) return '📸 Fotos / Design';
+                        if (hasVideo) return '🎬 Editor de Vídeo';
                         return m?.role || '🎬 Vídeo';
                       };
 

@@ -142,16 +142,30 @@ export function getMemberConfiguredRoles(member) {
  */
 export function resolveDefaultEditorTasksForMember(member, mission = null) {
   const roles = getMemberConfiguredRoles(member);
-  const isPhotoOrDesign = roles.includes('Designer Gráfico') || roles.includes('Fotógrafo(a)');
-  const isVideoEditor = roles.includes('Editor de Vídeo');
+  const rawRolesClean = [
+    member?.role,
+    ...(Array.isArray(member?.secondaryRoles) ? member.secondaryRoles : []),
+  ]
+    .filter(Boolean)
+    .map(cleanText);
 
-  if (isPhotoOrDesign && !isVideoEditor) {
+  const isPrintCompany = cleanText(member?.company).includes('print');
+  const isDesigner =
+    roles.includes('Designer Gráfico') ||
+    rawRolesClean.some((r) => r.includes('arte-finalista') || r.includes('arte finalista'));
+  const isVideoEditor = roles.includes('Editor de Vídeo');
+  const isFieldPhotographerOnly = !isDesigner && !isVideoEditor && roles.includes('Fotógrafo(a)');
+
+  if (isPrintCompany && isDesigner) {
     return ['photo'];
   }
-  if (isVideoEditor && !isPhotoOrDesign) {
+  if ((isDesigner || isFieldPhotographerOnly) && !isVideoEditor) {
+    return ['photo'];
+  }
+  if (isVideoEditor && !isDesigner) {
     return ['video'];
   }
-  if (isPhotoOrDesign && isVideoEditor && mission) {
+  if (isDesigner && isVideoEditor && mission) {
     const pauta = cleanText(`${mission.description || ''} ${mission.title || ''} ${mission.notes || ''}`);
     const hasPhotoCue = pauta.includes('foto') || pauta.includes('ensaio') || pauta.includes('design') || pauta.includes('arte') || pauta.includes('totem');
     const hasVideoCue = pauta.includes('video') || pauta.includes('after') || pauta.includes('teaser') || pauta.includes('clipe') || pauta.includes('film');
