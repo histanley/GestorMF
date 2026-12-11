@@ -139,6 +139,10 @@ export default function TeamManager({
   const canDeleteMember = isAdmin;
   // ---- Estados dos Modais ----
   const [showMemberModal, setShowMemberModal] = useState(false);
+  const [secRolesFilter, setSecRolesFilter] = useState('all');
+  useEffect(() => {
+    if (showMemberModal) setSecRolesFilter('all');
+  }, [showMemberModal]);
   const [showRolesModal, setShowRolesModal] = useState(false);
   const [editingMember, setEditingMember] = useState(null);
   const modalPhotoInputRef = useRef(null);
@@ -1890,473 +1894,569 @@ export default function TeamManager({
       )}
 
       {/* =============================================================== */}
-      {/* Modal de Cadastro / Edição de Membro                            */}
+      {/* Modal de Cadastro / Edição de Membro (Layout Wide 2 Colunas)    */}
       {/* =============================================================== */}
       {showMemberModal && (
         <div className="modal-overlay">
-          <div className="modal-box">
-            <div className="modal-header">
-              <h2>{editingMember ? 'Editar Colaborador' : 'Novo Membro da Equipe'}</h2>
-              <button className="modal-close" onClick={() => setShowMemberModal(false)}>✕</button>
-            </div>
-            <form onSubmit={handleSubmitMember} className="modal-form">
-              {/* Seletor de Foto de Perfil */}
-              <div className="member-photo-upload-row">
-                <div
-                  className="member-photo-preview-circle"
-                  onClick={() => modalPhotoInputRef.current?.click()}
-                  title="Clique para enviar uma foto"
-                >
-                  {formData.photoUrl ? (
-                    <img src={formData.photoUrl} alt="Prévia" className="member-avatar-img" />
-                  ) : formData.name ? (
-                    <span>{formData.name.slice(0, 2).toUpperCase()}</span>
-                  ) : (
-                    <Camera size={24} />
-                  )}
-                  <div className="avatar-camera-overlay">
-                    <Camera size={16} />
-                  </div>
+          <div className="modal-box member-editor-modal-wide">
+            <div className="modal-header tm-wide-header">
+              <div className="tm-wide-header-title">
+                <span className="tm-wide-header-icon">
+                  {editingMember ? <Edit2 size={18} /> : <UserPlus size={18} />}
+                </span>
+                <div>
+                  <h2>{editingMember ? 'Editar Colaborador' : 'Novo Membro da Equipe'}</h2>
+                  <p>Perfil operacional, empresa, funções adicionais, folha e credenciais de acesso</p>
                 </div>
+              </div>
+              <button type="button" className="modal-close" onClick={() => setShowMemberModal(false)}>✕</button>
+            </div>
 
-                <div className="member-photo-upload-info">
-                  <span className="photo-upload-title">Foto de Perfil do Colaborador</span>
-                  <small className="helper-text">
-                    JPG, PNG ou WebP. A imagem é ajustada automaticamente em formato circular.
-                  </small>
-                  <div className="member-photo-upload-actions">
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
+            <form onSubmit={handleSubmitMember} className="tm-wide-form">
+              <div className="tm-wide-body">
+                {/* ===== FAIXA SUPERIOR: IDENTIDADE, CONTATO, EMPRESA, FUNÇÃO PRINCIPAL & CNH ===== */}
+                <div className="tm-identity-card">
+                  <div className="tm-avatar-block">
+                    <div
+                      className="member-photo-preview-circle tm-avatar-circle"
                       onClick={() => modalPhotoInputRef.current?.click()}
+                      title="Clique para enviar uma foto"
                     >
-                      <Upload size={13} /> {formData.photoUrl ? 'Trocar Foto' : 'Escolher Foto'}
-                    </button>
-                    {formData.photoUrl && (
+                      {formData.photoUrl ? (
+                        <img src={formData.photoUrl} alt="Prévia" className="member-avatar-img" />
+                      ) : formData.name ? (
+                        <span>{formData.name.slice(0, 2).toUpperCase()}</span>
+                      ) : (
+                        <Camera size={24} />
+                      )}
+                      <div className="avatar-camera-overlay">
+                        <Camera size={16} />
+                      </div>
+                    </div>
+
+                    <div className="tm-avatar-actions">
                       <button
                         type="button"
-                        className="btn-icon-action text-danger"
-                        onClick={() => setFormData((prev) => ({ ...prev, photoUrl: '' }))}
-                        title="Remover foto"
+                        className="btn-secondary btn-sm tm-photo-btn"
+                        onClick={() => modalPhotoInputRef.current?.click()}
                       >
-                        <Trash2 size={14} />
+                        <Upload size={12} /> {formData.photoUrl ? 'Trocar' : 'Foto'}
                       </button>
-                    )}
-                  </div>
-                </div>
-
-                <input
-                  ref={modalPhotoInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={handleModalPhotoChange}
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Nome Completo / Apelido no Quadro *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Teresa, Chame, Lucas Silva..."
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                />
-              </div>
-
-              <div className="form-row">
-                <div className="form-group flex-1">
-                  <label>Função Principal *</label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => {
-                      const newRole = e.target.value;
-                      setFormData({
-                        ...formData,
-                        role: newRole,
-                        secondaryRoles: (formData.secondaryRoles || []).filter((r) => r !== newRole),
-                      });
-                    }}
-                  >
-                    {roles.length > 0 ? (
-                      (() => {
-                        const mpRoles = roles.filter((r) => MP_COMPANY_ROLES.includes(r) || (isMegaPrintRole(r) && !OFFICIAL_COMPANY_ROLES.includes(r)));
-                        const mfRoles = roles.filter((r) => OFFICIAL_COMPANY_ROLES.includes(r));
-                        const customRoles = roles.filter((r) => !mpRoles.includes(r) && !mfRoles.includes(r));
-                        const isMpCompany = String(formData.company || '').toLowerCase().includes('print');
-
-                        const mpGroup = mpRoles.length > 0 && (
-                          <optgroup key="mp" label="🖨️ Funções Mega Print (Comunicação Visual & Gráfica)">
-                            {mpRoles.map((r) => (
-                              <option key={r} value={r}>
-                                {(MP_ROLE_ICONS_MAP[r] || '🖨️')} {r}
-                              </option>
-                            ))}
-                          </optgroup>
-                        );
-                        const mfGroup = mfRoles.length > 0 && (
-                          <optgroup key="mf" label="🎬 Funções MegaFilmes (Audiovisual & Produção)">
-                            {mfRoles.map((r) => (
-                              <option key={r} value={r}>
-                                {(ROLE_ICONS_MAP[r] || '🎬')} {r}
-                              </option>
-                            ))}
-                          </optgroup>
-                        );
-                        const customGroup = customRoles.length > 0 && (
-                          <optgroup key="custom" label="✨ Outras Funções">
-                            {customRoles.map((r) => (
-                              <option key={r} value={r}>💼 {r}</option>
-                            ))}
-                          </optgroup>
-                        );
-
-                        return isMpCompany ? [mpGroup, mfGroup, customGroup] : [mfGroup, mpGroup, customGroup];
-                      })()
-                    ) : (
-                      <option value="Colaborador">Colaborador</option>
-                    )}
-                  </select>
-                  <small className="helper-text">
-                    Gerencie a lista de funções clicando em "Gerenciar Funções"
-                  </small>
-                </div>
-
-                <div className="form-group flex-1">
-                  <label>Empresa</label>
-                  <select
-                    value={formData.company}
-                    onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                  >
-                    <option value="MegaFilmes">MegaFilmes</option>
-                    <option value="Mega Print">Mega Print</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* ===== Funções Adicionais na Empresa (Multi-função) ===== */}
-              <div className="form-group secondary-roles-group">
-                <div className="secondary-roles-header">
-                  <label className="secondary-roles-label">
-                    <span>Funções Adicionais na Empresa</span>
-                    <span className="secondary-roles-count">
-                      {(formData.secondaryRoles || []).length > 0
-                        ? `${(formData.secondaryRoles || []).length} selecionada(s)`
-                        : 'Opcional'}
-                    </span>
-                  </label>
-                  <small className="helper-text">
-                    Marque todas as outras atividades que o colaborador também desempenha (ex: Mateus é Cinegrafista, mas também atua como Editor de Vídeo).
-                  </small>
-                </div>
-
-                <div className="secondary-roles-chips-grid">
-                  {roles
-                    .filter((r) => r !== formData.role)
-                    .slice()
-                    .sort((a, b) => {
-                      const isMpCompany = String(formData.company || '').toLowerCase().includes('print');
-                      const aMp = MP_COMPANY_ROLES.includes(a) || isMegaPrintRole(a);
-                      const bMp = MP_COMPANY_ROLES.includes(b) || isMegaPrintRole(b);
-                      if (isMpCompany) return Number(bMp) - Number(aMp);
-                      return Number(aMp) - Number(bMp);
-                    })
-                    .map((r) => {
-                      const isSelected = (formData.secondaryRoles || []).includes(r);
-                      const roleIcon = MP_ROLE_ICONS_MAP[r] || ROLE_ICONS_MAP[r] || '';
-                      return (
+                      {formData.photoUrl && (
                         <button
-                          key={r}
                           type="button"
-                          className={`sec-role-chip-btn ${isSelected ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setFormData((prev) => {
-                              const curr = prev.secondaryRoles || [];
-                              const next = curr.includes(r)
-                                ? curr.filter((item) => item !== r)
-                                : [...curr, r];
-                              return { ...prev, secondaryRoles: next };
-                            });
-                          }}
-                          title={`Clique para ${isSelected ? 'remover' : 'adicionar'} ${r}`}
+                          className="btn-icon-action text-danger tm-photo-del-btn"
+                          onClick={() => setFormData((prev) => ({ ...prev, photoUrl: '' }))}
+                          title="Remover foto"
                         >
-                          <span className="src-chip-icon">{isSelected ? '✓' : '+'}</span>
-                          <span className="src-chip-text">
-                            {roleIcon ? `${roleIcon} ` : ''}{r}
-                          </span>
+                          <Trash2 size={13} />
                         </button>
-                      );
-                    })}
-                </div>
-              </div>
+                      )}
+                    </div>
 
-              <div className="form-row">
-                <div className="form-group flex-2">
-                  <label>Telefone / WhatsApp</label>
-                  <input
-                    type="tel"
-                    placeholder="(95) 98765-4321"
-                    maxLength={15}
-                    value={formData.phone}
-                    onChange={handlePhoneChange}
-                  />
-                </div>
-
-                <div className="form-group flex-1">
-                  <label>Disponibilidade</label>
-                  <select
-                    value={formData.active ? 'sim' : 'nao'}
-                    onChange={(e) => setFormData({ ...formData, active: e.target.value === 'sim' })}
-                  >
-                    <option value="sim">Disponível</option>
-                    <option value="nao">Indisponível</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* ===== Habilitação / Carteira de Motorista (CNH) ===== */}
-              <div className="member-cnh-box">
-                <div className="cnh-checkbox-row">
-                  <label className="cnh-toggle-label">
                     <input
-                      type="checkbox"
-                      checked={formData.canDrive}
-                      onChange={(e) => setFormData({ ...formData, canDrive: e.target.checked })}
+                      ref={modalPhotoInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={handleModalPhotoChange}
                     />
-                    <div className="cnh-toggle-info">
-                      <div className="cnh-title-wrap">
-                        <Car size={16} className="text-cyan-bright" />
-                        <strong>Habilitado para Dirigir (Possui CNH)</strong>
-                      </div>
-                      <small className="helper-text">
-                        Colaborador apto a conduzir viaturas da frota. Terá prioridade na lista de seleção de condutores ao criar missões.
-                      </small>
-                    </div>
-                  </label>
-
-                  {formData.canDrive && (
-                    <div className="cnh-cat-wrap">
-                      <label>Categoria CNH</label>
-                      <select
-                        value={formData.cnhCategory || 'B'}
-                        onChange={(e) => setFormData({ ...formData, cnhCategory: e.target.value })}
-                        className="cnh-cat-select"
-                      >
-                        <option value="B">Cat. B (Carro)</option>
-                        <option value="AB">Cat. AB (Moto &amp; Carro)</option>
-                        <option value="C">Cat. C (Caminhão Leve)</option>
-                        <option value="D">Cat. D (Van / Passageiros)</option>
-                        <option value="E">Cat. E (Veículo Pesado)</option>
-                        <option value="A">Cat. A (Apenas Moto)</option>
-                      </select>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* ===== Remuneração Individual, Diárias & Folha (Exclusivo Administrador) ===== */}
-              {userRole === 'admin' && (
-                <div className="member-finance-section">
-                  <div className="member-access-header">
-                    <strong style={{ color: '#10b981' }}>
-                      <DollarSign size={15} /> Remuneração Individual &amp; Diárias (Folha)
-                    </strong>
-                    <small>
-                      Configure as taxas praticadas para este colaborador em eventos locais e viagens longas.
-                    </small>
                   </div>
 
-                  <div className="member-finance-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginTop: '12px' }}>
-                    <div className="form-group">
-                      <label>Modelo de Remuneração Local</label>
-                      <select
-                        value={formData.rateModel || 'hourly'}
-                        onChange={(e) => setFormData({ ...formData, rateModel: e.target.value })}
-                      >
-                        <option value="hourly">Por Hora Exata (Padrão)</option>
-                        <option value="block_4h">Por Bloco de 4 Horas (Pacote)</option>
-                      </select>
-                    </div>
-
-                    <div className="form-group">
-                      <label>
-                        {formData.rateModel === 'block_4h' ? 'Valor do Bloco (4 Horas)' : 'Valor da Hora (R$/h)'}
-                      </label>
-                      <div className="finance-input-prefix-wrap" style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#10b981', fontWeight: 600, fontSize: '13px' }}>R$</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="5"
-                          style={{ paddingLeft: '34px' }}
-                          placeholder={formData.rateModel === 'block_4h' ? '200' : '50'}
-                          value={formData.rateModel === 'block_4h' ? (formData.blockRate ?? 200) : (formData.hourlyRate ?? 50)}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            if (formData.rateModel === 'block_4h') {
-                              setFormData({ ...formData, blockRate: val });
-                            } else {
-                              setFormData({ ...formData, hourlyRate: val });
-                            }
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-group">
-                      <label>Diária de Viagem Longa (+1 dia)</label>
-                      <div className="finance-input-prefix-wrap" style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#f59e0b', fontWeight: 600, fontSize: '13px' }}>R$</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="10"
-                          style={{ paddingLeft: '34px' }}
-                          placeholder="200"
-                          value={formData.dailyRate ?? 200}
-                          onChange={(e) => setFormData({ ...formData, dailyRate: Number(e.target.value) })}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-group">
-                      <label>Chave PIX (Para Pagamento)</label>
-                      <div className="finance-input-prefix-wrap" style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#06b6d4', fontWeight: 600, fontSize: '11px' }}>PIX</span>
+                  <div className="tm-identity-fields">
+                    <div className="tm-identity-row tm-identity-row-top">
+                      <div className="form-group tm-fg-name">
+                        <label>Nome Completo / Apelido no Quadro *</label>
                         <input
                           type="text"
-                          style={{ paddingLeft: '36px' }}
-                          placeholder="CPF, celular, e-mail ou aleatória"
-                          value={formData.pixKey || ''}
-                          onChange={(e) => setFormData({ ...formData, pixKey: e.target.value })}
+                          required
+                          placeholder="Ex: Teresa, Chame, Lucas Silva..."
+                          value={formData.name}
+                          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         />
+                      </div>
+
+                      <div className="form-group tm-fg-phone">
+                        <label>Telefone / WhatsApp</label>
+                        <input
+                          type="tel"
+                          placeholder="(95) 98765-4321"
+                          maxLength={15}
+                          value={formData.phone}
+                          onChange={handlePhoneChange}
+                        />
+                      </div>
+
+                      <div className="form-group tm-fg-status">
+                        <label>Disponibilidade</label>
+                        <select
+                          value={formData.active ? 'sim' : 'nao'}
+                          onChange={(e) => setFormData({ ...formData, active: e.target.value === 'sim' })}
+                        >
+                          <option value="sim">Disponível</option>
+                          <option value="nao">Indisponível</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="tm-identity-row tm-identity-row-bottom">
+                      <div className="form-group tm-fg-company">
+                        <label>Empresa</label>
+                        <select
+                          value={formData.company}
+                          onChange={(e) => setFormData({ ...formData, company: e.target.value })}
+                        >
+                          <option value="MegaFilmes">🎬 MegaFilmes</option>
+                          <option value="Mega Print">🖨️ Mega Print</option>
+                        </select>
+                      </div>
+
+                      <div className="form-group tm-fg-role">
+                        <label>Função Principal *</label>
+                        <select
+                          value={formData.role}
+                          onChange={(e) => {
+                            const newRole = e.target.value;
+                            setFormData({
+                              ...formData,
+                              role: newRole,
+                              secondaryRoles: (formData.secondaryRoles || []).filter((r) => r !== newRole),
+                            });
+                          }}
+                        >
+                          {roles.length > 0 ? (
+                            (() => {
+                              const mpRoles = roles.filter((r) => MP_COMPANY_ROLES.includes(r) || (isMegaPrintRole(r) && !OFFICIAL_COMPANY_ROLES.includes(r)));
+                              const mfRoles = roles.filter((r) => OFFICIAL_COMPANY_ROLES.includes(r));
+                              const customRoles = roles.filter((r) => !mpRoles.includes(r) && !mfRoles.includes(r));
+                              const isMpCompany = String(formData.company || '').toLowerCase().includes('print');
+
+                              const mpGroup = mpRoles.length > 0 && (
+                                <optgroup key="mp" label="🖨️ Funções Mega Print (Comunicação Visual & Gráfica)">
+                                  {mpRoles.map((r) => (
+                                    <option key={r} value={r}>
+                                      {(MP_ROLE_ICONS_MAP[r] || '🖨️')} {r}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                              const mfGroup = mfRoles.length > 0 && (
+                                <optgroup key="mf" label="🎬 Funções MegaFilmes (Audiovisual & Produção)">
+                                  {mfRoles.map((r) => (
+                                    <option key={r} value={r}>
+                                      {(ROLE_ICONS_MAP[r] || '🎬')} {r}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                              const customGroup = customRoles.length > 0 && (
+                                <optgroup key="custom" label="✨ Outras Funções">
+                                  {customRoles.map((r) => (
+                                    <option key={r} value={r}>💼 {r}</option>
+                                  ))}
+                                </optgroup>
+                              );
+
+                              return isMpCompany ? [mpGroup, mfGroup, customGroup] : [mfGroup, mpGroup, customGroup];
+                            })()
+                          ) : (
+                            <option value="Colaborador">Colaborador</option>
+                          )}
+                        </select>
+                      </div>
+
+                      <div className={`tm-cnh-inline-card ${formData.canDrive ? 'is-enabled' : ''}`}>
+                        <label className="tm-cnh-check-label">
+                          <input
+                            type="checkbox"
+                            checked={formData.canDrive}
+                            onChange={(e) => setFormData({ ...formData, canDrive: e.target.checked })}
+                          />
+                          <Car size={15} className="text-cyan-bright" />
+                          <span>Possui CNH</span>
+                        </label>
+                        {formData.canDrive && (
+                          <select
+                            value={formData.cnhCategory || 'B'}
+                            onChange={(e) => setFormData({ ...formData, cnhCategory: e.target.value })}
+                            className="tm-cnh-cat-mini"
+                            title="Categoria da CNH"
+                          >
+                            <option value="B">Cat. B</option>
+                            <option value="AB">Cat. AB</option>
+                            <option value="C">Cat. C</option>
+                            <option value="D">Cat. D</option>
+                            <option value="E">Cat. E</option>
+                            <option value="A">Cat. A</option>
+                          </select>
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
-              )}
 
-              {/* ===== Acesso ao Sistema e Credenciais (Obrigatório e Natural) ===== */}
-              <div className="member-access-section">
-                <div className="member-access-header">
-                  <strong>
-                    <KeyRound size={15} /> Acesso ao Sistema
-                  </strong>
-                  <small>
-                    Defina o e-mail, senha e nível de acesso do colaborador para entrar no MegaGestão.
-                  </small>
-                </div>
+                {/* ===== GRID PRINCIPAL EM 2 COLUNAS ===== */}
+                <div className="tm-two-col-grid">
+                  {/* COLUNA ESQUERDA: FUNÇÕES ADICIONAIS AGRUPADAS POR EMPRESA */}
+                  <div className="tm-panel-card tm-col-roles">
+                    <div className="tm-panel-head">
+                      <div className="tm-panel-title-row">
+                        <strong>
+                          <Briefcase size={15} /> Funções Adicionais na Empresa
+                        </strong>
+                        <span className="secondary-roles-count">
+                          {(formData.secondaryRoles || []).length > 0
+                            ? `${(formData.secondaryRoles || []).length} selecionada(s)`
+                            : 'Opcional'}
+                        </span>
+                      </div>
+                      <small>
+                        Marque outras funções que o colaborador exerce (define especialidades na escala e pós-produção).
+                      </small>
 
-                <div className="member-access-fields" style={{ paddingTop: '8px', borderTop: 'none' }}>
-                  <div className="form-group">
-                    <label>E-mail de Acesso *</label>
-                    <div className="access-input-wrap">
-                      <Mail size={15} />
-                      <input
-                        type="email"
-                        required
-                        autoComplete="off"
-                        placeholder="nome@empresa.com"
-                        value={account.email}
-                        onChange={(e) => {
-                          setAccount({ ...account, email: e.target.value });
-                          setAccountError('');
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-row">
-                    <div className="form-group flex-1">
-                      <label>
-                        {linkedAccountExists ? 'Nova Senha (opcional)' : 'Senha *'}
-                      </label>
-                      <div className="access-input-wrap">
-                        <Lock size={15} />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          required={!linkedAccountExists}
-                          placeholder={linkedAccountExists ? 'Deixe em branco para manter' : 'Mínimo 8 caracteres'}
-                          value={account.password}
-                          onChange={(e) => {
-                            setAccount({ ...account, password: e.target.value });
-                            setAccountError('');
-                          }}
-                        />
+                      <div className="tm-roles-filter-tabs">
                         <button
                           type="button"
-                          className="access-eye-btn"
-                          onClick={() => setShowPassword((s) => !s)}
-                          title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                          className={`tm-roles-tab ${secRolesFilter === 'all' ? 'active' : ''}`}
+                          onClick={() => setSecRolesFilter('all')}
                         >
-                          {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                          Todas
+                        </button>
+                        <button
+                          type="button"
+                          className={`tm-roles-tab is-filmes ${secRolesFilter === 'megafilmes' ? 'active' : ''}`}
+                          onClick={() => setSecRolesFilter('megafilmes')}
+                        >
+                          🎬 MegaFilmes
+                        </button>
+                        <button
+                          type="button"
+                          className={`tm-roles-tab is-print ${secRolesFilter === 'megaprint' ? 'active' : ''}`}
+                          onClick={() => setSecRolesFilter('megaprint')}
+                        >
+                          🖨️ Mega Print
                         </button>
                       </div>
                     </div>
 
-                    <div className="form-group flex-1">
-                      <label>Confirmar Senha {!linkedAccountExists ? '*' : ''}</label>
-                      <div className="access-input-wrap">
-                        <Lock size={15} />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          autoComplete="new-password"
-                          required={!linkedAccountExists || !!account.password}
-                          placeholder="Repita a senha"
-                          value={account.confirmPassword}
-                          onChange={(e) => {
-                            setAccount({ ...account, confirmPassword: e.target.value });
-                            setAccountError('');
-                          }}
-                        />
-                      </div>
-                    </div>
+                    {(() => {
+                      const availableRoles = roles.filter((r) => r !== formData.role);
+                      const isMpCompany = String(formData.company || '').toLowerCase().includes('print');
+
+                      const isMp = (r) => MP_COMPANY_ROLES.includes(r) || isMegaPrintRole(r);
+                      const isMf = (r) => OFFICIAL_COMPANY_ROLES.includes(r);
+
+                      const renderRoleChip = (r) => {
+                        const isSelected = (formData.secondaryRoles || []).includes(r);
+                        const roleIcon = MP_ROLE_ICONS_MAP[r] || ROLE_ICONS_MAP[r] || '';
+                        return (
+                          <button
+                            key={r}
+                            type="button"
+                            className={`sec-role-chip-btn ${isSelected ? 'is-active' : ''}`}
+                            onClick={() => {
+                              setFormData((prev) => {
+                                const curr = prev.secondaryRoles || [];
+                                const next = curr.includes(r)
+                                  ? curr.filter((item) => item !== r)
+                                  : [...curr, r];
+                                return { ...prev, secondaryRoles: next };
+                              });
+                            }}
+                            title={`Clique para ${isSelected ? 'remover' : 'adicionar'} ${r}`}
+                          >
+                            <span className="src-chip-icon">{isSelected ? '✓' : '+'}</span>
+                            <span className="src-chip-text">
+                              {roleIcon ? `${roleIcon} ` : ''}{r}
+                            </span>
+                          </button>
+                        );
+                      };
+
+                      if (secRolesFilter === 'megafilmes') {
+                        const list = availableRoles.filter((r) => isMf(r));
+                        return (
+                          <div className="tm-roles-sections-scroll">
+                            <div className="secondary-roles-chips-grid">
+                              {list.map(renderRoleChip)}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (secRolesFilter === 'megaprint') {
+                        const list = availableRoles.filter((r) => isMp(r));
+                        return (
+                          <div className="tm-roles-sections-scroll">
+                            <div className="secondary-roles-chips-grid">
+                              {list.map(renderRoleChip)}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      // Modo "Todas": separa MegaFilmes e Mega Print sem duplicar funções compartilhadas (ex: Designer Gráfico)
+                      const mfGroupRoles = availableRoles.filter((r) =>
+                        isMpCompany ? (isMf(r) && !isMp(r)) : isMf(r)
+                      );
+                      const mpGroupRoles = availableRoles.filter((r) =>
+                        isMpCompany ? isMp(r) : (isMp(r) && !isMf(r))
+                      );
+                      const customGroupRoles = availableRoles.filter((r) => !isMf(r) && !isMp(r));
+
+                      const mfBlock = mfGroupRoles.length > 0 && (
+                        <div key="sec-mf" className="tm-role-company-subcard is-filmes">
+                          <div className="tm-role-subcard-title">🎬 MegaFilmes • Audiovisual &amp; Pós ({mfGroupRoles.length})</div>
+                          <div className="secondary-roles-chips-grid">
+                            {mfGroupRoles.map(renderRoleChip)}
+                          </div>
+                        </div>
+                      );
+
+                      const mpBlock = mpGroupRoles.length > 0 && (
+                        <div key="sec-mp" className="tm-role-company-subcard is-print">
+                          <div className="tm-role-subcard-title">🖨️ Mega Print • Gráfica &amp; Visual ({mpGroupRoles.length})</div>
+                          <div className="secondary-roles-chips-grid">
+                            {mpGroupRoles.map(renderRoleChip)}
+                          </div>
+                        </div>
+                      );
+
+                      const customBlock = customGroupRoles.length > 0 && (
+                        <div key="sec-custom" className="tm-role-company-subcard">
+                          <div className="tm-role-subcard-title">✨ Outras Funções ({customGroupRoles.length})</div>
+                          <div className="secondary-roles-chips-grid">
+                            {customGroupRoles.map(renderRoleChip)}
+                          </div>
+                        </div>
+                      );
+
+                      return (
+                        <div className="tm-roles-sections-scroll">
+                          {isMpCompany ? [mpBlock, mfBlock, customBlock] : [mfBlock, mpBlock, customBlock]}
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  <div className="form-group">
-                    <label>
-                      <Shield size={13} style={{ verticalAlign: '-2px' }} /> Nível de Acesso
-                    </label>
-                    <div className="access-role-options">
-                      {Object.values(ROLES).map((r) => (
-                        <button
-                          type="button"
-                          key={r}
-                          className={`access-role-option ${account.accessRole === r ? 'selected' : ''}`}
-                          style={
-                            account.accessRole === r
-                              ? {
-                                  borderColor: ROLE_CONFIG[r].color,
-                                  background: ROLE_CONFIG[r].accentBg,
+                  {/* COLUNA DIREITA: REMUNERAÇÃO (ADMIN) + ACESSO AO SISTEMA */}
+                  <div className="tm-col-right-stack">
+                    {userRole === 'admin' && (
+                      <div className="tm-panel-card tm-finance-card">
+                        <div className="tm-panel-head">
+                          <div className="tm-panel-title-row">
+                            <strong style={{ color: '#10b981' }}>
+                              <DollarSign size={15} /> Remuneração Individual &amp; Diárias
+                            </strong>
+                          </div>
+                          <small>Taxas para eventos locais, viagens longas e chave PIX.</small>
+                        </div>
+
+                        <div className="tm-finance-2x2-grid">
+                          <div className="form-group">
+                            <label>Modelo Local</label>
+                            <select
+                              value={formData.rateModel || 'hourly'}
+                              onChange={(e) => setFormData({ ...formData, rateModel: e.target.value })}
+                            >
+                              <option value="hourly">Por Hora Exata (Padrão)</option>
+                              <option value="block_4h">Bloco de 4 Horas (Pacote)</option>
+                            </select>
+                          </div>
+
+                          <div className="form-group">
+                            <label>
+                              {formData.rateModel === 'block_4h' ? 'Valor do Bloco (4h)' : 'Valor da Hora (R$/h)'}
+                            </label>
+                            <div className="finance-input-prefix-wrap" style={{ position: 'relative' }}>
+                              <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#10b981', fontWeight: 600, fontSize: '13px' }}>R$</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="5"
+                                style={{ paddingLeft: '34px' }}
+                                placeholder={formData.rateModel === 'block_4h' ? '200' : '50'}
+                                value={formData.rateModel === 'block_4h' ? (formData.blockRate ?? 200) : (formData.hourlyRate ?? 50)}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  if (formData.rateModel === 'block_4h') {
+                                    setFormData({ ...formData, blockRate: val });
+                                  } else {
+                                    setFormData({ ...formData, hourlyRate: val });
+                                  }
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="form-group">
+                            <label>Diária de Viagem (+1 dia)</label>
+                            <div className="finance-input-prefix-wrap" style={{ position: 'relative' }}>
+                              <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#f59e0b', fontWeight: 600, fontSize: '13px' }}>R$</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="10"
+                                style={{ paddingLeft: '34px' }}
+                                placeholder="200"
+                                value={formData.dailyRate ?? 200}
+                                onChange={(e) => setFormData({ ...formData, dailyRate: Number(e.target.value) })}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="form-group">
+                            <label>Chave PIX (Pagamento)</label>
+                            <div className="finance-input-prefix-wrap" style={{ position: 'relative' }}>
+                              <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#06b6d4', fontWeight: 600, fontSize: '11px' }}>PIX</span>
+                              <input
+                                type="text"
+                                style={{ paddingLeft: '36px' }}
+                                placeholder="CPF, celular, e-mail..."
+                                value={formData.pixKey || ''}
+                                onChange={(e) => setFormData({ ...formData, pixKey: e.target.value })}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="tm-panel-card tm-access-card">
+                      <div className="tm-panel-head">
+                        <div className="tm-panel-title-row">
+                          <strong>
+                            <KeyRound size={15} /> Acesso ao Sistema
+                          </strong>
+                        </div>
+                        <small>E-mail, senha e nível de permissão no MegaGestão.</small>
+                      </div>
+
+                      <div className="tm-access-fields">
+                        <div className="form-group">
+                          <label>E-mail de Acesso *</label>
+                          <div className="access-input-wrap">
+                            <Mail size={15} />
+                            <input
+                              type="email"
+                              required
+                              autoComplete="off"
+                              placeholder="nome@empresa.com"
+                              value={account.email}
+                              onChange={(e) => {
+                                setAccount({ ...account, email: e.target.value });
+                                setAccountError('');
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="tm-password-row">
+                          <div className="form-group">
+                            <label>
+                              {linkedAccountExists ? 'Nova Senha (opcional)' : 'Senha *'}
+                            </label>
+                            <div className="access-input-wrap">
+                              <Lock size={15} />
+                              <input
+                                type={showPassword ? 'text' : 'password'}
+                                autoComplete="new-password"
+                                required={!linkedAccountExists}
+                                placeholder={linkedAccountExists ? 'Manter atual' : 'Mín. 8 caracteres'}
+                                value={account.password}
+                                onChange={(e) => {
+                                  setAccount({ ...account, password: e.target.value });
+                                  setAccountError('');
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="access-eye-btn"
+                                onClick={() => setShowPassword((s) => !s)}
+                                title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                              >
+                                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="form-group">
+                            <label>Confirmar Senha {!linkedAccountExists ? '*' : ''}</label>
+                            <div className="access-input-wrap">
+                              <Lock size={15} />
+                              <input
+                                type={showPassword ? 'text' : 'password'}
+                                autoComplete="new-password"
+                                required={!linkedAccountExists || !!account.password}
+                                placeholder="Repita a senha"
+                                value={account.confirmPassword}
+                                onChange={(e) => {
+                                  setAccount({ ...account, confirmPassword: e.target.value });
+                                  setAccountError('');
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label>
+                            <Shield size={13} style={{ verticalAlign: '-2px' }} /> Nível de Acesso
+                          </label>
+                          <div className="access-role-options tm-access-role-grid">
+                            {Object.values(ROLES).map((r) => (
+                              <button
+                                type="button"
+                                key={r}
+                                className={`access-role-option ${account.accessRole === r ? 'selected' : ''}`}
+                                style={
+                                  account.accessRole === r
+                                    ? {
+                                        borderColor: ROLE_CONFIG[r].color,
+                                        background: ROLE_CONFIG[r].accentBg,
+                                      }
+                                    : undefined
                                 }
-                              : undefined
-                          }
-                          onClick={() => setAccount({ ...account, accessRole: r })}
-                        >
-                          <strong style={{ color: ROLE_CONFIG[r].color }}>{ROLE_CONFIG[r].label}</strong>
-                          <small>{ROLE_CONFIG[r].description}</small>
-                        </button>
-                      ))}
+                                onClick={() => setAccount({ ...account, accessRole: r })}
+                              >
+                                <strong style={{ color: ROLE_CONFIG[r].color }}>{ROLE_CONFIG[r].label}</strong>
+                                <small>{ROLE_CONFIG[r].description}</small>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {accountError && (
+                          <div className="member-access-error" role="alert">
+                            <AlertCircle size={14} /> {accountError}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-
-                {accountError && (
-                  <div className="member-access-error" role="alert">
-                    <AlertCircle size={14} /> {accountError}
-                  </div>
-                )}
               </div>
 
-              <div className="modal-footer">
-                <button type="button" className="btn-secondary" onClick={() => setShowMemberModal(false)}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn-primary">
-                  {editingMember ? 'Salvar Alterações' : 'Cadastrar Membro'}
-                </button>
+              <div className="modal-footer tm-wide-footer">
+                <div className="tm-wide-footer-summary">
+                  <span><strong>{formData.company || 'MegaFilmes'}</strong></span>
+                  <span>•</span>
+                  <span>{formData.role || 'Colaborador'}</span>
+                  {(formData.secondaryRoles || []).length > 0 && (
+                    <>
+                      <span>•</span>
+                      <span>+{(formData.secondaryRoles || []).length} adicional(is)</span>
+                    </>
+                  )}
+                </div>
+                <div className="tm-wide-footer-actions">
+                  <button type="button" className="btn-secondary" onClick={() => setShowMemberModal(false)}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn-primary">
+                    <Save size={15} /> {editingMember ? 'Salvar Alterações' : 'Cadastrar Membro'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
