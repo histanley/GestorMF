@@ -1034,3 +1034,348 @@ body.light-theme .mission-detail-modal .mdm-shift-badge.shift-business,
   white-space: normal !important;
   line-height: 1.25 !important;
 }
+
+/* ============================================================================
+ * Pós-Produção: Grupos por Empresa (MegaFilmes vs Mega Print) & Seletor Fotos/Vídeos
+ * ============================================================================ */
+.pp-company-group {
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.pp-company-group.is-filmes {
+  border-color: rgba(245, 158, 11, 0.28);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(15, 23, 42, 0.48));
+}
+
+.pp-company-group.is-print {
+  border-color: rgba(14, 165, 233, 0.28);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(15, 23, 42, 0.48));
+}
+
+.pp-company-badge-filmes,
+.pp-company-badge-print {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.pp-company-badge-filmes {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.pp-company-badge-print {
+  background: rgba(14, 165, 233, 0.16);
+  color: #38bdf8;
+  border: 1px solid rgba(14, 165, 233, 0.35);
+}
+
+.driver-quick-chip.is-company-filmes {
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+.driver-quick-chip.is-company-filmes.active {
+  border-color: rgba(245, 158, 11, 0.72);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fef3c7;
+}
+
+.driver-quick-chip.is-company-print {
+  border-color: rgba(14, 165, 233, 0.32);
+}
+
+.driver-quick-chip.is-company-print.active {
+  border-color: rgba(14, 165, 233, 0.72);
+  background: rgba(14, 165, 233, 0.18);
+  color: #e0f2fe;
+}
+
+.pp-editor-tasks-panel {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.pp-editor-tasks-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pp-editor-tasks-head strong {
+  font-size: 0.84rem;
+  color: #f8fafc;
+}
+
+.pp-editor-tasks-head span {
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.pp-editor-tasks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pp-editor-task-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(30, 41, 59, 0.55);
+}
+
+.pp-editor-task-member {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+}
+
+.pp-editor-task-member strong {
+  font-size: 0.86rem;
+  color: #f1f5f9;
+}
+
+.pp-editor-task-member small {
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.pp-editor-task-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-task-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  transition: all 0.18s ease;
+}
+
+.pp-task-toggle-btn:hover {
+  border-color: rgba(148, 163, 184, 0.52);
+  color: #ffffff;
+}
+
+.pp-task-toggle-btn.is-photo.is-selected {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.65);
+  color: #6ee7b7;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+
+.pp-task-toggle-btn.is-video.is-selected {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(167, 139, 250, 0.72);
+  color: #ddd6fe;
+  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.28);
+}
+
+.pp-task-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all 0.18s ease;
+}
+
+.pp-task-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #ffffff;
+}
+
+.mission-detail-modal .mdm-editor-task-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.mission-detail-modal .mdm-editor-task-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+
+.mission-detail-modal .mdm-editor-task-pill.is-photo {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: #6ee7b7;
+}
+
+.mission-detail-modal .mdm-editor-task-pill.is-video {
+  background: rgba(139, 92, 246, 0.18);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  color: #ddd6fe;
+}
+
+/* Tema Claro */
+body.light-theme .pp-company-group,
+[data-theme="light"] .pp-company-group {
+  background: rgba(248, 250, 252, 0.92);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+body.light-theme .pp-company-group.is-filmes,
+[data-theme="light"] .pp-company-group.is-filmes {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(255, 255, 255, 0.96));
+  border-color: rgba(217, 119, 6, 0.3);
+}
+
+body.light-theme .pp-company-group.is-print,
+[data-theme="light"] .pp-company-group.is-print {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(255, 255, 255, 0.96));
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+body.light-theme .pp-company-badge-filmes,
+[data-theme="light"] .pp-company-badge-filmes {
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+body.light-theme .pp-company-badge-print,
+[data-theme="light"] .pp-company-badge-print {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+body.light-theme .driver-quick-chip.is-company-filmes.active,
+[data-theme="light"] .driver-quick-chip.is-company-filmes.active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(217, 119, 6, 0.65);
+  color: #78350f;
+}
+
+body.light-theme .driver-quick-chip.is-company-print.active,
+[data-theme="light"] .driver-quick-chip.is-company-print.active {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(2, 132, 199, 0.65);
+  color: #0c4a6e;
+}
+
+body.light-theme .pp-editor-tasks-panel,
+[data-theme="light"] .pp-editor-tasks-panel {
+  background: #f8fafc;
+  border-color: rgba(79, 70, 229, 0.25);
+}
+
+body.light-theme .pp-editor-tasks-head strong,
+[data-theme="light"] .pp-editor-tasks-head strong {
+  color: #0f172a;
+}
+
+body.light-theme .pp-editor-tasks-head span,
+[data-theme="light"] .pp-editor-tasks-head span {
+  color: #475569;
+}
+
+body.light-theme .pp-editor-task-row,
+[data-theme="light"] .pp-editor-task-row {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+body.light-theme .pp-editor-task-member strong,
+[data-theme="light"] .pp-editor-task-member strong {
+  color: #0f172a;
+}
+
+body.light-theme .pp-editor-task-member small,
+[data-theme="light"] .pp-editor-task-member small {
+  color: #64748b;
+}
+
+body.light-theme .pp-task-toggle-btn,
+[data-theme="light"] .pp-task-toggle-btn {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #334155;
+}
+
+body.light-theme .pp-task-toggle-btn:hover,
+[data-theme="light"] .pp-task-toggle-btn:hover {
+  border-color: rgba(15, 23, 42, 0.38);
+  color: #0f172a;
+}
+
+body.light-theme .pp-task-toggle-btn.is-photo.is-selected,
+[data-theme="light"] .pp-task-toggle-btn.is-photo.is-selected {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.6);
+  color: #065f46;
+}
+
+body.light-theme .pp-task-toggle-btn.is-video.is-selected,
+[data-theme="light"] .pp-task-toggle-btn.is-video.is-selected {
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(109, 40, 217, 0.6);
+  color: #5b21b6;
+}
+
+body.light-theme .pp-task-remove-btn,
+[data-theme="light"] .pp-task-remove-btn {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(220, 38, 38, 0.28);
+  color: #b91c1c;
+}
+
+body.light-theme .mission-detail-modal .mdm-editor-task-pill.is-photo,
+[data-theme="light"] .mission-detail-modal .mdm-editor-task-pill.is-photo {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.35);
+  color: #065f46;
+}
+
+body.light-theme .mission-detail-modal .mdm-editor-task-pill.is-video,
+[data-theme="light"] .mission-detail-modal .mdm-editor-task-pill.is-video {
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(109, 40, 217, 0.35);
+  color: #5b21b6;
+}

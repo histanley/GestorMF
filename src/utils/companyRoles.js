@@ -123,6 +123,76 @@ function cleanText(txt) {
 }
 
 /**
+ * Retorna os papéis normalizados configurados no cadastro do colaborador
+ * (Função Principal + Funções Adicionais).
+ */
+export function getMemberConfiguredRoles(member) {
+  if (!member) return [];
+  const raw = [
+    member.role,
+    ...(Array.isArray(member.secondaryRoles) ? member.secondaryRoles : []),
+  ].filter(Boolean);
+  return Array.from(new Set(raw.map(normalizeToOfficialRole)));
+}
+
+/**
+ * Define as tarefas padrão de Pós-Produção de um colaborador ao ser designado:
+ * - ['photo']: edita fotos / artes gráficas (pontua em 'Designer Gráfico')
+ * - ['video']: edita vídeos (pontua em 'Editor de Vídeo')
+ */
+export function resolveDefaultEditorTasksForMember(member, mission = null) {
+  const roles = getMemberConfiguredRoles(member);
+  const isPhotoOrDesign = roles.includes('Designer Gráfico') || roles.includes('Fotógrafo(a)');
+  const isVideoEditor = roles.includes('Editor de Vídeo');
+
+  if (isPhotoOrDesign && !isVideoEditor) {
+    return ['photo'];
+  }
+  if (isVideoEditor && !isPhotoOrDesign) {
+    return ['video'];
+  }
+  if (isPhotoOrDesign && isVideoEditor && mission) {
+    const pauta = cleanText(`${mission.description || ''} ${mission.title || ''} ${mission.notes || ''}`);
+    const hasPhotoCue = pauta.includes('foto') || pauta.includes('ensaio') || pauta.includes('design') || pauta.includes('arte') || pauta.includes('totem');
+    const hasVideoCue = pauta.includes('video') || pauta.includes('after') || pauta.includes('teaser') || pauta.includes('clipe') || pauta.includes('film');
+    if (hasPhotoCue && !hasVideoCue) {
+      return ['photo'];
+    }
+  }
+  return ['video'];
+}
+
+/**
+ * Resolve as tarefas de pós-produção ('photo' | 'video') e as funções oficiais correspondentes
+ * exercidas por um editor designado em uma missão.
+ */
+export function resolveEditorPostProdTasks(member, mission) {
+  if (!member) return { tasks: ['video'], roles: ['Editor de Vídeo'] };
+  const memIdStr = String(member.id);
+  const rawMap = mission?.editorTasks && typeof mission.editorTasks === 'object' ? mission.editorTasks : null;
+  const explicit = rawMap ? (rawMap[member.id] ?? rawMap[memIdStr]) : null;
+
+  let tasks = [];
+  if (Array.isArray(explicit) && explicit.length > 0) {
+    tasks = explicit.filter((t) => t === 'photo' || t === 'video');
+  } else if (typeof explicit === 'string' && explicit.trim()) {
+    tasks = explicit.split(',').map((s) => s.trim()).filter((t) => t === 'photo' || t === 'video');
+  }
+
+  if (tasks.length === 0) {
+    tasks = resolveDefaultEditorTasksForMember(member, mission);
+  }
+
+  const roles = [];
+  if (tasks.includes('photo')) roles.push('Designer Gráfico');
+  if (tasks.includes('video')) roles.push('Editor de Vídeo');
+  return {
+    tasks,
+    roles: roles.length > 0 ? roles : ['Editor de Vídeo'],
+  };
+}
+
+/**
  * Identifica com precisão as funções cumpridas por um colaborador em uma missão específica.
  * Retorna uma lista de papéis oficiais exercidos (um colaborador pode atuar em mais de uma função,
  * como dirigir a viatura e ao mesmo tempo atuar como cinegrafista ou editor).
@@ -144,12 +214,13 @@ export function getRolesExercisedInMission(member, mission) {
     exercisedRoles.add('Motorista / Produção');
   }
 
-  // 2. Pós-Produção / Edição de Vídeo
+  // 2. Pós-Produção: Editar Fotos ('Designer Gráfico') e/ou Editar Vídeos ('Editor de Vídeo')
   const editorIds = Array.isArray(mission.editorIds) ? mission.editorIds.map(String) : [];
   const inEditorIds = editorIds.includes(memIdStr);
   const inEditorDisplay = mission.editorNamesDisplay && cleanText(mission.editorNamesDisplay).includes(memNameNorm);
   if (inEditorIds || inEditorDisplay) {
-    exercisedRoles.add('Editor de Vídeo');
+    const resolvedPost = resolveEditorPostProdTasks(member, mission);
+    resolvedPost.roles.forEach((r) => exercisedRoles.add(r));
   }
 
   // 3. Atuação em Campo (Escalado na Equipe)

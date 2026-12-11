@@ -61,6 +61,7 @@ import {
   getMissionEditionDeliverySummary,
   getMissionEditorsDeliveryMap,
 } from '../utils/postProduction';
+import { resolveEditorPostProdTasks } from '../utils/companyRoles';
 import { calculateEventOnlyOffHours, classifyMissionShift } from '../utils/workHours';
 
 function formatDateBR(dateStr) {
@@ -1269,6 +1270,7 @@ export default function MissionDetailModal({
                             {assignedEditors.map((ed, idx) => {
                               const edDeliv = deliverySummary.deliveryMap[String(ed.id)];
                               const isDone = edDeliv && edDeliv.status === 'delivered';
+                              const edPostTasks = resolveEditorPostProdTasks(ed, mission);
                               return (
                                 <div key={ed.id || idx} className="mdm-editor-tag" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1282,6 +1284,16 @@ export default function MissionDetailModal({
                                     <div className="mdm-editor-info">
                                       <strong>{ed.name}</strong>
                                       <small>{ed.role || 'Editor de Vídeo'}</small>
+                                      {edPostTasks.tasks.length > 0 && (
+                                        <div className="mdm-editor-task-pills">
+                                          {edPostTasks.tasks.includes('photo') && (
+                                            <span className="mdm-editor-task-pill is-photo">📸 Editar Fotos</span>
+                                          )}
+                                          {edPostTasks.tasks.includes('video') && (
+                                            <span className="mdm-editor-task-pill is-video">🎬 Editar Vídeos</span>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
                                   <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '4px', background: isDone ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)', color: isDone ? '#34d399' : '#fbbf24', border: `1px solid ${isDone ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`, fontWeight: 700 }}>

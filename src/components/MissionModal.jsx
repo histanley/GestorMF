@@ -34,12 +34,15 @@ import {
   UserCheck,
   ChevronDown,
   ChevronUp,
+  Building2,
 } from 'lucide-react';
 import {
   OFFICIAL_COMPANY_ROLES,
   ROLE_ICONS_MAP,
   ROLE_COLORS_MAP,
   normalizeToOfficialRole,
+  resolveDefaultEditorTasksForMember,
+  resolveEditorPostProdTasks,
 } from '../utils/companyRoles';
 import {
   calculateMissionOffHours,
@@ -280,6 +283,7 @@ export default function MissionModal({
     editionStatus: 'Pendente',
     editorIds: [],
     editorNamesDisplay: '',
+    editorTasks: {},
     deliveryDeadlineDate: getLocalTodayStr(),
     deliveryDeadlineTime: '18:00',
     editionDeliveryStatus: '',
@@ -601,6 +605,7 @@ export default function MissionModal({
         guests: Array.isArray(editingMission.guests) ? editingMission.guests : [],
         editorIds: initialEditorIds,
         editorNamesDisplay: editingMission.editorNamesDisplay || editingMission.editorName || '',
+        editorTasks: (editingMission.editorTasks && typeof editingMission.editorTasks === 'object') ? editingMission.editorTasks : {},
         deliveryDeadlineDate: editingMission.deliveryDeadlineDate || editingMission.date || getLocalTodayStr(),
         deliveryDeadlineTime: editingMission.deliveryDeadlineTime || '18:00',
         editionDeliveryStatus: editingMission.editionDeliveryStatus || '',
@@ -736,6 +741,7 @@ export default function MissionModal({
         editionStatus: 'Pendente',
         editorIds: [],
         editorNamesDisplay: '',
+        editorTasks: {},
         deliveryDeadlineDate: getLocalTodayStr(),
         deliveryDeadlineTime: '18:00',
         editionDeliveryStatus: '',
@@ -1440,14 +1446,47 @@ export default function MissionModal({
     });
   };
 
-  // Toggle editores designados para a pós-produção
+  // Toggle editores designados para a pós-produção e define tarefa padrão (Editar Fotos vs Editar Vídeos)
   const toggleEditor = (memberId) => {
     if (formData.editionStatus === 'Não se aplica') return;
+    const memberObj = members.find((mb) => String(mb.id) === String(memberId)) || null;
     setFormData((prev) => {
       const current = prev.editorIds || [];
       const exists = current.includes(memberId);
       const next = exists ? current.filter((id) => id !== memberId) : [...current, memberId];
-      return { ...prev, editorIds: next };
+      const nextTasks = { ...(prev.editorTasks || {}) };
+      if (exists) {
+        delete nextTasks[memberId];
+      } else if (!Array.isArray(nextTasks[memberId]) || nextTasks[memberId].length === 0) {
+        nextTasks[memberId] = resolveDefaultEditorTasksForMember(memberObj, prev);
+      }
+      return { ...prev, editorIds: next, editorTasks: nextTasks };
+    });
+  };
+
+  // Alterna tarefa de pós-produção ('photo' = Editar Fotos/Designer Gráfico | 'video' = Editar Vídeos/Editor de Vídeo)
+  const toggleEditorTask = (memberId, taskKey) => {
+    if (formData.editionStatus === 'Não se aplica') return;
+    const memberObj = members.find((mb) => String(mb.id) === String(memberId)) || null;
+    setFormData((prev) => {
+      const curMap = { ...(prev.editorTasks || {}) };
+      const existing = Array.isArray(curMap[memberId]) && curMap[memberId].length > 0
+        ? curMap[memberId]
+        : resolveDefaultEditorTasksForMember(memberObj, prev);
+      const hasTask = existing.includes(taskKey);
+      let nextList;
+      if (hasTask) {
+        // Mantém sempre pelo menos 1 tarefa marcada
+        if (existing.length <= 1) {
+          nextList = [taskKey === 'photo' ? 'video' : 'photo'];
+        } else {
+          nextList = existing.filter((t) => t !== taskKey);
+        }
+      } else {
+        nextList = [...existing, taskKey];
+      }
+      curMap[memberId] = nextList;
+      return { ...prev, editorTasks: curMap };
     });
   };
 
@@ -2021,6 +2060,7 @@ export default function MissionModal({
       editorName: primaryEditorName,
       editorIds: finalEditorIds,
       editorNamesDisplay: editorNamesDisplay,
+      editorTasks: isNotApp ? {} : (formData.editorTasks || {}),
       deliveryDeadlineDate: isNotApp ? null : (formData.deliveryDeadlineDate || formData.date),
       deliveryDeadlineTime: isNotApp ? null : (formData.deliveryDeadlineTime || '18:00'),
       editionHistory: currentHistory,
@@ -3900,6 +3940,7 @@ export default function MissionModal({
                             ...(isValNotApp
                               ? {
                                 editorIds: [],
+                                editorTasks: {},
                                 deliveryDeadlineDate: '',
                                 deliveryDeadlineTime: '',
                                 isOverdue: 0,
@@ -4009,6 +4050,8 @@ export default function MissionModal({
                     </label>
 
                     {(() => {
+                      const isPrintMember = (m) => String(m?.company || '').toLowerCase().includes('print');
+
                       const isEditorRole = (m) => {
                         const rolesToCheck = [
                           m?.role,
@@ -4027,50 +4070,88 @@ export default function MissionModal({
                             r.includes('pos') ||
                             r.includes('video') ||
                             r.includes('arte') ||
-                            r.includes('motion')
+                            r.includes('motion') ||
+                            r.includes('foto')
                           );
                         });
+                      };
+
+                      const getSpecialtyTag = (m) => {
+                        const defTasks = resolveDefaultEditorTasksForMember(m, formData);
+                        const roles = [m?.role, ...(Array.isArray(m?.secondaryRoles) ? m.secondaryRoles : [])]
+                          .filter(Boolean)
+                          .map(normalizeToOfficialRole);
+                        const hasPhoto = roles.includes('Designer Gráfico') || roles.includes('Fotógrafo(a)') || defTasks.includes('photo');
+                        const hasVideo = roles.includes('Editor de Vídeo');
+                        if (hasPhoto && hasVideo) return '🎬 Vídeo • 📸 Fotos';
+                        if (hasPhoto) return '📸 Fotos / Design';
+                        return m?.role || '🎬 Vídeo';
                       };
 
                       const editorMembers = members
                         .filter(isEditorRole)
                         .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
 
+                      const megaFilmesEditors = editorMembers.filter((m) => !isPrintMember(m));
+                      const megaPrintEditors = editorMembers.filter((m) => isPrintMember(m));
+
                       const otherMembers = members
                         .filter((m) => !isEditorRole(m))
                         .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
 
+                      const selectedEditorObjs = (formData.editorIds || [])
+                        .map((id) => members.find((mb) => String(mb.id) === String(id)))
+                        .filter(Boolean);
+
+                      const renderEditorChip = (m, accentClass = '') => {
+                        const isEditor = (formData.editorIds || []).includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            disabled={isEditionNotApplicable}
+                            className={`driver-quick-chip is-editor-role ${accentClass} ${isEditor ? 'active' : ''}`}
+                            onClick={() => toggleEditor(m.id)}
+                            title={`Designar ${m.name} (${m.company || 'MegaFilmes'} • ${m.role})`}
+                          >
+                            <Film size={12} className="chip-editor-icon" />
+                            <span className="chip-editor-name">{m.name}</span>
+                            <span className="chip-editor-role-tag">{getSpecialtyTag(m)}</span>
+                            {isEditor && <Check size={12} className="chip-editor-check" />}
+                          </button>
+                        );
+                      };
+
                       return (
                         <div className="post-prod-chips-wrapper">
-                          {/* GRUPO 1: EDITORES E DESIGNERS EM DESTAQUE NO TOPO DA LISTA */}
-                          {editorMembers.length > 0 && (
-                            <div className="editor-group-block">
+                          {/* GRUPO 1A: EDITORES & PÓS-PRODUÇÃO MEGAFILMES */}
+                          {megaFilmesEditors.length > 0 && (
+                            <div className="editor-group-block pp-company-group is-filmes">
                               <div className="editor-group-header">
-                                <Sparkles size={13} className="text-cyan-bright" />
+                                <Film size={13} style={{ color: '#fbbf24' }} />
                                 <span className="editor-group-title">
-                                  Editores & Designers de Pós-Produção ({editorMembers.length})
+                                  MegaFilmes • Editores de Vídeo, Fotos &amp; Pós ({megaFilmesEditors.length})
                                 </span>
-                                <span className="editor-group-badge">Destaque</span>
+                                <span className="pp-company-badge-filmes">MegaFilmes</span>
                               </div>
                               <div className="driver-quick-chips">
-                                {editorMembers.map((m) => {
-                                  const isEditor = (formData.editorIds || []).includes(m.id);
-                                  return (
-                                    <button
-                                      key={m.id}
-                                      type="button"
-                                      disabled={isEditionNotApplicable}
-                                      className={`driver-quick-chip is-editor-role ${isEditor ? 'active' : ''}`}
-                                      onClick={() => toggleEditor(m.id)}
-                                      title={`Designar ${m.name} (${m.role})`}
-                                    >
-                                      <Film size={12} className="chip-editor-icon" />
-                                      <span className="chip-editor-name">{m.name}</span>
-                                      <span className="chip-editor-role-tag">{m.role}</span>
-                                      {isEditor && <Check size={12} className="chip-editor-check" />}
-                                    </button>
-                                  );
-                                })}
+                                {megaFilmesEditors.map((m) => renderEditorChip(m, 'is-company-filmes'))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* GRUPO 1B: DESIGNERS & PÓS-PRODUÇÃO MEGA PRINT */}
+                          {megaPrintEditors.length > 0 && (
+                            <div className="editor-group-block pp-company-group is-print">
+                              <div className="editor-group-header">
+                                <Building2 size={13} style={{ color: '#22d3ee' }} />
+                                <span className="editor-group-title">
+                                  Mega Print • Designers Gráficos &amp; Arte Final ({megaPrintEditors.length})
+                                </span>
+                                <span className="pp-company-badge-print">Mega Print</span>
+                              </div>
+                              <div className="driver-quick-chips">
+                                {megaPrintEditors.map((m) => renderEditorChip(m, 'is-company-print'))}
                               </div>
                             </div>
                           )}
@@ -4087,6 +4168,7 @@ export default function MissionModal({
                               <div className="driver-quick-chips">
                                 {otherMembers.map((m) => {
                                   const isEditor = (formData.editorIds || []).includes(m.id);
+                                  const compTag = isPrintMember(m) ? 'Mega Print' : 'MegaFilmes';
                                   return (
                                     <button
                                       key={m.id}
@@ -4094,13 +4176,72 @@ export default function MissionModal({
                                       disabled={isEditionNotApplicable}
                                       className={`driver-quick-chip ${isEditor ? 'active' : ''}`}
                                       onClick={() => toggleEditor(m.id)}
-                                      title={`Designar ${m.name}`}
+                                      title={`Designar ${m.name} (${compTag})`}
                                     >
                                       <Users size={11} />
                                       <span>{m.name}</span>
-                                      {m.role && <small style={{ opacity: 0.65 }}>({m.role})</small>}
+                                      <small style={{ opacity: 0.7 }}>({compTag} • {m.role || 'Equipe'})</small>
                                       {isEditor && <Check size={11} />}
                                     </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* SELETOR EXPLÍCITO DE TAREFA POR EDITOR SELECIONADO: EDITAR FOTOS VS EDITAR VÍDEOS */}
+                          {!isEditionNotApplicable && selectedEditorObjs.length > 0 && (
+                            <div className="pp-editor-tasks-panel">
+                              <div className="pp-editor-tasks-head">
+                                <strong>🎯 O que cada colaborador selecionado vai editar? (Define a Pontuação / XP)</strong>
+                                <span>Escolha Editar Fotos (Designer Gráfico), Editar Vídeos (Editor de Vídeo) ou ambos</span>
+                              </div>
+                              <div className="pp-editor-tasks-list">
+                                {selectedEditorObjs.map((ed) => {
+                                  const resolved = resolveEditorPostProdTasks(ed, formData);
+                                  const hasPhoto = resolved.tasks.includes('photo');
+                                  const hasVideo = resolved.tasks.includes('video');
+                                  const compLabel = isPrintMember(ed) ? 'Mega Print' : 'MegaFilmes';
+                                  return (
+                                    <div key={`task-${ed.id}`} className="pp-editor-task-row">
+                                      <div className="pp-editor-task-member">
+                                        <strong>{ed.name}</strong>
+                                        <span>{compLabel} • {ed.role || 'Colaborador'}</span>
+                                      </div>
+
+                                      <div className="pp-editor-task-toggles">
+                                        <button
+                                          type="button"
+                                          className={`pp-task-toggle-btn is-photo ${hasPhoto ? 'is-selected' : ''}`}
+                                          onClick={() => toggleEditorTask(ed.id, 'photo')}
+                                          title="Marcar para edição de fotos / artes (pontua como Designer Gráfico)"
+                                        >
+                                          <Camera size={13} />
+                                          <span>Editar Fotos</span>
+                                          {hasPhoto && <Check size={12} />}
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          className={`pp-task-toggle-btn is-video ${hasVideo ? 'is-selected' : ''}`}
+                                          onClick={() => toggleEditorTask(ed.id, 'video')}
+                                          title="Marcar para edição de vídeo (pontua como Editor de Vídeo)"
+                                        >
+                                          <Film size={13} />
+                                          <span>Editar Vídeos</span>
+                                          {hasVideo && <Check size={12} />}
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          className="pp-task-remove-btn"
+                                          onClick={() => toggleEditor(ed.id)}
+                                          title={`Remover ${ed.name} da pós-produção`}
+                                        >
+                                          <X size={13} />
+                                        </button>
+                                      </div>
+                                    </div>
                                   );
                                 })}
                               </div>

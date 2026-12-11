@@ -97,6 +97,7 @@ function ensureMissionColumnsExist($db)
             'extra_hours_approved' => 'DECIMAL(6,2) DEFAULT 0.00',
             'extra_hours_requests' => 'LONGTEXT NULL',
             'editors_delivery' => 'LONGTEXT NULL',
+            'editor_tasks' => 'LONGTEXT NULL',
             'created_by' => 'VARCHAR(100) NULL',
             'created_by_name' => 'VARCHAR(150) NULL',
             'version' => 'INT NOT NULL DEFAULT 1'
@@ -119,6 +120,13 @@ function ensureMissionColumnsExist($db)
         }
         try {
             $pdo->exec("UPDATE missions SET version = 1 WHERE version IS NULL OR version = 0");
+        } catch (Exception $ex) {
+        }
+    });
+
+    runVersionedMigration($db, 'schema_missions_editor_tasks_v1', function ($pdo) {
+        try {
+            $pdo->exec("ALTER TABLE missions ADD COLUMN editor_tasks LONGTEXT NULL");
         } catch (Exception $ex) {
         }
     });
@@ -841,6 +849,7 @@ if ($method === 'GET') {
             'reopenReason' => $m['reopen_reason'] ?? null,
             'editionHistory' => !empty($m['edition_history']) ? json_decode($m['edition_history'], true) : [],
             'editorsDelivery' => !empty($editorsDelivery) ? $editorsDelivery : (!empty($m['editors_delivery']) ? json_decode($m['editors_delivery'], true) : new stdClass()),
+            'editorTasks' => !empty($m['editor_tasks']) ? json_decode($m['editor_tasks'], true) : new stdClass(),
             'editionStatus' => $m['edition_status'] ?? 'Pendente',
             'missionStatus' => $m['mission_status'] ?? 'Agendada',
             'isRoundTrip' => (bool) $m['is_round_trip'],
@@ -2278,6 +2287,7 @@ if ($method === 'POST' || $method === 'PUT') {
             remuneration_type, member_remuneration_types, member_roles, equipment_allocations, member_notes, extra_hours_planned, extra_hours_approved, extra_hours_requests,
             lunch_break_option, has_lunch_break, meal_allowance_option, meal_allowance_cost, meal_allowance_notes,
             editors_delivery,
+            editor_tasks,
             created_by,
             created_by_name
         ) VALUES (
@@ -2299,6 +2309,7 @@ if ($method === 'POST' || $method === 'PUT') {
             :remuneration_type, :member_remuneration_types, :member_roles, :equipment_allocations, :member_notes, :extra_hours_planned, :extra_hours_approved, :extra_hours_requests,
             :lunch_break_option, :has_lunch_break, :meal_allowance_option, :meal_allowance_cost, :meal_allowance_notes,
             :editors_delivery,
+            :editor_tasks,
             :created_by,
             :created_by_name
         )
@@ -2378,7 +2389,8 @@ if ($method === 'POST' || $method === 'PUT') {
             meal_allowance_option = VALUES(meal_allowance_option),
             meal_allowance_cost = VALUES(meal_allowance_cost),
             meal_allowance_notes = VALUES(meal_allowance_notes),
-            editors_delivery = VALUES(editors_delivery)
+            editors_delivery = VALUES(editors_delivery),
+            editor_tasks = VALUES(editor_tasks)
     ";
 
         // Blindagem de Pós-Produção para múltiplos editores:
@@ -2486,6 +2498,7 @@ if ($method === 'POST' || $method === 'PUT') {
             ':meal_allowance_cost' => isset($data['mealAllowanceCost']) ? (float) $data['mealAllowanceCost'] : 0.0,
             ':meal_allowance_notes' => $data['mealAllowanceNotes'] ?? null,
             ':editors_delivery' => !empty($data['editorsDelivery']) ? (is_string($data['editorsDelivery']) ? $data['editorsDelivery'] : json_encode($data['editorsDelivery'], JSON_UNESCAPED_UNICODE)) : null,
+            ':editor_tasks' => !empty($data['editorTasks']) ? (is_string($data['editorTasks']) ? $data['editorTasks'] : json_encode($data['editorTasks'], JSON_UNESCAPED_UNICODE)) : null,
             ':created_by' => $data['createdBy'] ?? ($user['id'] ?? null),
             ':created_by_name' => $data['createdByName'] ?? ($user['name'] ?? 'Administrador')
         ];
@@ -2601,6 +2614,7 @@ if ($method === 'POST' || $method === 'PUT') {
                 editor_name = ?,
                 editor_ids = ?,
                 editor_names_display = ?,
+                editor_tasks = ?,
                 delivery_deadline_time = ?,
                 distance_km = ?,
                 total_distance_km = ?,
@@ -2639,6 +2653,7 @@ if ($method === 'POST' || $method === 'PUT') {
                 $data['editorName'] ?? null,
                 !empty($data['editorIds']) ? json_encode($data['editorIds'], JSON_UNESCAPED_UNICODE) : null,
                 $data['editorNamesDisplay'] ?? null,
+                !empty($data['editorTasks']) ? (is_string($data['editorTasks']) ? $data['editorTasks'] : json_encode($data['editorTasks'], JSON_UNESCAPED_UNICODE)) : null,
                 $data['deliveryDeadlineTime'] ?? null,
                 (float) ($data['distanceKm'] ?? 0),
                 (float) ($data['totalDistanceKm'] ?? 0),
