@@ -1393,8 +1393,8 @@ export default function App() {
         setActiveTab('megaprint');
         if (notif.megaPrintCategory === 'stock' || notif.megaPrintStockId) {
           setCommercialCompany('megaprint');
-          setMegaPrintSubTab('stock');
-          setAdminCommercialSubTab('stock');
+          setMegaPrintSubTab('restock');
+          setAdminCommercialSubTab('restock');
         } else {
           setMegaPrintSubTab('queue');
         }
@@ -3748,15 +3748,19 @@ export default function App() {
               >
                 <button
                   type="button"
-                  className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && (megaPrintSubTab === 'items' || megaPrintSubTab === 'stock') ? 'active' : ''}`}
+                  className={`tab-btn tab-btn-mp-sub ${activeTab === 'megaprint' && (megaPrintSubTab === 'items' || megaPrintSubTab === 'stock' || megaPrintSubTab === 'restock') ? 'active' : ''}`}
                   onClick={() => setIsMpProductsNavOpen((v) => !v)}
-                  title="Produtos & Serviços e Submenu de Almoxarifado / Estoque"
+                  title="Produtos & Serviços, Almoxarifado e Alertas de Reposição"
                 >
                   <span className="tab-icon-box">
                     <Layers size={15} />
                   </span>
                   <span className="tab-label">
-                    {megaPrintSubTab === 'stock' ? 'Produtos • Estoque' : 'Produtos & Serviços'}
+                    {megaPrintSubTab === 'stock'
+                      ? 'Produtos • Estoque'
+                      : megaPrintSubTab === 'restock'
+                        ? 'Produtos • Reposição'
+                        : 'Produtos & Serviços'}
                   </span>
                   <span className={`tab-badge ${megaPrintSnapshot.lowStockCount > 0 ? 'badge-danger-pulse' : ''}`}>
                     {megaPrintSnapshot.lowStockCount > 0
@@ -3798,8 +3802,33 @@ export default function App() {
                         <strong>Almoxarifado &amp; Estoque</strong>
                         <small>Insumos, canecas, lonas e estoque mínimo ({(megaPrintSnapshot.stock || []).length})</small>
                       </div>
-                      {megaPrintSnapshot.lowStockCount > 0 && (
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`mp-psub-item ${activeTab === 'megaprint' && megaPrintSubTab === 'restock' ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveTab('megaprint');
+                        setMegaPrintSubTab('restock');
+                        setIsMpProductsNavOpen(false);
+                      }}
+                    >
+                      <AlertTriangle
+                        size={15}
+                        style={{ color: megaPrintSnapshot.lowStockCount > 0 ? '#f87171' : '#34d399', flexShrink: 0 }}
+                      />
+                      <div>
+                        <strong>Alertas &amp; Lista de Reposição</strong>
+                        <small>
+                          {megaPrintSnapshot.lowStockCount > 0
+                            ? `${megaPrintSnapshot.lowStockCount} insumo(s) abaixo do mínimo p/ comprar`
+                            : 'Lista de compras, prevenção e estoque em dia'}
+                        </small>
+                      </div>
+                      {megaPrintSnapshot.lowStockCount > 0 ? (
                         <span className="mp-psub-alert-badge">🚨 {megaPrintSnapshot.lowStockCount}</span>
+                      ) : (
+                        <span className="mp-psub-ok-badge">Em dia</span>
                       )}
                     </button>
                   </div>
@@ -4235,8 +4264,17 @@ export default function App() {
                   >
                     <Package size={18} />
                     <span>Almoxarifado &amp; Estoque</span>
+                    <span className="md-nav-badge">{(megaPrintSnapshot.stock || []).length}</span>
+                  </button>
+
+                  <button
+                    className={`md-nav-item ${activeTab === 'megaprint' && megaPrintSubTab === 'restock' ? 'active' : ''}`}
+                    onClick={() => { setActiveTab('megaprint'); setMegaPrintSubTab('restock'); setIsMobileDrawerOpen(false); }}
+                  >
+                    <AlertTriangle size={18} />
+                    <span>Alertas &amp; Reposição</span>
                     <span className="md-nav-badge">
-                      {megaPrintSnapshot.lowStockCount > 0 ? `🚨 ${megaPrintSnapshot.lowStockCount}` : (megaPrintSnapshot.stock || []).length}
+                      {megaPrintSnapshot.lowStockCount > 0 ? `🚨 ${megaPrintSnapshot.lowStockCount}` : 'OK'}
                     </span>
                   </button>
 

@@ -18,6 +18,9 @@ import {
   FileText,
   ShoppingBag,
   Tag,
+  Copy,
+  Share2,
+  Bell,
 } from 'lucide-react';
 import {
   apiSaveMegaPrintStockItem,
@@ -45,10 +48,14 @@ export default function MegaPrintWarehouseSection({
   stockMovements = [],
   items = [],
   isManagerOrAdmin = false,
+  sectionMode = 'warehouse',
+  onSwitchToWarehouse = null,
   onRefresh,
 }) {
+  const isRestockMode = sectionMode === 'restock';
   const [search, setSearch] = useState('');
   const [filterView, setFilterView] = useState('ALL'); // 'ALL' | 'ALERTS' | 'OK' | 'MOVEMENTS'
+  const [restockFilter, setRestockFilter] = useState('NEEDED'); // 'NEEDED' | 'PREVENTIVE' | 'ALL'
 
   // Modal de Cadastro / Edição de Item do Almoxarifado (com Estoque Mínimo e Vínculo ao Catálogo)
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -95,24 +102,50 @@ export default function MegaPrintWarehouseSection({
     let lowCount = 0;
     let outCount = 0;
     let okCount = 0;
+    let preventiveCount = 0;
     let totalValue = 0;
+    let estimatedRestockCost = 0;
     const alertItems = [];
+    const preventiveItems = [];
 
     (stock || []).forEach((st) => {
       const curr = Number(st.current_qty) || 0;
+      const minQ = Number(st.effective_min_qty ?? st.min_qty) || 0;
       const cost = Number(st.unit_cost) || 0;
       if (curr > 0 && cost > 0) {
         totalValue += curr * cost;
       }
       if (st.stock_status === 'out' || curr <= 0) {
         outCount++;
-        alertItems.push(st);
+        const target = Math.max(minQ * 2, minQ || 5);
+        const suggestedBuy = Math.max(1, target - Math.max(0, curr));
+        estimatedRestockCost += suggestedBuy * cost;
+        alertItems.push({ ...st, suggestedBuy, suggestedCost: suggestedBuy * cost });
       } else if (st.stock_status === 'low') {
         lowCount++;
-        alertItems.push(st);
+        const target = Math.max(minQ * 2, minQ + 1);
+        const suggestedBuy = Math.max(1, target - curr);
+        estimatedRestockCost += suggestedBuy * cost;
+        alertItems.push({ ...st, suggestedBuy, suggestedCost: suggestedBuy * cost });
       } else {
         okCount++;
+        if (minQ > 0 && curr <= minQ * 1.5) {
+          preventiveCount++;
+          const target = minQ * 2;
+          const suggestedBuy = Math.max(1, target - curr);
+          preventiveItems.push({ ...st, isPreventive: true, suggestedBuy, suggestedCost: suggestedBuy * cost });
+        }
       }
+    });
+
+    // Ordena itens em alerta: primeiro os esgotados (Em Falta), depois menor percentual em relação ao mínimo
+    alertItems.sort((a, b) => {
+      const aOut = a.stock_status === 'out' || Number(a.current_qty) <= 0 ? 0 : 1;
+      const bOut = b.stock_status === 'out' || Number(b.current_qty) <= 0 ? 0 : 1;
+      if (aOut !== bOut) return aOut - bOut;
+      const aRatio = (Number(a.current_qty) || 0) / Math.max(1, Number(a.effective_min_qty ?? a.min_qty) || 1);
+      const bRatio = (Number(b.current_qty) || 0) / Math.max(1, Number(b.effective_min_qty ?? b.min_qty) || 1);
+      return aRatio - bRatio;
     });
 
     return {
@@ -120,9 +153,12 @@ export default function MegaPrintWarehouseSection({
       lowCount,
       outCount,
       alertCount: lowCount + outCount,
+      preventiveCount,
       okCount,
       totalValue,
+      estimatedRestockCost,
       alertItems,
+      preventiveItems,
     };
   }, [stock]);
 
@@ -280,9 +316,467 @@ export default function MegaPrintWarehouseSection({
     if (onRefresh) await onRefresh();
   };
 
+  const buildPurchaseListText = () => {
+    const targetList =
+      metrics.alertItems.length > 0
+        ? metrics.alertItems
+        : metrics.preventiveItems;
+    if (targetList.length === 0) return '';
+
+    const companyTitle = company === 'megafilmes' ? 'MegaFilmes' : 'Mega Print';
+    const todayBR = new Date().toLocaleDateString('pt-BR');
+    const lines = [
+      `📦 *LISTA DE REPOSIÇÃO DE ESTOQUE — ${companyTitle.toUpperCase()}*`,
+      `📅 Emitida em: ${todayBR}`,
+      '',
+    ];
+
+    targetList.forEach((st, idx) => {
+      const uLbl = UNIT_LABELS[st.unit] || st.unit;
+      const isDec = st.unit === 'm2' || st.unit === 'm' || st.unit === 'litro';
+      const currFmt = Number(st.current_qty || 0).toFixed(isDec ? 2 : 0);
+      const minFmt = Number(st.effective_min_qty ?? st.min_qty ?? 0).toFixed(isDec ? 2 : 0);
+      const buyFmt = Number(st.suggestedBuy || 1).toFixed(isDec ? 2 : 0);
+      const statusTag =
+        st.stock_status === 'out' || Number(st.current_qty) <= 0
+          ? '🔴 EM FALTA'
+          : st.stock_status === 'low'
+            ? '🟡 ESTOQUE BAIXO'
+            : '🟠 PREVENTIVO';
+      lines.push(
+        `${idx + 1}. *${st.name}* (${statusTag})`,
+        `   • Saldo atual: ${currFmt} ${uLbl} (Mín: ${minFmt} ${uLbl})`,
+        `   • Comprar sugerido: *+${buyFmt} ${uLbl}*${st.supplier ? ` | Fornecedor: ${st.supplier}` : ''}`
+      );
+    });
+
+    if (metrics.estimatedRestockCost > 0) {
+      lines.push('', `💰 *Estimativa Total:* ${formatBRL(metrics.estimatedRestockCost)}`);
+    }
+    return lines.join('\n');
+  };
+
+  const handleCopyPurchaseList = async () => {
+    const txt = buildPurchaseListText();
+    if (!txt) {
+      await alertDialog({
+        title: 'Estoque em Dia',
+        message: 'Não há nenhum insumo em falta, estoque baixo ou atenção preventiva no momento.',
+        variant: 'info',
+      });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(txt);
+      await alertDialog({
+        title: 'Lista de Compras Copiada!',
+        message: 'A lista de reposição com quantidades sugeridas foi copiada para a área de transferência.',
+        variant: 'info',
+      });
+    } catch {
+      await alertDialog({
+        title: 'Lista de Reposição',
+        message: txt,
+        variant: 'info',
+      });
+    }
+  };
+
+  const handleSharePurchaseListWhatsApp = async () => {
+    const txt = buildPurchaseListText();
+    if (!txt) {
+      await alertDialog({
+        title: 'Estoque em Dia',
+        message: 'Não há nenhum insumo precisando de reposição no momento.',
+        variant: 'info',
+      });
+      return;
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank');
+  };
+
+  const restockDisplayList = useMemo(() => {
+    let base = [];
+    if (restockFilter === 'NEEDED') {
+      base = metrics.alertItems;
+    } else if (restockFilter === 'PREVENTIVE') {
+      base = metrics.preventiveItems;
+    } else {
+      base = (stock || []).map((st) => {
+        const foundAlert = metrics.alertItems.find((a) => String(a.id) === String(st.id));
+        if (foundAlert) return foundAlert;
+        const foundPrev = metrics.preventiveItems.find((p) => String(p.id) === String(st.id));
+        if (foundPrev) return foundPrev;
+        const minQ = Number(st.effective_min_qty ?? st.min_qty) || 0;
+        const curr = Number(st.current_qty) || 0;
+        const suggestedBuy = Math.max(0, minQ * 2 - curr);
+        return { ...st, suggestedBuy, suggestedCost: suggestedBuy * (Number(st.unit_cost) || 0) };
+      });
+    }
+    if (!search.trim()) return base;
+    const q = search.toLowerCase();
+    return base.filter(
+      (st) =>
+        String(st.name || '').toLowerCase().includes(q) ||
+        String(st.category || '').toLowerCase().includes(q) ||
+        String(st.supplier || '').toLowerCase().includes(q)
+    );
+  }, [restockFilter, metrics.alertItems, metrics.preventiveItems, stock, search]);
+
   return (
     <div className="mp-warehouse-wrap">
-      {/* BANNER DE ALERTA DE ESTOQUE BAIXO / EM FALTA PARA GESTORES & ADMINISTRADORES */}
+      {isRestockMode ? (
+        <>
+          {/* KPIs FOCADOS NA CENTRAL DE ALERTAS & REPOSIÇÃO */}
+          <div className="mp-wh-kpi-grid mp-kpi-grid-hero">
+            <div
+              className={`mp-kpi-card mp-kpi-hero-card tone-red ${metrics.outCount > 0 ? 'has-live-alert' : ''} ${restockFilter === 'NEEDED' && metrics.outCount > 0 ? 'is-active-filter' : ''}`}
+              onClick={() => setRestockFilter('NEEDED')}
+            >
+              <div className="mp-kpi-hero-top">
+                <span className="mp-kpi-hero-title">Em Falta / Esgotados</span>
+                <span className="mp-kpi-hero-icon">
+                  <XCircle size={21} />
+                </span>
+              </div>
+              <div className="mp-kpi-hero-value">{metrics.outCount}</div>
+              <div className="mp-kpi-hero-sub">
+                <span>
+                  {metrics.outCount > 0 ? '🚨 Compra imediata necessária' : '✅ Nenhum insumo zerado'}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className={`mp-kpi-card mp-kpi-hero-card tone-amber ${metrics.lowCount > 0 ? 'has-live-alert' : ''} ${restockFilter === 'NEEDED' ? 'is-active-filter' : ''}`}
+              onClick={() => setRestockFilter('NEEDED')}
+            >
+              <div className="mp-kpi-hero-top">
+                <span className="mp-kpi-hero-title">Estoque Baixo (Alerta)</span>
+                <span className="mp-kpi-hero-icon">
+                  <AlertTriangle size={21} />
+                </span>
+              </div>
+              <div className="mp-kpi-hero-value">{metrics.lowCount}</div>
+              <div className="mp-kpi-hero-sub">
+                <span>
+                  {metrics.lowCount > 0 ? '⚠️ Atingiu o limite mínimo' : 'Nenhum insumo em estoque baixo'}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className={`mp-kpi-card mp-kpi-hero-card tone-cyan ${restockFilter === 'PREVENTIVE' ? 'is-active-filter' : ''}`}
+              onClick={() => setRestockFilter('PREVENTIVE')}
+              title="Insumos com saldo entre 100% e 150% do limite mínimo (atenção preventiva)"
+            >
+              <div className="mp-kpi-hero-top">
+                <span className="mp-kpi-hero-title">Atenção Preventiva</span>
+                <span className="mp-kpi-hero-icon">
+                  <Bell size={21} />
+                </span>
+              </div>
+              <div className="mp-kpi-hero-value">{metrics.preventiveCount}</div>
+              <div className="mp-kpi-hero-sub">
+                <span>
+                  {metrics.preventiveCount > 0
+                    ? 'Próximos de atingir o estoque mínimo'
+                    : 'Todos os demais com folga saudável'}
+                </span>
+              </div>
+            </div>
+
+            <div
+              className="mp-kpi-card mp-kpi-hero-card tone-cmyk-emerald"
+              onClick={() => setRestockFilter('ALL')}
+            >
+              <div className="mp-kpi-hero-top">
+                <span className="mp-kpi-hero-title">Estimativa p/ Reposição</span>
+                <span className="mp-kpi-hero-icon">
+                  <DollarSign size={21} />
+                </span>
+              </div>
+              <div className="mp-kpi-hero-value is-currency">
+                {formatBRL(metrics.estimatedRestockCost)}
+              </div>
+              <div className="mp-kpi-hero-sub">
+                <span>Custo estimado p/ recompor estoque ideal</span>
+              </div>
+            </div>
+          </div>
+
+          {/* CABEÇALHO DA CENTRAL DE REPOSIÇÃO & LISTA DE COMPRAS */}
+          <div className="mp-section-intro" style={{ marginTop: '12px' }}>
+            <div>
+              <h3>Central de Alertas &amp; Lista de Reposição</h3>
+              <p>
+                Acompanhe os insumos abaixo do mínimo, gere a lista automática de compra com quantidades sugeridas e registre entradas rapidamente.
+              </p>
+            </div>
+
+            <div className="mp-restock-actions-row">
+              <button
+                type="button"
+                className="mp-restock-btn-secondary"
+                onClick={handleCopyPurchaseList}
+                title="Copiar lista de compras formatada"
+              >
+                <Copy size={15} /> Copiar Lista
+              </button>
+              <button
+                type="button"
+                className="mp-restock-btn-wa"
+                onClick={handleSharePurchaseListWhatsApp}
+                title="Enviar lista de compras para o fornecedor ou comprador via WhatsApp"
+              >
+                <Share2 size={15} /> Enviar Lista (WhatsApp)
+              </button>
+            </div>
+          </div>
+
+          <div className="mp-wh-toolbar">
+            <div className="mp-search-box" style={{ flex: '1 1 260px' }}>
+              <Search size={15} />
+              <input
+                type="text"
+                placeholder="Buscar insumo em alerta, categoria ou fornecedor..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button type="button" className="mp-clear-search" onClick={() => setSearch('')}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="mp-wh-view-pills">
+              <button
+                type="button"
+                className={`mp-chip mp-chip-urgent ${restockFilter === 'NEEDED' ? 'active' : ''}`}
+                onClick={() => setRestockFilter('NEEDED')}
+              >
+                🚨 Precisam de Compra ({metrics.alertCount})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip ${restockFilter === 'PREVENTIVE' ? 'active' : ''}`}
+                onClick={() => setRestockFilter('PREVENTIVE')}
+              >
+                🟠 Atenção Preventiva ({metrics.preventiveCount})
+              </button>
+              <button
+                type="button"
+                className={`mp-chip ${restockFilter === 'ALL' ? 'active' : ''}`}
+                onClick={() => setRestockFilter('ALL')}
+              >
+                📋 Todos os Insumos ({metrics.totalItems})
+              </button>
+            </div>
+          </div>
+
+          {restockFilter === 'NEEDED' && metrics.alertCount === 0 && !search.trim() ? (
+            <div className="mp-restock-healthy-card">
+              <div className="mp-restock-healthy-icon">
+                <CheckCircle size={32} />
+              </div>
+              <div className="mp-restock-healthy-text">
+                <h4>Estoque 100% Abastecido — Nenhum Alerta Ativo!</h4>
+                <p>
+                  Todos os <strong>{metrics.totalItems} insumo(s)</strong> do almoxarifado estão acima da quantidade mínima configurada.
+                  Assim que uma venda aprovada reduzir qualquer item até o limite mínimo, o alerta aparecerá automaticamente aqui e no sino de notificações.
+                </p>
+              </div>
+              <div className="mp-restock-healthy-btns">
+                {metrics.preventiveCount > 0 && (
+                  <button
+                    type="button"
+                    className="mp-restock-btn-secondary"
+                    onClick={() => setRestockFilter('PREVENTIVE')}
+                  >
+                    Ver {metrics.preventiveCount} em Atenção Preventiva
+                  </button>
+                )}
+                {onSwitchToWarehouse && (
+                  <button
+                    type="button"
+                    className="mp-restock-btn-secondary"
+                    onClick={onSwitchToWarehouse}
+                  >
+                    Ajustar Limites Mínimos
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="mp-table-responsive">
+              <table className="mp-table">
+                <thead>
+                  <tr>
+                    <th>Insumo &amp; Fornecedor</th>
+                    <th>Produtos Vinculados</th>
+                    <th>Saldo Atual</th>
+                    <th>Mínimo Configurado</th>
+                    <th>Sugestão de Compra</th>
+                    <th>Custo Estimado</th>
+                    <th>Situação</th>
+                    {isManagerOrAdmin && <th style={{ textAlign: 'right' }}>Reposição Rápida</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {restockDisplayList.length === 0 ? (
+                    <tr>
+                      <td colSpan={isManagerOrAdmin ? 8 : 7} style={{ textAlign: 'center', padding: '2rem', opacity: 0.65 }}>
+                        Nenhum insumo encontrado neste filtro.
+                      </td>
+                    </tr>
+                  ) : (
+                    restockDisplayList.map((st) => {
+                      const uLbl = UNIT_LABELS[st.unit] || st.unit;
+                      const isDec = st.unit === 'm2' || st.unit === 'm' || st.unit === 'litro';
+                      const currFmt = Number(st.current_qty || 0).toFixed(isDec ? 2 : 0);
+                      const minFmt = Number(st.effective_min_qty ?? st.min_qty ?? 0).toFixed(isDec ? 2 : 0);
+                      const buyFmt = Number(st.suggestedBuy || 0).toFixed(isDec ? 2 : 0);
+                      const linkedCats = linkedCatalogByStockId.get(String(st.id)) || [];
+
+                      return (
+                        <tr
+                          key={st.id}
+                          className={
+                            st.stock_status === 'out'
+                              ? 'mp-wh-row-out'
+                              : st.stock_status === 'low'
+                                ? 'mp-wh-row-low'
+                                : ''
+                          }
+                        >
+                          <td>
+                            <div className="mp-catalog-item-cell">
+                              <strong className="mp-catalog-item-title">{st.name}</strong>
+                              <span className="mp-catalog-item-desc">
+                                {st.category}
+                                {st.supplier ? ` • Fornecedor: ${st.supplier}` : ' • Fornecedor não informado'}
+                              </span>
+                            </div>
+                          </td>
+
+                          <td>
+                            {linkedCats.length > 0 ? (
+                              <div className="mp-wh-linked-pills">
+                                {linkedCats.slice(0, 2).map((c) => (
+                                  <span key={c.id} className="mp-wh-linked-pill" title={c.name}>
+                                    {c.name}
+                                  </span>
+                                ))}
+                                {linkedCats.length > 2 && (
+                                  <span className="mp-wh-linked-pill is-more">+{linkedCats.length - 2}</span>
+                                )}
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: '0.76rem', opacity: 0.55 }}>Sem vínculo</span>
+                            )}
+                          </td>
+
+                          <td>
+                            <strong
+                              className={`mp-wh-balance-num ${
+                                st.stock_status === 'out'
+                                  ? 'is-out'
+                                  : st.stock_status === 'low'
+                                    ? 'is-low'
+                                    : 'is-ok'
+                              }`}
+                            >
+                              {currFmt} {uLbl}
+                            </strong>
+                          </td>
+
+                          <td>
+                            <span
+                              className="mp-wh-min-badge"
+                              onClick={() => isManagerOrAdmin && handleOpenEditStock(st)}
+                              style={{ cursor: isManagerOrAdmin ? 'pointer' : 'default' }}
+                              title={isManagerOrAdmin ? 'Clique para ajustar o estoque mínimo' : ''}
+                            >
+                              🔔 Mín: <strong>{minFmt} {uLbl}</strong>
+                            </span>
+                          </td>
+
+                          <td>
+                            {Number(st.suggestedBuy) > 0 ? (
+                              <span className="mp-restock-suggest-pill">
+                                +{buyFmt} {uLbl}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '0.76rem', opacity: 0.6 }}>Abastecido</span>
+                            )}
+                          </td>
+
+                          <td>
+                            {Number(st.suggestedCost) > 0 ? (
+                              <strong>{formatBRL(st.suggestedCost)}</strong>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+
+                          <td>
+                            {st.stock_status === 'out' ? (
+                              <span className="mp-wh-status-pill is-out">🔴 Em Falta</span>
+                            ) : st.stock_status === 'low' ? (
+                              <span className="mp-wh-status-pill is-low">🟡 Estoque Baixo</span>
+                            ) : st.isPreventive ? (
+                              <span className="mp-wh-status-pill is-low">🟠 Preventivo</span>
+                            ) : (
+                              <span className="mp-wh-status-pill is-ok">🟢 Regular</span>
+                            )}
+                          </td>
+
+                          {isManagerOrAdmin && (
+                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <div className="mp-actions-cluster" style={{ justifyContent: 'flex-end' }}>
+                                <button
+                                  type="button"
+                                  className="mp-wh-btn-entry"
+                                  onClick={() => {
+                                    setAdjustModal({ item: st, mode: 'entry' });
+                                    const sug = Number(st.suggestedBuy) || 0;
+                                    setAdjustForm({
+                                      quantity: sug > 0 ? sug : 0,
+                                      total_cost: sug > 0 && Number(st.unit_cost) > 0 ? Number((sug * Number(st.unit_cost)).toFixed(2)) : 0,
+                                      supplier: st.supplier || '',
+                                      invoice_code: '',
+                                      notes: 'Reposição via Central de Alertas',
+                                      record_purchase: true,
+                                    });
+                                  }}
+                                  title="Registrar entrada já preenchida com a quantidade sugerida"
+                                >
+                                  <ArrowUpCircle size={14} /> + Repor Agora
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mp-btn-icon"
+                                  onClick={() => handleOpenEditStock(st)}
+                                  title="Editar estoque mínimo ou fornecedor"
+                                >
+                                  <Edit size={15} />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* BANNER DE ALERTA DE ESTOQUE BAIXO / EM FALTA PARA GESTORES & ADMINISTRADORES */}
       {metrics.alertItems.length > 0 && (
         <div className="mp-wh-alert-banner" role="alert">
           <div className="mp-wh-alert-head">
@@ -697,6 +1191,8 @@ export default function MegaPrintWarehouseSection({
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
 
       {/* MODAL 1: CADASTRAR / EDITAR INSUMO DO ALMOXARIFADO & ESTOQUE MÍNIMO */}

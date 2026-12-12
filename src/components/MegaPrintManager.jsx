@@ -2154,8 +2154,8 @@ export default function MegaPrintManager({
         </div>
       </div>
 
-      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI e Almoxarifado) */}
-      {activeSubTab === 'reports' || activeSubTab === 'stock' || activeSubTab === 'warehouse' ? null : activeSubTab === 'queue' ? (
+      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI, Catálogo, Almoxarifado e Reposição para manter o submenu sempre fixo no topo) */}
+      {activeSubTab === 'reports' || activeSubTab === 'items' || activeSubTab === 'stock' || activeSubTab === 'restock' || activeSubTab === 'warehouse' ? null : activeSubTab === 'queue' ? (
         <div className="mp-kpi-grid mp-kpi-grid-5 mp-kpi-grid-hero">
           <div
             className={`mp-kpi-card mp-kpi-hero-card tone-cyan ${queueFilter === 'ACTIVE' ? 'is-active-filter' : ''}`}
@@ -2356,11 +2356,17 @@ export default function MegaPrintManager({
               <div className="mp-products-dropdown-wrap" style={{ position: 'relative' }} ref={productsMenuRef}>
                 <button
                   type="button"
-                  className={`mp-nav-tab ${activeSubTab === 'items' || activeSubTab === 'stock' ? 'is-active' : ''}`}
+                  className={`mp-nav-tab ${activeSubTab === 'items' || activeSubTab === 'stock' || activeSubTab === 'restock' ? 'is-active' : ''}`}
                   onClick={() => setIsProductsMenuOpen((v) => !v)}
                 >
                   <Layers size={15} />
-                  <span>{activeSubTab === 'stock' ? 'Produtos • Almoxarifado' : 'Produtos & Serviços'}</span>
+                  <span>
+                    {activeSubTab === 'stock'
+                      ? 'Produtos • Almoxarifado'
+                      : activeSubTab === 'restock'
+                        ? 'Produtos • Reposição'
+                        : 'Produtos & Serviços'}
+                  </span>
                   <span className={`mp-tab-pill ${lowStockCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
                     {lowStockCount > 0 ? `🚨 ${lowStockCount}` : items.length}
                   </span>
@@ -2397,8 +2403,29 @@ export default function MegaPrintManager({
                         <strong>Almoxarifado &amp; Estoque</strong>
                         <small>Insumos, canecas, lonas, entradas e estoque mínimo ({stock.length})</small>
                       </div>
-                      {lowStockCount > 0 && (
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`mp-psub-item ${activeSubTab === 'restock' ? 'active' : ''}`}
+                      onClick={() => {
+                        setActiveSubTab('restock');
+                        setIsProductsMenuOpen(false);
+                      }}
+                    >
+                      <AlertTriangle size={15} style={{ color: lowStockCount > 0 ? '#f87171' : '#34d399', flexShrink: 0 }} />
+                      <div>
+                        <strong>Alertas &amp; Lista de Reposição</strong>
+                        <small>
+                          {lowStockCount > 0
+                            ? `${lowStockCount} insumo(s) abaixo do mínimo p/ comprar`
+                            : 'Lista de compras, prevenção e estoque 100% em dia'}
+                        </small>
+                      </div>
+                      {lowStockCount > 0 ? (
                         <span className="mp-psub-alert-badge">🚨 {lowStockCount}</span>
+                      ) : (
+                        <span className="mp-psub-ok-badge">Em dia</span>
                       )}
                     </button>
                   </div>
@@ -4203,9 +4230,9 @@ export default function MegaPrintManager({
       )}
 
       {/* ============================================================== */}
-      {/* SUBMENU INTERNO: CATÁLOGO DE PRODUTOS & SERVIÇOS vs ALMOXARIFADO */}
+      {/* SUBMENU INTERNO SEMPRE NO TOPO: CATÁLOGO vs ALMOXARIFADO vs REPOSIÇÃO */}
       {/* ============================================================== */}
-      {(activeSubTab === 'items' || activeSubTab === 'stock') && (
+      {(activeSubTab === 'items' || activeSubTab === 'stock' || activeSubTab === 'restock') && (
         <div className="mp-products-subnav-bar">
           <button
             type="button"
@@ -4224,20 +4251,32 @@ export default function MegaPrintManager({
           >
             <Package size={15} />
             <span>Almoxarifado &amp; Estoque de Insumos</span>
-            <span className={`mp-subnav-count ${lowStockCount > 0 ? 'is-alert' : ''}`}>
-              {lowStockCount > 0 ? `🚨 ${lowStockCount} alerta(s)` : stock.length}
+            <span className="mp-subnav-count">{stock.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`mp-subnav-pill is-restock ${activeSubTab === 'restock' ? 'active' : ''} ${lowStockCount > 0 ? 'has-live-alerts' : ''}`}
+            onClick={() => setActiveSubTab('restock')}
+          >
+            <AlertTriangle size={15} />
+            <span>Alertas &amp; Reposição</span>
+            <span className={`mp-subnav-count ${lowStockCount > 0 ? 'is-alert' : 'is-ok'}`}>
+              {lowStockCount > 0 ? `🚨 ${lowStockCount} p/ repor` : 'Em dia'}
             </span>
           </button>
         </div>
       )}
 
-      {activeSubTab === 'stock' && (
+      {(activeSubTab === 'stock' || activeSubTab === 'restock') && (
         <MegaPrintWarehouseSection
           company={activeCompany}
           stock={stock}
           stockMovements={stockMovements}
           items={items}
           isManagerOrAdmin={isManagerOrAdmin}
+          sectionMode={activeSubTab === 'restock' ? 'restock' : 'warehouse'}
+          onSwitchToWarehouse={() => setActiveSubTab('stock')}
           onRefresh={() => loadData(activeCompany)}
         />
       )}

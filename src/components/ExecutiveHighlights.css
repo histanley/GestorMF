@@ -4975,3 +4975,208 @@ body.light-theme .mp-qcard-collapsed-items,
 [data-theme="light"] .mp-qcard-collapsed-items {
   color: #334155;
 }
+
+/* ============================================================================
+ * SUBMENU FIXO NO TOPO & CENTRAL DE ALERTAS E LISTA DE REPOSIÇÃO (ALMOXARIFADO)
+ * ============================================================================ */
+.mp-subnav-pill.is-restock.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.16));
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #ffffff;
+}
+
+.mp-subnav-pill.is-restock.has-live-alerts {
+  color: #fca5a5;
+}
+
+.mp-subnav-pill.is-restock.has-live-alerts.active {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.26), rgba(245, 158, 11, 0.18));
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #ffffff;
+}
+
+.mp-subnav-count.is-ok,
+.mp-psub-ok-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+
+.mp-psub-ok-badge {
+  margin-left: auto;
+}
+
+.mp-restock-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-restock-btn-secondary,
+.mp-restock-btn-wa {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 0.81rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.mp-restock-btn-secondary {
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+.mp-restock-btn-secondary:hover {
+  background: rgba(51, 65, 85, 0.92);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #ffffff;
+}
+
+.mp-restock-btn-wa {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.28));
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
+
+.mp-restock-btn-wa:hover {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: #6ee7b7;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.mp-restock-healthy-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(15, 23, 42, 0.72));
+  border: 1px solid rgba(52, 211, 153, 0.32);
+}
+
+.mp-restock-healthy-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #34d399;
+  flex-shrink: 0;
+}
+
+.mp-restock-healthy-text {
+  flex: 1;
+  min-width: 240px;
+}
+
+.mp-restock-healthy-text h4 {
+  margin: 0 0 4px;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #ecfdf5;
+}
+
+.mp-restock-healthy-text p {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: #94a3b8;
+}
+
+.mp-restock-healthy-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-restock-suggest-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  font-size: 0.77rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Modo Claro */
+body.light-theme .mp-subnav-pill.is-restock.active,
+[data-theme="light"] .mp-subnav-pill.is-restock.active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+body.light-theme .mp-subnav-pill.is-restock.has-live-alerts.active,
+[data-theme="light"] .mp-subnav-pill.is-restock.has-live-alerts.active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+body.light-theme .mp-subnav-count.is-ok,
+[data-theme="light"] .mp-subnav-count.is-ok,
+body.light-theme .mp-psub-ok-badge,
+[data-theme="light"] .mp-psub-ok-badge {
+  background: #d1fae5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+body.light-theme .mp-restock-btn-secondary,
+[data-theme="light"] .mp-restock-btn-secondary {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body.light-theme .mp-restock-btn-wa,
+[data-theme="light"] .mp-restock-btn-wa {
+  background: #ecfdf5;
+  border-color: #34d399;
+  color: #047857;
+}
+
+body.light-theme .mp-restock-healthy-card,
+[data-theme="light"] .mp-restock-healthy-card {
+  background: linear-gradient(135deg, #ecfdf5, #ffffff);
+  border-color: #6ee7b7;
+}
+
+body.light-theme .mp-restock-healthy-text h4,
+[data-theme="light"] .mp-restock-healthy-text h4 {
+  color: #065f46;
+}
+
+body.light-theme .mp-restock-healthy-text p,
+[data-theme="light"] .mp-restock-healthy-text p {
+  color: #334155;
+}
+
+body.light-theme .mp-restock-suggest-pill,
+[data-theme="light"] .mp-restock-suggest-pill {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
