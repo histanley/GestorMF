@@ -1531,3 +1531,489 @@ body.light-theme .ac-kcard-btn-reopen-discreet:hover,
   border-color: #fca5a5 !important;
   color: #dc2626 !important;
 }
+
+/* ============================================================================
+   7. VISÃO EM LISTA / TABELA EXECUTIVA DE PÓS-PRODUÇÃO V2
+      Alinhamento matemático, cards de editores com avatar, endereço limpo e ações
+   ============================================================================ */
+.ac-pp-table-wrap.ac-pp-table-wrap-v2 {
+  position: relative;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, rgba(14, 22, 40, 0.92) 0%, rgba(10, 16, 30, 0.94) 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+  box-shadow: 0 14px 36px rgba(2, 6, 23, 0.42) !important;
+  overflow-x: auto;
+}
+
+.ac-pp-table.ac-pp-table-v2 {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+}
+
+.ac-pp-table.ac-pp-table-v2 thead th {
+  padding: 13px 16px !important;
+  background: rgba(15, 23, 42, 0.95) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+  font-size: 0.7rem !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #94a3b8 !important;
+  white-space: nowrap;
+}
+
+.ac-pp-table-v2 th.col-w-code { width: 126px; }
+.ac-pp-table-v2 th.col-w-mission { min-width: 220px; }
+.ac-pp-table-v2 th.col-w-date { width: 136px; }
+.ac-pp-table-v2 th.col-w-editors { min-width: 265px; width: 285px; }
+.ac-pp-table-v2 th.col-w-deadline { width: 156px; }
+.ac-pp-table-v2 th.col-w-server { min-width: 230px; width: 270px; }
+.ac-pp-table-v2 th.col-w-actions {
+  width: 210px;
+  text-align: right !important;
+}
+
+.ac-pp-table.ac-pp-table-v2 tbody td {
+  padding: 14px 16px !important;
+  vertical-align: middle !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
+  transition: background 0.16s ease;
+}
+
+.ac-pp-table.ac-pp-table-v2 tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+.ac-pp-table.ac-pp-table-v2 tbody tr:hover td {
+  background: rgba(56, 189, 248, 0.035) !important;
+}
+
+/* 1. Coluna Código & Status */
+.ac-list-code-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ac-list-code-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+  font-size: 0.8rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em;
+}
+
+.ac-list-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.ac-list-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ac-list-status-pill.is-awaiting {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+.ac-list-status-pill.is-done {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+/* 2. Coluna Pauta & Local */
+.ac-list-mission-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ac-pp-table-v2 .ac-pp-row-title {
+  font-size: 0.91rem;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.28;
+  letter-spacing: -0.005em;
+}
+
+.ac-list-loc-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.ac-list-loc-line svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 3. Coluna Data da Pauta */
+.ac-list-date-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.ac-pp-table-v2 .ac-pp-row-date {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-list-time-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+/* 4. Coluna Editores & Entregas (Alinhamento Perfeito com Avatar Circular) */
+.ac-list-editors-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-list-editor-cardlet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.ac-list-editor-avatar {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.28), rgba(139, 92, 246, 0.24));
+  border: 1px solid rgba(165, 180, 252, 0.45);
+  color: #e0e7ff;
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ac-list-editor-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ac-list-editor-name {
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-list-editor-time {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.ac-list-deliv-pill {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  font-size: 0.67rem !important;
+  font-weight: 800 !important;
+  white-space: nowrap;
+}
+
+/* 5. Coluna Prazo de Entrega */
+.ac-list-deadline-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ac-list-deadline-date {
+  font-size: 0.81rem;
+  font-weight: 800;
+  color: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-list-deadline-date small {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+/* 6. Coluna Servidor / Pasta (Mais Larga e Legível) */
+.ac-list-server-capsule {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  max-width: 280px;
+  min-width: 0;
+}
+
+.ac-list-server-icon {
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+.ac-list-server-path {
+  flex: 1;
+  min-width: 0;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #7dd3fc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-list-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: rgba(14, 165, 233, 0.16);
+  color: #bae6fd;
+  font-size: 0.69rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.ac-list-copy-btn:hover {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.ac-list-copy-btn.is-copied {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
+
+/* 7. Coluna Ações de Decisão (Alinhada à Direita com Alturas Uniformes 32px) */
+.ac-list-actions-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.ac-list-btn-approve {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: all 0.16s ease;
+}
+
+.ac-list-btn-approve:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+  box-shadow: 0 5px 14px rgba(16, 185, 129, 0.36);
+}
+
+.ac-list-btn-reject {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(248, 113, 113, 0.36);
+  background: rgba(239, 68, 68, 0.11);
+  color: #fca5a5;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ac-list-btn-reject:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.ac-list-btn-audit {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.ac-list-btn-audit:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.16);
+  color: #7dd3fc;
+  transform: translateY(-1px);
+}
+
+.ac-list-muted-empty {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-style: italic;
+}
+
+/* --- TEMA CLARO PARA A TABELA V2 --- */
+body.light-theme .ac-pp-table-wrap.ac-pp-table-wrap-v2,
+[data-theme="light"] .ac-pp-table-wrap.ac-pp-table-wrap-v2 {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06) !important;
+}
+
+body.light-theme .ac-pp-table.ac-pp-table-v2 thead th,
+[data-theme="light"] .ac-pp-table.ac-pp-table-v2 thead th {
+  background: #f8fafc !important;
+  border-bottom-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+body.light-theme .ac-pp-table.ac-pp-table-v2 tbody td,
+[data-theme="light"] .ac-pp-table.ac-pp-table-v2 tbody td {
+  border-bottom-color: #f1f5f9 !important;
+}
+
+body.light-theme .ac-pp-table-v2 .ac-pp-row-title,
+[data-theme="light"] .ac-pp-table-v2 .ac-pp-row-title,
+body.light-theme .ac-list-deadline-date,
+[data-theme="light"] .ac-list-deadline-date {
+  color: #0f172a;
+}
+
+body.light-theme .ac-list-editor-cardlet,
+[data-theme="light"] .ac-list-editor-cardlet {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .ac-list-editor-avatar,
+[data-theme="light"] .ac-list-editor-avatar {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+}
+
+body.light-theme .ac-list-editor-name,
+[data-theme="light"] .ac-list-editor-name {
+  color: #1e293b;
+}
+
+body.light-theme .ac-list-status-pill.is-awaiting,
+[data-theme="light"] .ac-list-status-pill.is-awaiting {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+body.light-theme .ac-list-status-pill.is-done,
+[data-theme="light"] .ac-list-status-pill.is-done {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+body.light-theme .ac-list-server-capsule,
+[data-theme="light"] .ac-list-server-capsule {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+body.light-theme .ac-list-server-path,
+[data-theme="light"] .ac-list-server-path {
+  color: #0369a1;
+}
+
+body.light-theme .ac-list-copy-btn,
+[data-theme="light"] .ac-list-copy-btn {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+body.light-theme .ac-list-btn-reject,
+[data-theme="light"] .ac-list-btn-reject {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+body.light-theme .ac-list-btn-audit,
+[data-theme="light"] .ac-list-btn-audit {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}

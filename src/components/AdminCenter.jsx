@@ -75,6 +75,36 @@ function formatDateBR(dateStr) {
   return dateStr;
 }
 
+function getPersonInitials(name) {
+  const parts = String(name || 'ED').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'ED';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function stripRawGpsFromLocation(locStr) {
+  if (!locStr) return 'Local não definido';
+  return String(locStr)
+    .replace(/\s*\(GPS:\s*[-0-9.,\s]+\)/gi, '')
+    .trim() || 'Local não definido';
+}
+
+function formatSmartServerPath(pathStr, maxLen = 34) {
+  if (!pathStr) return '';
+  const str = String(pathStr).trim();
+  if (str.length <= maxLen) return str;
+  const sep = str.includes('\\') ? '\\' : '/';
+  const segments = str.split(/[\\/]+/).filter(Boolean);
+  if (segments.length >= 3) {
+    const head = str.startsWith('\\\\') ? `\\\\${segments[0]}` : segments[0];
+    const tail = segments.slice(-2).join(sep);
+    const candidate = `${head}${sep}...${sep}${tail}`;
+    if (candidate.length <= maxLen + 6) return candidate;
+    return `${head}${sep}...${sep}${segments[segments.length - 1]}`;
+  }
+  return `${str.slice(0, 14)}...${str.slice(-16)}`;
+}
+
 function formatBRL(value) {
   return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -1756,7 +1786,10 @@ export default function AdminCenter({
                               {mission.departureTime ? ` (${mission.departureTime})` : ''}
                             </span>
                             <span>
-                              <MapPin size={12} className="text-amber" /> {mission.locationName || mission.address || 'Local não definido'}
+                              <MapPin size={12} className="text-amber" />{' '}
+                              <span title={mission.locationName || mission.address || ''}>
+                                {stripRawGpsFromLocation(mission.locationName || mission.address)}
+                              </span>
                             </span>
                           </div>
                         </div>
@@ -1774,12 +1807,12 @@ export default function AdminCenter({
                                 return (
                                   <div key={ed.id} className="aphl-editor-item">
                                     <div className="aphl-editor-name-row">
-                                      <div className="ac-pp-avatar-circle" style={{ width: '20px', height: '20px', fontSize: '0.62rem' }}>
-                                        {ed.name.slice(0, 2).toUpperCase()}
+                                      <div className="ac-list-editor-avatar">
+                                        {getPersonInitials(ed.name)}
                                       </div>
                                       <strong>{ed.name}</strong>
                                       <span className={`aphl-ed-badge ${isDone ? 'done' : 'pending'}`}>
-                                        {isDone ? '✅ Entregou' : '⏳ Pendente'}
+                                        {isDone ? '✓ Entregou' : '⏳ Pendente'}
                                       </span>
                                     </div>
                                     {delivStr && (
@@ -1886,19 +1919,19 @@ export default function AdminCenter({
               </div>
             ) : ppViewMode === 'list' ? (
               /* ============================================================ */
-              /* VISUALIZAÇÃO EM LISTA / TABELA EXECUTIVA                      */
+              /* VISUALIZAÇÃO EM LISTA / TABELA EXECUTIVA ALINHADA V2         */
               /* ============================================================ */
-              <div className="ac-pp-table-wrap">
-                <table className="ac-pp-table">
+              <div className="ac-pp-table-wrap ac-pp-table-wrap-v2">
+                <table className="ac-pp-table ac-pp-table-v2">
                   <thead>
                     <tr>
-                      <th style={{ width: '100px', whiteSpace: 'nowrap' }}>Código &amp; Status</th>
-                      <th style={{ minWidth: '140px' }}>Pauta &amp; Local</th>
-                      <th style={{ width: '110px', whiteSpace: 'nowrap' }}>Data da Pauta</th>
-                      <th style={{ minWidth: '170px' }}>Editores &amp; Entregas</th>
-                      <th style={{ width: '145px', whiteSpace: 'nowrap' }}>Prazo de Entrega</th>
-                      <th style={{ maxWidth: '190px' }}>Servidor / Pasta</th>
-                      <th style={{ width: '140px', textAlign: 'center', whiteSpace: 'nowrap' }}>Ações de Decisão</th>
+                      <th className="col-w-code">Código &amp; Status</th>
+                      <th className="col-w-mission">Pauta &amp; Local</th>
+                      <th className="col-w-date">Data da Pauta</th>
+                      <th className="col-w-editors">Editores &amp; Entregas</th>
+                      <th className="col-w-deadline">Prazo de Entrega</th>
+                      <th className="col-w-server">Servidor / Pasta</th>
+                      <th className="col-w-actions">Ações de Decisão</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1919,46 +1952,53 @@ export default function AdminCenter({
                         .map((ed) => deliverySummary.deliveryMap[String(ed.id)]?.serverFilePath)
                         .find(Boolean);
                       const serverPath = mission.serverFilePath || firstEditorWithPath || lastConcludeEvent?.serverFilePath || null;
+                      const rawLocation = mission.locationName || mission.address || 'Local não definido';
+                      const cleanLocation = stripRawGpsFromLocation(rawLocation);
 
                       return (
-                        <tr key={mission.id}>
-                          {/* Código & Status */}
-                          <td>
-                            <div className="ac-pp-code-box">
-                              <span className="ac-rc-code">#{mCode}</span>
-                              <span className="ac-status-badge-pending">
+                        <tr key={mission.id} className="ac-pp-tr-v2">
+                          {/* 1. Código & Status */}
+                          <td className="td-code-status">
+                            <div className="ac-list-code-stack">
+                              <span className="ac-rc-code ac-list-code-tag">#{mCode}</span>
+                              <span className={`ac-list-status-pill ${isPending ? 'is-awaiting' : 'is-done'}`}>
+                                <span className="ac-list-status-dot" />
                                 {isPending ? 'Aguardando' : 'Finalizada'}
                               </span>
                             </div>
                           </td>
 
-                          {/* Pauta & Local */}
-                          <td>
-                            <strong className="ac-pp-row-title">{mission.description}</strong>
-                            <div className="ac-pp-row-sub">
-                              <MapPin size={12} className="text-amber" />
-                              <span>{mission.locationName || mission.address || 'Local não definido'}</span>
-                            </div>
-                          </td>
-
-                          {/* Data da Pauta */}
-                          <td>
-                            <div className="ac-pp-row-date">
-                              <Calendar size={13} className="text-amber" />
-                              <span>{formatDateBR(mission.date)}</span>
-                            </div>
-                            {mission.departureTime && (
-                              <div className="ac-pp-row-sub" style={{ fontSize: '0.7rem' }}>
-                                <Clock size={11} className="text-cyan" />
-                                <span>Saída: {mission.departureTime}</span>
+                          {/* 2. Pauta & Local */}
+                          <td className="td-mission-info">
+                            <div className="ac-list-mission-stack">
+                              <strong className="ac-pp-row-title">{mission.description}</strong>
+                              <div className="ac-list-loc-line" title={rawLocation}>
+                                <MapPin size={12} className="text-amber" />
+                                <span>{cleanLocation}</span>
                               </div>
-                            )}
+                            </div>
                           </td>
 
-                          {/* Editores & Entregas */}
-                          <td>
+                          {/* 3. Data da Pauta */}
+                          <td className="td-mission-date">
+                            <div className="ac-list-date-stack">
+                              <div className="ac-pp-row-date">
+                                <Calendar size={13} className="text-amber" />
+                                <span>{formatDateBR(mission.date)}</span>
+                              </div>
+                              {mission.departureTime && (
+                                <div className="ac-list-time-sub">
+                                  <Clock size={11} className="text-cyan" />
+                                  <span>Saída às {mission.departureTime}</span>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* 4. Editores & Entregas */}
+                          <td className="td-editors">
                             {assignedEditors.length > 0 ? (
-                              <div className="ac-pp-row-editors-list">
+                              <div className="ac-list-editors-stack">
                                 {assignedEditors.map((ed) => {
                                   const edDeliv = deliverySummary.deliveryMap[String(ed.id)];
                                   const isDone = edDeliv && edDeliv.status === 'delivered';
@@ -1966,61 +2006,63 @@ export default function AdminCenter({
                                     ? formatDeliveryDateTimeBR(edDeliv.deliveredAt)
                                     : '';
                                   return (
-                                    <div key={ed.id} className="ac-pp-row-editor-item">
-                                      <div className="ac-pp-avatar-circle" style={{ width: '18px', height: '18px', fontSize: '0.6rem' }}>
-                                        {ed.name.slice(0, 2).toUpperCase()}
+                                    <div key={ed.id} className="ac-list-editor-cardlet">
+                                      <div className="ac-list-editor-avatar">
+                                        {getPersonInitials(ed.name)}
                                       </div>
-                                      <span className="ac-editor-name">{ed.name}</span>
-                                      <span className={`ac-deliv-badge ${isDone ? 'done' : 'pending'}`}>
-                                        {isDone ? '✅ Entregue' : '⏳ Pendente'}
+                                      <div className="ac-list-editor-meta">
+                                        <span className="ac-list-editor-name">{ed.name}</span>
+                                        {delivTimeStr && (
+                                          <span className="ac-list-editor-time" title={`Entregue em ${delivTimeStr}`}>
+                                            Entregue {delivTimeStr}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span className={`ac-deliv-badge ac-list-deliv-pill ${isDone ? 'done' : 'pending'}`}>
+                                        {isDone ? '✓ Entregue' : '⏳ Pendente'}
                                       </span>
-                                      {delivTimeStr && (
-                                        <span className="ac-deliv-time" title={`Entregue em ${delivTimeStr}`}>
-                                          ({delivTimeStr})
-                                        </span>
-                                      )}
                                     </div>
                                   );
                                 })}
                               </div>
                             ) : (
-                              <span className="text-muted" style={{ fontSize: '0.78rem' }}>Sem editores vinculados</span>
+                              <span className="ac-list-muted-empty">Sem editores vinculados</span>
                             )}
                           </td>
 
-                          {/* Prazo de Entrega */}
-                          <td className="ac-pp-td-deadline">
+                          {/* 5. Prazo de Entrega */}
+                          <td className="td-deadline">
                             {mission.deliveryDeadlineDate ? (
-                              <div className="ac-pp-deadline-cell">
-                                <div className="ac-pp-deadline-datetime">
-                                  {formatDateBR(mission.deliveryDeadlineDate)} às {mission.deliveryDeadlineTime || '18:00'}
-                                </div>
+                              <div className="ac-list-deadline-stack">
+                                <span className="ac-list-deadline-date">
+                                  {formatDateBR(mission.deliveryDeadlineDate)}{' '}
+                                  <small>às {mission.deliveryDeadlineTime || '18:00'}</small>
+                                </span>
                                 <span className={`ac-deadline-chip ${isOverdue ? 'overdue' : (isDueToday ? 'today' : 'ontime')}`}>
-                                  {isOverdue ? '⚠️ Atrasado' : (isDueToday ? '⏰ Hoje' : '✅ No Prazo')}
+                                  {isOverdue ? '⚠️ Atrasado' : (isDueToday ? '⏰ Hoje' : '✓ No Prazo')}
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>Não estipulado</span>
+                              <span className="ac-list-muted-empty">Não estipulado</span>
                             )}
                           </td>
 
-                          {/* Servidor / Pasta */}
-                          <td>
+                          {/* 6. Servidor / Pasta */}
+                          <td className="td-server">
                             {serverPath ? (
-                              <div className="aphl-server-box">
-                                <code className="aphl-server-code" title={serverPath}>
-                                  {serverPath}
-                                </code>
+                              <div className="ac-list-server-capsule" title={serverPath}>
+                                <HardDrive size={13} className="ac-list-server-icon" />
+                                <code className="ac-list-server-path">{formatSmartServerPath(serverPath)}</code>
                                 <button
                                   type="button"
-                                  className="ac-btn-copy-path"
+                                  className={`ac-list-copy-btn ${copiedPathId === `table-${mission.id}` ? 'is-copied' : ''}`}
                                   onClick={() => handleCopyServerPath(serverPath, `table-${mission.id}`)}
-                                  title="Copiar caminho da pasta no servidor"
+                                  title="Copiar caminho completo da pasta no servidor"
                                 >
                                   {copiedPathId === `table-${mission.id}` ? (
                                     <>
-                                      <Check size={11} className="text-emerald" />
-                                      <span>Copiado!</span>
+                                      <Check size={11} />
+                                      <span>Copiado</span>
                                     </>
                                   ) : (
                                     <>
@@ -2031,26 +2073,26 @@ export default function AdminCenter({
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-muted" style={{ fontSize: '0.76rem' }}>Não informado</span>
+                              <span className="ac-list-muted-empty">Não informado</span>
                             )}
                           </td>
 
-                          {/* Ações de Decisão */}
-                          <td>
-                            <div className="ac-pp-table-actions">
+                          {/* 7. Ações de Decisão */}
+                          <td className="td-actions">
+                            <div className="ac-list-actions-bar">
                               <button
                                 type="button"
-                                className="ac-btn-action-approve-sm"
+                                className="ac-list-btn-approve"
                                 onClick={() => handleApproveEdition(mission)}
                                 title="Aprovar entrega e finalizar pós-produção"
                               >
-                                <Check size={13} />
+                                <Check size={13} strokeWidth={2.6} />
                                 <span>Aprovar</span>
                               </button>
 
                               <button
                                 type="button"
-                                className="ac-btn-action-reject-sm"
+                                className="ac-list-btn-reject"
                                 onClick={() => setReopenModal({
                                   isOpen: true,
                                   mission,
@@ -2061,13 +2103,13 @@ export default function AdminCenter({
                                 })}
                                 title="Rejeitar e solicitar ajustes aos editores"
                               >
-                                <RotateCcw size={13} />
+                                <RotateCcw size={12} />
                                 <span>Rejeitar</span>
                               </button>
 
                               <button
                                 type="button"
-                                className="ac-btn-history-sm"
+                                className="ac-list-btn-audit"
                                 onClick={() => setSelectedHistoryMission(mission)}
                                 title="Auditoria completa da missão"
                               >
