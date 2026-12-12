@@ -293,6 +293,7 @@ export default function MegaPrintManager({
 
   // Modal de Visualização Oficial da Ordem de Serviço (O.S.)
   const [previewServiceOrder, setPreviewServiceOrder] = useState(null);
+  const [returnToServiceOrder, setReturnToServiceOrder] = useState(null);
 
   // Modal de Aprovação de Orçamento -> Ordem de Serviço (com Data de Entrada na Fila & Prazo)
   const [approvingQuote, setApprovingQuote] = useState(null);
@@ -5049,10 +5050,14 @@ export default function MegaPrintManager({
           }
           currentUser={currentUser}
           onViewOriginalQuote={(origQ) => {
+            setReturnToServiceOrder(previewServiceOrder);
             setPreviewServiceOrder(null);
             setPreviewQuote(origQ);
           }}
-          onClose={() => setPreviewServiceOrder(null)}
+          onClose={() => {
+            setReturnToServiceOrder(null);
+            setPreviewServiceOrder(null);
+          }}
         />
       )}
 
@@ -5319,7 +5324,14 @@ export default function MegaPrintManager({
           company={activeCompany}
           quote={previewQuote}
           currentUser={currentUser}
-          onClose={() => setPreviewQuote(null)}
+          returnServiceOrderCode={returnToServiceOrder?.code || null}
+          onClose={() => {
+            setPreviewQuote(null);
+            if (returnToServiceOrder) {
+              setPreviewServiceOrder(returnToServiceOrder);
+              setReturnToServiceOrder(null);
+            }
+          }}
         />
       )}
 

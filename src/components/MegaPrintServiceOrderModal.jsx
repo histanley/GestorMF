@@ -284,42 +284,37 @@ ${itemsText}`;
   };
 
   return (
-    <div className="modal-overlay rental-contract-overlay">
-      <div className="rental-contract-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+      <div className="rental-contract-modal rc-modal-service-order" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior da Ordem de Serviço */}
-        <div className="rc-modal-topbar no-print">
+        <div className="rc-modal-topbar rc-modal-topbar-os no-print">
           <div className="rc-topbar-left">
-            <div className="rc-topbar-brand-badge" style={{ borderColor: 'rgba(14, 165, 233, 0.45)', background: 'rgba(14, 165, 233, 0.14)' }}>
-              <Hammer size={16} style={{ color: '#38bdf8' }} />
-              <span>Ordem de Serviço (O.S.)</span>
+            <div className="rc-topbar-brand-badge rc-os-brand-pill">
+              <Hammer size={15} style={{ color: '#38bdf8' }} />
+              <span>Ordem de Serviço</span>
             </div>
             <span className="rc-topbar-status-chip">
               #{sale.code} • {currentStage}
             </span>
           </div>
 
-          <div className="rc-topbar-actions" style={{ flexWrap: 'wrap' }}>
+          <div className="rc-topbar-actions">
             <button
               type="button"
-              className="rc-action-btn"
-              style={{
-                background: showValues ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)',
-                borderColor: showValues ? 'rgba(16, 185, 129, 0.45)' : 'rgba(245, 158, 11, 0.45)',
-                color: showValues ? '#34d399' : '#fbbf24',
-              }}
+              className={`rc-action-btn ${showValues ? 'rc-action-mode-client' : 'rc-action-mode-prod'}`}
               onClick={() => setShowValues((v) => !v)}
               title="Alternar entre Via do Cliente (com valores) e Via da Oficina/Produção (sem valores)"
             >
               {showValues ? <DollarSign size={14} /> : <EyeOff size={14} />}
-              <span>{showValues ? 'Via Cliente (c/ Valores)' : 'Via Produção (s/ Valores)'}</span>
+              <span>{showValues ? 'Via Cliente' : 'Via Produção'}</span>
             </button>
 
             {linkedQuote && typeof onViewOriginalQuote === 'function' && (
               <button
                 type="button"
-                className="rc-action-btn"
+                className="rc-action-btn rc-action-quote-ref"
                 onClick={() => onViewOriginalQuote(linkedQuote)}
-                title="Consultar proposta comercial original"
+                title="Consultar proposta comercial original e retornar a esta O.S."
               >
                 <FileText size={14} />
                 <span>Ver Orçamento Orig.</span>
@@ -332,7 +327,7 @@ ${itemsText}`;
               onClick={handleShareWhatsApp}
               title="Compartilhar Ordem de Serviço no WhatsApp"
             >
-              <Share2 size={15} />
+              <Share2 size={14} />
               <span>WhatsApp</span>
             </button>
 
@@ -345,13 +340,13 @@ ${itemsText}`;
             >
               {isDownloadingPdf ? (
                 <>
-                  <Loader size={15} className="spinner" />
-                  <span>Gerando PDF...</span>
+                  <Loader size={14} className="spinner" />
+                  <span>Gerando...</span>
                 </>
               ) : (
                 <>
-                  <Download size={15} />
-                  <span>Baixar O.S. (PDF)</span>
+                  <Download size={14} />
+                  <span>Baixar PDF</span>
                 </>
               )}
             </button>
@@ -362,7 +357,7 @@ ${itemsText}`;
               onClick={handlePrint}
               title="Imprimir Ordem de Serviço (A4)"
             >
-              <Printer size={15} />
+              <Printer size={14} />
               <span>Imprimir</span>
             </button>
 
@@ -372,7 +367,7 @@ ${itemsText}`;
               onClick={onClose}
               title="Fechar"
             >
-              <X size={16} />
+              <X size={15} />
               <span>Fechar</span>
             </button>
           </div>

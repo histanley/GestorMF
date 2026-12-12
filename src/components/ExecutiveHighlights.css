@@ -3151,3 +3151,94 @@ body.light-theme .mp-prio-select-inline option,
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   TOPBAR DA ORDEM DE SERVIÇO & ORÇAMENTO (SEM CORTE + RETORNO À O.S.)
+   ========================================================================== */
+.rental-contract-modal.rc-modal-service-order {
+  max-width: 980px !important;
+}
+
+.rc-modal-topbar.rc-modal-topbar-os {
+  flex-wrap: wrap !important;
+  padding: 10px 16px !important;
+  gap: 8px 12px !important;
+}
+
+.rc-modal-topbar.rc-modal-topbar-os .rc-topbar-left {
+  flex-wrap: wrap !important;
+  min-width: 0 !important;
+  gap: 8px !important;
+}
+
+.rc-modal-topbar.rc-modal-topbar-os .rc-os-brand-pill {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(14, 165, 233, 0.42);
+  font-size: 0.82rem;
+}
+
+.rc-modal-topbar.rc-modal-topbar-os .rc-topbar-actions {
+  flex-wrap: wrap !important;
+  min-width: 0 !important;
+  gap: 6px !important;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.rc-modal-topbar.rc-modal-topbar-os .rc-action-btn {
+  padding: 6px 11px !important;
+  font-size: 0.76rem !important;
+  gap: 5px !important;
+  border-radius: 8px !important;
+}
+
+.rc-action-mode-client {
+  background: rgba(16, 185, 129, 0.15) !important;
+  border: 1px solid rgba(16, 185, 129, 0.48) !important;
+  color: #34d399 !important;
+}
+
+.rc-action-mode-client:hover {
+  background: rgba(16, 185, 129, 0.28) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.rc-action-mode-prod {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border: 1px solid rgba(245, 158, 11, 0.5) !important;
+  color: #fbbf24 !important;
+}
+
+.rc-action-mode-prod:hover {
+  background: rgba(245, 158, 11, 0.3) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.rc-action-quote-ref {
+  background: rgba(99, 102, 241, 0.16) !important;
+  border: 1px solid rgba(129, 140, 248, 0.48) !important;
+  color: #a5b4fc !important;
+}
+
+.rc-action-quote-ref:hover {
+  background: rgba(99, 102, 241, 0.32) !important;
+  border-color: rgba(165, 180, 252, 0.75) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.rc-action-back-os {
+  background: rgba(14, 165, 233, 0.18) !important;
+  border: 1px solid rgba(56, 189, 248, 0.55) !important;
+  color: #7dd3fc !important;
+}
+
+.rc-action-back-os:hover {
+  background: rgba(14, 165, 233, 0.34) !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}

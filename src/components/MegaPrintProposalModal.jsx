@@ -17,7 +17,8 @@ import {
   Building,
   CreditCard,
   Layers,
-  Sparkles
+  Sparkles,
+  ArrowLeft
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
@@ -38,7 +39,13 @@ function formatCurrency(val) {
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-export default function MegaPrintProposalModal({ company = 'megaprint', quote, currentUser, onClose }) {
+export default function MegaPrintProposalModal({
+  company = 'megaprint',
+  quote,
+  currentUser,
+  returnServiceOrderCode = null,
+  onClose,
+}) {
   const isMegaFilmes = company === 'megafilmes' || String(quote?.company || '').toLowerCase() === 'megafilmes' || String(quote?.code || '').toUpperCase().startsWith('MF-');
   const brandTitle = isMegaFilmes ? 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS' : 'MEGA PRINT COMUNICAÇÃO VISUAL';
   const brandShort = isMegaFilmes ? 'MegaFilmes' : 'Mega Print';
@@ -234,11 +241,22 @@ _WhatsApp Comercial: (95) 98121-3537_`;
   };
 
   return (
-    <div className="modal-overlay rental-contract-overlay">
-      <div className="rental-contract-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+      <div className="rental-contract-modal rc-modal-service-order" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior de Ações com Design Padronizado do Sistema */}
-        <div className="rc-modal-topbar no-print">
+        <div className="rc-modal-topbar rc-modal-topbar-os no-print">
           <div className="rc-topbar-left">
+            {returnServiceOrderCode && (
+              <button
+                type="button"
+                className="rc-action-btn rc-action-back-os"
+                onClick={onClose}
+                title={`Voltar para a Ordem de Serviço #${returnServiceOrderCode}`}
+              >
+                <ArrowLeft size={14} />
+                <span>Voltar p/ O.S. #{returnServiceOrderCode}</span>
+              </button>
+            )}
             <div className="rc-topbar-brand-badge">
               <FileText size={16} className="text-gold" />
               <span>Orçamento Comercial</span>
@@ -255,7 +273,7 @@ _WhatsApp Comercial: (95) 98121-3537_`;
               onClick={handleCopyWhatsApp}
               title="Copiar proposta e abrir WhatsApp com o cliente"
             >
-              <Share2 size={15} />
+              <Share2 size={14} />
               <span>WhatsApp</span>
             </button>
             <button
@@ -267,12 +285,12 @@ _WhatsApp Comercial: (95) 98121-3537_`;
             >
               {isDownloadingPdf ? (
                 <>
-                  <Loader size={15} className="spinner" />
-                  <span>Baixando PDF...</span>
+                  <Loader size={14} className="spinner" />
+                  <span>Baixando...</span>
                 </>
               ) : (
                 <>
-                  <Download size={15} />
+                  <Download size={14} />
                   <span>Baixar PDF</span>
                 </>
               )}
@@ -283,18 +301,18 @@ _WhatsApp Comercial: (95) 98121-3537_`;
               onClick={handlePrint}
               title="Imprimir Orçamento (A4)"
             >
-              <Printer size={15} />
+              <Printer size={14} />
               <span>Imprimir</span>
             </button>
             <button
               type="button"
               className="rc-action-btn rc-action-close"
               onClick={onClose}
-              title="Fechar Janela"
+              title={returnServiceOrderCode ? `Fechar orçamento e voltar para a O.S. #${returnServiceOrderCode}` : 'Fechar Janela'}
               aria-label="Fechar"
             >
-              <X size={16} />
-              <span>Fechar</span>
+              <X size={15} />
+              <span>{returnServiceOrderCode ? 'Voltar à O.S.' : 'Fechar'}</span>
             </button>
           </div>
         </div>
