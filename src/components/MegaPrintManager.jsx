@@ -2550,9 +2550,14 @@ export default function MegaPrintManager({
                           <div key={item.id} className={`mp-kcard card-${item.priorityClass}`}>
                             {/* Topo do Card Kanban: OS Sem Quebra e Prioridade Direta */}
                             <div className="mp-kcard-top">
-                              <span className="mp-kcard-code" title={`Ordem #${item.code}`}>
-                                #{item.code}
-                              </span>
+                              <button
+                                type="button"
+                                className="mp-kcard-code mp-os-code-clickable"
+                                title={`Clique para ver os detalhes da Ordem de Serviço #${item.code}`}
+                                onClick={() => handleViewServiceOrder(item)}
+                              >
+                                <Eye size={12} /> #{item.code}
+                              </button>
                               <div className={`mp-kcard-prio-tag ${item.priorityClass}`}>
                                 {item.priorityLevel === 1 ? (
                                   <>
@@ -2758,7 +2763,14 @@ export default function MegaPrintManager({
                       <tr key={item.id} className={`tr-prio-${item.priorityClass}`}>
                         <td>
                           <div className="mp-table-os-stack">
-                            <strong className="mp-table-os-code">#{item.code}</strong>
+                            <button
+                            type="button"
+                            className="mp-table-os-code mp-os-code-clickable"
+                            title={`Clique para ver os detalhes da Ordem de Serviço #${item.code}`}
+                            onClick={() => handleViewServiceOrder(item)}
+                          >
+                            #{item.code}
+                          </button>
                             {isManagerOrAdmin && (
                               <button
                                 type="button"
@@ -2942,7 +2954,14 @@ export default function MegaPrintManager({
                     <div className="mp-qcard-header">
                       <div className="mp-qcard-header-left">
                         <div className="mp-qcard-code-stack">
-                          <span className="mp-qcard-code">#{item.code}</span>
+                          <button
+                            type="button"
+                            className="mp-qcard-code mp-os-code-clickable"
+                            title={`Clique para ver os detalhes da Ordem de Serviço #${item.code}`}
+                            onClick={() => handleViewServiceOrder(item)}
+                          >
+                            #{item.code}
+                          </button>
                           {isManagerOrAdmin && (
                             <button
                               type="button"

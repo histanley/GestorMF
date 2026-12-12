@@ -31,8 +31,11 @@ import {
   Clock,
   Zap,
   Layers,
+  Eye,
 } from 'lucide-react';
 import { apiGetMegaPrintData } from '../utils/api';
+import MegaPrintServiceOrderModal from './MegaPrintServiceOrderModal';
+import MegaPrintProposalModal from './MegaPrintProposalModal';
 import './MegaPrintTvDashboard.css';
 
 function getLocalIsoDate(offsetDays = 0) {
@@ -160,14 +163,18 @@ const STAGE_META = {
 
 const GRID_PAGE_SIZE = 6;
 
-export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
+export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', currentUser = null }) {
   const [sales, setSales] = useState([]);
+  const [quotes, setQuotes] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [syncError, setSyncError] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState(null);
   const [nowClock, setNowClock] = useState(() => new Date());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState(null);
+  const [selectedServiceOrder, setSelectedServiceOrder] = useState(null);
+  const [returnToServiceOrder, setReturnToServiceOrder] = useState(null);
+  const [previewQuote, setPreviewQuote] = useState(null);
 
   // Estado de recolher/expandir detalhes por card + modo compacto global
   const [collapsedMap, setCollapsedMap] = useState({});
@@ -292,6 +299,7 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
       const res = await apiGetMegaPrintData('megaprint');
       if (res && res.success) {
         const nextSales = Array.isArray(res.sales) ? res.sales : [];
+        const nextQuotes = Array.isArray(res.quotes) ? res.quotes : [];
         const activeIds = new Set(
           nextSales
             .filter((s) => (s.production_status || 'Aguardando Arte') !== 'Entregue')
@@ -308,6 +316,7 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
         knownIdsRef.current = activeIds;
 
         setSales(nextSales);
+        setQuotes(nextQuotes);
         setSyncError(false);
         setLastSyncAt(new Date());
       } else {
@@ -598,7 +607,18 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
           </div>
 
           <div className="mptv-card-top-right">
-            <span className="mptv-os-code">#{order.code}</span>
+            <button
+              type="button"
+              className="mptv-os-code mptv-os-code-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedServiceOrder(order);
+              }}
+              title={`Clique para abrir os detalhes completos da Ordem de Serviço #${order.code}`}
+            >
+              <Eye size={12} className="mptv-os-code-eye" />
+              <span>#{order.code}</span>
+            </button>
             <button
               type="button"
               className="mptv-expand-btn"
@@ -1066,14 +1086,20 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
               urgentOrNextOrders.map((o) => {
                 const firstProd = o.parsedItems?.[0];
                 return (
-                  <span key={`tick-${o.id}`} className={`mptv-ticker-chip ${o.priorityLevel === 1 ? 'is-urgent' : ''}`}>
+                  <button
+                    key={`tick-${o.id}`}
+                    type="button"
+                    className={`mptv-ticker-chip mptv-ticker-chip-btn ${o.priorityLevel === 1 ? 'is-urgent' : ''}`}
+                    onClick={() => setSelectedServiceOrder(o)}
+                    title={`Abrir Ordem de Serviço #${o.code}`}
+                  >
                     <strong>#{o.code}</strong>
                     <span className="mptv-ticker-client">{o.client_name}</span>
                     {firstProd ? ` • ${firstProd.quantity || 1}x ${firstProd.name}` : ''}
                     {o.delivery_date ? (
                       <span className="mptv-ticker-date">{formatDateBR(o.delivery_date)}</span>
                     ) : null}
-                  </span>
+                  </button>
                 );
               })
             )}
@@ -1094,6 +1120,47 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
           )}
         </div>
       </footer>
+
+      {selectedServiceOrder && (
+        <MegaPrintServiceOrderModal
+          company="megaprint"
+          sale={selectedServiceOrder}
+          linkedQuote={
+            quotes.find(
+              (x) =>
+                (selectedServiceOrder.quote_id &&
+                  (x.id === selectedServiceOrder.quote_id || x.code === selectedServiceOrder.quote_id)) ||
+                (x.sale_id && x.sale_id === selectedServiceOrder.id)
+            ) || null
+          }
+          currentUser={currentUser}
+          onViewOriginalQuote={(origQ) => {
+            setReturnToServiceOrder(selectedServiceOrder);
+            setSelectedServiceOrder(null);
+            setPreviewQuote(origQ);
+          }}
+          onClose={() => {
+            setReturnToServiceOrder(null);
+            setSelectedServiceOrder(null);
+          }}
+        />
+      )}
+
+      {previewQuote && (
+        <MegaPrintProposalModal
+          company="megaprint"
+          quote={previewQuote}
+          currentUser={currentUser}
+          returnServiceOrderCode={returnToServiceOrder?.code || null}
+          onClose={() => {
+            setPreviewQuote(null);
+            if (returnToServiceOrder) {
+              setSelectedServiceOrder(returnToServiceOrder);
+              setReturnToServiceOrder(null);
+            }
+          }}
+        />
+      )}
 
       {lightboxUrl && (
         <div className="mptv-lightbox" onClick={() => setLightboxUrl(null)}>

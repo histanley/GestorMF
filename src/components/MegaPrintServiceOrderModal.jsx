@@ -52,10 +52,16 @@ export default function MegaPrintServiceOrderModal({
   sale,
   linkedQuote = null,
   currentUser,
+  defaultShowValues,
   onViewOriginalQuote = null,
   onClose,
 }) {
-  const [showValues, setShowValues] = useState(true);
+  const rawRole = String(currentUser?.role || '').toUpperCase();
+  const canSeeFinancials =
+    rawRole === 'ADMIN' || rawRole === 'MANAGER' || rawRole === 'GESTOR';
+  const [showValues, setShowValues] = useState(() =>
+    defaultShowValues !== undefined ? Boolean(defaultShowValues) : canSeeFinancials
+  );
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const sheetRef = useRef(null);
@@ -73,7 +79,6 @@ export default function MegaPrintServiceOrderModal({
   const brandShort = isMegaFilmes ? 'MegaFilmes' : 'Mega Print';
 
   const authorizerName = currentUser?.name || sale.seller_name || linkedQuote?.seller_name || 'Gestão Mega Print';
-  const rawRole = String(currentUser?.role || '').toUpperCase();
   const authorizerRole =
     rawRole === 'ADMIN'
       ? 'Direção Comercial & Produção'
@@ -299,17 +304,19 @@ ${itemsText}`;
           </div>
 
           <div className="rc-topbar-actions">
-            <button
-              type="button"
-              className={`rc-action-btn ${showValues ? 'rc-action-mode-client' : 'rc-action-mode-prod'}`}
-              onClick={() => setShowValues((v) => !v)}
-              title="Alternar entre Via do Cliente (com valores) e Via da Oficina/Produção (sem valores)"
-            >
-              {showValues ? <DollarSign size={14} /> : <EyeOff size={14} />}
-              <span>{showValues ? 'Via Cliente' : 'Via Produção'}</span>
-            </button>
+            {canSeeFinancials && (
+              <button
+                type="button"
+                className={`rc-action-btn ${showValues ? 'rc-action-mode-client' : 'rc-action-mode-prod'}`}
+                onClick={() => setShowValues((v) => !v)}
+                title="Alternar entre Via do Cliente (com valores) e Via da Oficina/Produção (sem valores)"
+              >
+                {showValues ? <DollarSign size={14} /> : <EyeOff size={14} />}
+                <span>{showValues ? 'Via Cliente' : 'Via Produção'}</span>
+              </button>
+            )}
 
-            {linkedQuote && typeof onViewOriginalQuote === 'function' && (
+            {canSeeFinancials && linkedQuote && typeof onViewOriginalQuote === 'function' && (
               <button
                 type="button"
                 className="rc-action-btn rc-action-quote-ref"

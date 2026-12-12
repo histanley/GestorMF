@@ -3642,7 +3642,7 @@ export default function App() {
   const tvModeParam = urlParams.get('tv');
   const tvDashParam = urlParams.get('dashboard');
   if (tvModeParam === 'megaprint' || tvModeParam === 'megaprint-queue' || tvDashParam === 'megaprint-tv') {
-    return <MegaPrintTvDashboard theme={theme} />;
+    return <MegaPrintTvDashboard theme={theme} currentUser={currentUser} />;
   }
 
   const hasFuelAlert = reserveAlertVehicles.length > 0 && activeTab !== 'vehicles' && canManageFleetAndTeams;

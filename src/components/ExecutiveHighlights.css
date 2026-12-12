@@ -4159,3 +4159,39 @@ body.light-theme .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-icon,
   border-color: #38bdf8;
   color: #0284c7;
 }
+
+/* Código #VND-... clicável na Fila de Produção (Kanban, Cards e Tabela) */
+.mp-os-code-clickable {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-family: inherit;
+  transition: all 0.16s ease;
+}
+
+.mp-os-code-clickable:hover {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #ffffff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.24);
+}
+
+body.light-theme .mp-os-code-clickable,
+[data-theme="light"] .mp-os-code-clickable {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+
+body.light-theme .mp-os-code-clickable:hover,
+[data-theme="light"] .mp-os-code-clickable:hover {
+  background: #0284c7;
+  border-color: #0369a1;
+  color: #ffffff !important;
+}
