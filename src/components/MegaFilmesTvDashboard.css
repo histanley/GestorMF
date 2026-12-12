@@ -109,31 +109,73 @@
   pointer-events: none;
 }
 
-.mftv-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.mftv-brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
 
-.mftv-logo-ring {
+/* Vitrine de destaque da Logo Oficial Mega Filmes e Fotografia */
+.mftv-logo-showcase {
   position: relative;
-  width: 58px; height: 58px;
-  border-radius: 16px;
-  padding: 2px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, #fbbf24, #ec4899, #a855f7, #38bdf8);
-  background-size: 200% 200%;
-  animation: mftvWave 6s linear infinite;
   flex-shrink: 0;
 }
-.mftv-logo-ring img {
-  position: relative;
-  z-index: 2;
-  width: 100%; height: 100%;
-  object-fit: contain;
-  padding: 5px;
-  border-radius: 14px;
-  background: #0b1020;
+
+.mftv-logo-glow {
+  position: absolute;
+  inset: -8px;
+  border-radius: 22px;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.34), rgba(239, 68, 68, 0.2), transparent 72%);
+  filter: blur(12px);
+  opacity: 0.85;
+  pointer-events: none;
 }
-.theme-light .mftv-logo-ring img { background: #ffffff; }
-.mftv-logo-fallback { position: absolute; z-index: 1; color: #fff; }
+
+.mftv-logo-frame {
+  position: relative;
+  padding: 2.5px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #fbbf24 0%, #f97316 25%, #ef4444 50%, #ec4899 75%, #fbbf24 100%);
+  background-size: 200% 200%;
+  animation: mftvWave 5.5s linear infinite;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(251, 191, 36, 0.2);
+}
+
+.mftv-logo-inner {
+  width: 172px;
+  height: 78px;
+  padding: 5px 10px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #11131a 0%, #0b0f1d 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mftv-root.is-large .mftv-logo-inner {
+  width: 196px;
+  height: 88px;
+}
+
+.theme-light .mftv-logo-inner {
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.mftv-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+}
+
+.theme-light .mftv-logo-img {
+  filter: none;
+}
+
+.mftv-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 
 .mftv-brand h1 {
   margin: 0;

@@ -514,16 +514,24 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
 
       <header className="mftv-header">
         <div className="mftv-brand">
-          <div className="mftv-logo-ring">
-            <img
-              src="/logo.png"
-              alt="MegaFilmes"
-              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            />
-            <Film size={26} className="mftv-logo-fallback" />
+          <div className="mftv-logo-showcase">
+            <div className="mftv-logo-glow" aria-hidden="true" />
+            <div className="mftv-logo-frame">
+              <div className="mftv-logo-inner">
+                <img
+                  src={
+                    tvTheme === 'light'
+                      ? '/images/contract/header-logo.png'
+                      : '/assets/megafilmes-logo-dark.png'
+                  }
+                  alt="Mega Filmes e Fotografia"
+                  className="mftv-logo-img"
+                />
+              </div>
+            </div>
           </div>
-          <div>
-            <h1>MegaFilmes <em>• Painel de Serviços</em></h1>
+          <div className="mftv-brand-text">
+            <h1>Painel de Serviços <em>• MegaFilmes</em></h1>
             <p>Produção audiovisual e fotografia — acompanhamento em tempo real</p>
           </div>
         </div>
