@@ -36,6 +36,9 @@ import {
   Sliders,
   ChevronRight,
   ChevronDown,
+  ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Wallet,
   Timer,
   QrCode,
@@ -313,6 +316,14 @@ export default function MegaPrintManager({
   const [queueSearch, setQueueSearch] = useState('');
   const [queueViewMode, setQueueViewMode] = useState('kanban'); // 'kanban' | 'cards' | 'table'
   const [queueSortBy, setQueueSortBy] = useState('deadline'); // 'deadline' | 'priority' | 'code_desc' | 'client' | 'm2_desc'
+  const [queueAllCollapsed, setQueueAllCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('mp_queue_all_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [queueCollapsedMap, setQueueCollapsedMap] = useState({});
 
   // Busca na aba Clientes
   const [clientSearch, setClientSearch] = useState('');
@@ -801,6 +812,33 @@ export default function MegaPrintManager({
       return a.priorityLevel - b.priorityLevel;
     });
   }, [queueItems, queueFilter, queueSearch, queueSortBy]);
+
+  // Controle de Expandir / Recolher Cards na Fila de Produção (Individual + Global)
+  const areAllVisibleQueueCardsCollapsed = useMemo(() => {
+    if (!filteredQueueItems || filteredQueueItems.length === 0) return queueAllCollapsed;
+    return filteredQueueItems.every((it) =>
+      queueCollapsedMap[it.id] !== undefined ? queueCollapsedMap[it.id] : queueAllCollapsed
+    );
+  }, [filteredQueueItems, queueCollapsedMap, queueAllCollapsed]);
+
+  const toggleQueueCardCollapse = (orderId) => {
+    setQueueCollapsedMap((prev) => {
+      const current = prev[orderId] !== undefined ? prev[orderId] : queueAllCollapsed;
+      return {
+        ...prev,
+        [orderId]: !current,
+      };
+    });
+  };
+
+  const handleToggleAllQueueCollapsed = () => {
+    const next = !areAllVisibleQueueCardsCollapsed;
+    setQueueAllCollapsed(next);
+    setQueueCollapsedMap({});
+    try {
+      localStorage.setItem('mp_queue_all_collapsed', next ? '1' : '0');
+    } catch {}
+  };
 
   // Colunas do Quadro Kanban por Estágio
   const kanbanColumns = useMemo(() => {
@@ -2352,6 +2390,21 @@ export default function MegaPrintManager({
                 <List size={13} />
                 <span>Tabela</span>
               </button>
+              {queueViewMode !== 'table' && (
+                <button
+                  type="button"
+                  className={`mp-view-btn mp-view-btn-collapse ${areAllVisibleQueueCardsCollapsed ? 'is-collapsed-active' : ''}`}
+                  onClick={handleToggleAllQueueCollapsed}
+                  title={
+                    areAllVisibleQueueCardsCollapsed
+                      ? 'Expandir os detalhes de todos os cards da Fila de Produção'
+                      : 'Recolher os detalhes de todos os cards da Fila de Produção'
+                  }
+                >
+                  {areAllVisibleQueueCardsCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                  <span>{areAllVisibleQueueCardsCollapsed ? 'Expandir Todos' : 'Recolher Todos'}</span>
+                </button>
+              )}
               {!isMegaFilmes && (
                 <button
                   type="button"
@@ -2594,10 +2647,21 @@ export default function MegaPrintManager({
                           (acc, it) => acc + (Number(it.m2) || 0) * (Number(it.quantity) || 1),
                           0
                         );
+                        const isWaitingArtStage = col.id === 'Aguardando Arte';
+                        const hasArtOrServer = Boolean(item.art_url || item.server_link);
+                        const showKanbanArtArea = hasArtOrServer || isWaitingArtStage;
+                        const isCardCollapsed =
+                          queueCollapsedMap[item.id] !== undefined
+                            ? queueCollapsedMap[item.id]
+                            : queueAllCollapsed;
+                        const parsedCount = Array.isArray(item.parsedItems) ? item.parsedItems.length : 0;
 
                         return (
-                          <div key={item.id} className={`mp-kcard card-${item.priorityClass}`}>
-                            {/* Topo do Card Kanban: OS Sem Quebra e Prioridade Direta */}
+                          <div
+                            key={item.id}
+                            className={`mp-kcard card-${item.priorityClass} ${isCardCollapsed ? 'is-collapsed' : ''}`}
+                          >
+                            {/* Topo do Card Kanban: OS Sem Quebra, Prioridade e Botão Expandir/Recolher */}
                             <div className="mp-kcard-top">
                               <button
                                 type="button"
@@ -2607,16 +2671,27 @@ export default function MegaPrintManager({
                               >
                                 <Eye size={12} /> #{item.code}
                               </button>
-                              <div className={`mp-kcard-prio-tag ${item.priorityClass}`}>
-                                {item.priorityLevel === 1 ? (
-                                  <>
-                                    <Flame size={11} /> <span>Urgente</span>
-                                  </>
-                                ) : item.priorityLevel === 2 ? (
-                                  <span>Alta</span>
-                                ) : (
-                                  <span>Normal</span>
-                                )}
+                              <div className="mp-kcard-top-right">
+                                <div className={`mp-kcard-prio-tag ${item.priorityClass}`}>
+                                  {item.priorityLevel === 1 ? (
+                                    <>
+                                      <Flame size={11} /> <span>Urgente</span>
+                                    </>
+                                  ) : item.priorityLevel === 2 ? (
+                                    <span>Alta</span>
+                                  ) : (
+                                    <span>Normal</span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  className="mp-kcard-collapse-btn"
+                                  onClick={() => toggleQueueCardCollapse(item.id)}
+                                  title={isCardCollapsed ? 'Expandir detalhes da OS' : 'Recolher detalhes da OS'}
+                                  aria-expanded={!isCardCollapsed}
+                                >
+                                  {isCardCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                                </button>
                               </div>
                             </div>
 
@@ -2643,80 +2718,104 @@ export default function MegaPrintManager({
                               <span>Entrega: <strong>{formatDateBR(item.delivery_date) || 'A combinar'}</strong></span>
                             </div>
 
-                            {/* Arte Visual / Link Servidor MegaPrint */}
-                            <div className="mp-kcard-art-area">
-                              {item.art_url ? (
-                                <div
-                                  className="mp-kcard-art-thumb-wrap"
-                                  onClick={() => {
-                                    if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
-                                      window.open(item.art_url, '_blank');
-                                    } else {
-                                      setArtLightboxUrl(item.art_url);
-                                    }
-                                  }}
-                                  title="Clique para ver arte gráfica"
-                                >
-                                  {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
-                                    <div className="mp-kcard-art-link">
-                                      <Link2 size={15} /> Link Nuvem
-                                    </div>
-                                  ) : (
-                                    <img src={item.art_url} alt="Arte" className="mp-kcard-art-img" />
-                                  )}
-                                  <span className="mp-kcard-art-overlay"><Eye size={11} /> Ver Arte</span>
-                                </div>
-                              ) : item.server_link ? null : (
-                                <button
-                                  type="button"
-                                  className="mp-kcard-btn-upload-art"
-                                  onClick={() => handleOpenArtModal(item)}
-                                >
-                                  <ImagePlus size={12} /> Anexar Arte
-                                </button>
-                              )}
-                              {item.server_link && (
-                                <div className="mp-kcard-server-row">
-                                  <button
-                                    type="button"
-                                    className="mp-server-link-chip"
-                                    onClick={() => handleOpenOrCopyServerLink(item.server_link)}
-                                    title={`Servidor MegaPrint: ${item.server_link} (Clique para copiar/abrir)`}
-                                  >
-                                    <Server size={12} />
-                                    <span>Servidor MegaPrint</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="mp-server-link-edit-mini"
-                                    onClick={() => handleOpenArtModal(item)}
-                                    title="Editar arte ou link do servidor"
-                                  >
-                                    <Edit size={11} />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Resumo do Pedido / Materiais */}
-                            <div className="mp-kcard-specs">
-                              {firstItem ? (
-                                <span className="mp-kcard-spec-item" title={firstItem.name}>
-                                  {firstItem.name}
-                                  {firstItem.width && firstItem.height && (
-                                    <small> ({firstItem.width}m × {firstItem.height}m)</small>
-                                  )}
-                                  {item.parsedItems.length > 1 && (
-                                    <span className="mp-kcard-spec-more"> +{item.parsedItems.length - 1} item(s)</span>
-                                  )}
+                            {isCardCollapsed ? (
+                              /* Resumo Compacto Clicável quando Recolhido */
+                              <button
+                                type="button"
+                                className="mp-kcard-collapsed-summary"
+                                onClick={() => toggleQueueCardCollapse(item.id)}
+                                title="Clique para expandir itens, medidas e detalhes"
+                              >
+                                <span className="mp-kcard-collapsed-item">
+                                  {firstItem ? firstItem.name : 'Serviço Gráfico Geral'}
+                                  {parsedCount > 1 ? ` (+${parsedCount - 1})` : ''}
                                 </span>
-                              ) : (
-                                <span className="mp-kcard-spec-item">Serviço Gráfico Geral</span>
-                              )}
-                              {totalItemM2 > 0 && (
-                                <span className="mp-kcard-m2-tag">📐 {totalItemM2.toFixed(2)} m²</span>
-                              )}
-                            </div>
+                                {totalItemM2 > 0 && (
+                                  <span className="mp-kcard-collapsed-m2">{totalItemM2.toFixed(2)} m²</span>
+                                )}
+                              </button>
+                            ) : (
+                              <>
+                                {/* Arte Visual / Link Servidor MegaPrint (Anexar Arte apenas na 1ª coluna Aguardando Arte) */}
+                                {showKanbanArtArea && (
+                                  <div className="mp-kcard-art-area">
+                                    {item.art_url ? (
+                                      <div
+                                        className="mp-kcard-art-thumb-wrap"
+                                        onClick={() => {
+                                          if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                            window.open(item.art_url, '_blank');
+                                          } else {
+                                            setArtLightboxUrl(item.art_url);
+                                          }
+                                        }}
+                                        title="Clique para ver arte gráfica"
+                                      >
+                                        {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
+                                          <div className="mp-kcard-art-link">
+                                            <Link2 size={15} /> Link Nuvem
+                                          </div>
+                                        ) : (
+                                          <img src={item.art_url} alt="Arte" className="mp-kcard-art-img" />
+                                        )}
+                                        <span className="mp-kcard-art-overlay"><Eye size={11} /> Ver Arte</span>
+                                      </div>
+                                    ) : item.server_link ? null : isWaitingArtStage ? (
+                                      <button
+                                        type="button"
+                                        className="mp-kcard-btn-upload-art"
+                                        onClick={() => handleOpenArtModal(item)}
+                                      >
+                                        <ImagePlus size={12} /> Anexar Arte
+                                      </button>
+                                    ) : null}
+                                    {item.server_link && (
+                                      <div className="mp-kcard-server-row">
+                                        <button
+                                          type="button"
+                                          className="mp-server-link-chip"
+                                          onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                                          title={`Servidor MegaPrint: ${item.server_link} (Clique para copiar/abrir)`}
+                                        >
+                                          <Server size={12} />
+                                          <span>Servidor MegaPrint</span>
+                                        </button>
+                                        {isWaitingArtStage && (
+                                          <button
+                                            type="button"
+                                            className="mp-server-link-edit-mini"
+                                            onClick={() => handleOpenArtModal(item)}
+                                            title="Editar arte ou link do servidor"
+                                          >
+                                            <Edit size={11} />
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Resumo do Pedido / Materiais */}
+                                <div className="mp-kcard-specs">
+                                  {firstItem ? (
+                                    <span className="mp-kcard-spec-item" title={firstItem.name}>
+                                      {firstItem.name}
+                                      {firstItem.width && firstItem.height && (
+                                        <small> ({firstItem.width}m × {firstItem.height}m)</small>
+                                      )}
+                                      {item.parsedItems.length > 1 && (
+                                        <span className="mp-kcard-spec-more"> +{item.parsedItems.length - 1} item(s)</span>
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <span className="mp-kcard-spec-item">Serviço Gráfico Geral</span>
+                                  )}
+                                  {totalItemM2 > 0 && (
+                                    <span className="mp-kcard-m2-tag">📐 {totalItemM2.toFixed(2)} m²</span>
+                                  )}
+                                </div>
+                              </>
+                            )}
 
                             {/* Botão de Ação Direta no Kanban */}
                             <div className="mp-kcard-footer">
@@ -2902,7 +3001,16 @@ export default function MegaPrintManager({
                               )}
                               <span>Ver</span>
                             </div>
-                          ) : (
+                          ) : item.server_link ? (
+                            <button
+                              type="button"
+                              className="mp-server-link-chip"
+                              onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                              title={`Servidor MegaPrint: ${item.server_link}`}
+                            >
+                              <Server size={12} /> Servidor
+                            </button>
+                          ) : currentStatus === 'Aguardando Arte' ? (
                             <button
                               type="button"
                               className="mp-table-btn-art"
@@ -2910,6 +3018,8 @@ export default function MegaPrintManager({
                             >
                               <ImagePlus size={12} /> Anexar
                             </button>
+                          ) : (
+                            <span className="mp-table-art-dash">—</span>
                           )}
                         </td>
                         <td>
@@ -3016,11 +3126,27 @@ export default function MegaPrintManager({
             <div className="mp-queue-list">
               {filteredQueueItems.map((item) => {
                 const cleanPhone = String(item.client_phone || '').replace(/\D/g, '');
-                const currentStatus = item.production_status || 'Em Produção';
+                const currentStatus = item.production_status || 'Aguardando Arte';
+                const isWaitingArtStage = currentStatus === 'Aguardando Arte';
+                const hasArtOrServer = Boolean(item.art_url || item.server_link);
+                const showQCardArtSection = hasArtOrServer || isWaitingArtStage;
+                const isCardCollapsed =
+                  queueCollapsedMap[item.id] !== undefined
+                    ? queueCollapsedMap[item.id]
+                    : queueAllCollapsed;
+                const firstItem = Array.isArray(item.parsedItems) && item.parsedItems[0];
+                const parsedCount = Array.isArray(item.parsedItems) ? item.parsedItems.length : 0;
+                const totalItemM2 = (item.parsedItems || []).reduce(
+                  (acc, it) => acc + (Number(it.m2) || 0) * (Number(it.quantity) || 1),
+                  0
+                );
 
                 return (
-                  <div key={item.id} className={`mp-queue-card card-${item.priorityClass}`}>
-                    {/* Topo do Card: OS, Cliente, Prioridade e Prazo */}
+                  <div
+                    key={item.id}
+                    className={`mp-queue-card card-${item.priorityClass} ${isCardCollapsed ? 'is-collapsed' : ''}`}
+                  >
+                    {/* Topo do Card: OS, Cliente, Prioridade, Prazo e Expandir/Recolher */}
                     <div className="mp-qcard-header">
                       <div className="mp-qcard-header-left">
                         <div className="mp-qcard-code-stack">
@@ -3074,213 +3200,254 @@ export default function MegaPrintManager({
                             <small className="mp-qcard-deadline-sub">({item.delivery_deadline})</small>
                           )}
                         </div>
+                        <button
+                          type="button"
+                          className="mp-qcard-collapse-btn"
+                          onClick={() => toggleQueueCardCollapse(item.id)}
+                          title={isCardCollapsed ? 'Expandir detalhes da OS' : 'Recolher detalhes da OS'}
+                          aria-expanded={!isCardCollapsed}
+                        >
+                          {isCardCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+                        </button>
                       </div>
                     </div>
 
-                    {/* Corpo do Card: Materiais, Dimensões e Acabamentos */}
-                    <div className="mp-qcard-body">
-                      {/* Seção Visual de Anexo de Arte e Especificações da Produção */}
-                      <div className="mp-qcard-art-section">
-                        {item.art_url ? (
-                          <div className="mp-qcard-art-box has-art">
-                            <div
-                              className="mp-qcard-art-thumb-wrap"
-                              onClick={() => {
-                                if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
-                                  window.open(item.art_url, '_blank');
-                                } else {
-                                  setArtLightboxUrl(item.art_url);
-                                }
-                              }}
-                              title="Clique para visualizar a arte gráfica da produção"
-                            >
-                              {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
-                                <div className="mp-qcard-art-link-thumb">
-                                  <Link2 size={22} className="text-cyan" />
-                                  <span>Link Nuvem</span>
+                    {/* Corpo do Card: Materiais, Dimensões e Acabamentos (oculto quando recolhido) */}
+                    {isCardCollapsed ? (
+                      <div
+                        className="mp-qcard-collapsed-strip"
+                        onClick={() => toggleQueueCardCollapse(item.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleQueueCardCollapse(item.id);
+                          }
+                        }}
+                        title="Clique para expandir materiais, medidas e esteira completa"
+                      >
+                        <div className="mp-qcard-collapsed-left">
+                          <span className="mp-qcard-collapsed-stage">{currentStatus}</span>
+                          <span className="mp-qcard-collapsed-items">
+                            {firstItem ? firstItem.name : 'Serviço Gráfico Geral'}
+                            {parsedCount > 1 ? ` (+${parsedCount - 1} item(s))` : ''}
+                          </span>
+                        </div>
+                        {totalItemM2 > 0 && (
+                          <span className="mp-kcard-collapsed-m2">📐 {totalItemM2.toFixed(2)} m²</span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="mp-qcard-body">
+                        {/* Seção Visual de Anexo de Arte e Especificações da Produção */}
+                        {showQCardArtSection && (
+                          <div className="mp-qcard-art-section">
+                            {item.art_url ? (
+                              <div className="mp-qcard-art-box has-art">
+                                <div
+                                  className="mp-qcard-art-thumb-wrap"
+                                  onClick={() => {
+                                    if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                      window.open(item.art_url, '_blank');
+                                    } else {
+                                      setArtLightboxUrl(item.art_url);
+                                    }
+                                  }}
+                                  title="Clique para visualizar a arte gráfica da produção"
+                                >
+                                  {item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i) ? (
+                                    <div className="mp-qcard-art-link-thumb">
+                                      <Link2 size={22} className="text-cyan" />
+                                      <span>Link Nuvem</span>
+                                    </div>
+                                  ) : (
+                                    <img src={item.art_url} alt="Arte da Produção" className="mp-qcard-art-thumb" />
+                                  )}
+                                  <div className="mp-qcard-art-overlay">
+                                    <ZoomIn size={13} />
+                                    <span>Ver Arte</span>
+                                  </div>
                                 </div>
-                              ) : (
-                                <img src={item.art_url} alt="Arte da Produção" className="mp-qcard-art-thumb" />
-                              )}
-                              <div className="mp-qcard-art-overlay">
-                                <ZoomIn size={13} />
-                                <span>Ver Arte</span>
+
+                                <div className="mp-qcard-art-details">
+                                  <div className="mp-qcard-art-header">
+                                    <span className="mp-art-badge-ok">
+                                      <CheckCircle size={12} /> Arte Pronta &amp; Anexada
+                                    </span>
+                                    <div className="mp-art-action-btns">
+                                      <button
+                                        type="button"
+                                        className="mp-btn-art-zoom"
+                                        onClick={() => {
+                                          if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+                                            window.open(item.art_url, '_blank');
+                                          } else {
+                                            setArtLightboxUrl(item.art_url);
+                                          }
+                                        }}
+                                        title="Visualizar arte da produção"
+                                      >
+                                        <Eye size={12} /> Ver em Alta
+                                      </button>
+                                      {isWaitingArtStage && (
+                                        <button
+                                          type="button"
+                                          className="mp-btn-art-edit"
+                                          onClick={() => handleOpenArtModal(item)}
+                                          title="Modificar arte ou detalhes técnicos"
+                                        >
+                                          <Edit size={12} /> Alterar Arte
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {item.server_link && (
+                                    <div className="mp-qcard-server-bar">
+                                      <Server size={13} className="text-orange" />
+                                      <span className="mp-qcard-server-path" title={item.server_link}>
+                                        <strong>Servidor MegaPrint:</strong> {item.server_link}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="mp-btn-copy-server-link is-compact"
+                                        onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                                      >
+                                        <Copy size={11} /> Copiar
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  {item.production_notes ? (
+                                    <div className="mp-qcard-art-tech-notes">
+                                      <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
+                                    </div>
+                                  ) : (
+                                    <small className="mp-qcard-art-no-notes">Nenhuma nota técnica complementar registrada.</small>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-
-                            <div className="mp-qcard-art-details">
-                              <div className="mp-qcard-art-header">
-                                <span className="mp-art-badge-ok">
-                                  <CheckCircle size={12} /> Arte Pronta &amp; Anexada
-                                </span>
-                                <div className="mp-art-action-btns">
-                                  <button
-                                    type="button"
-                                    className="mp-btn-art-zoom"
-                                    onClick={() => {
-                                      if (item.art_url.startsWith('http') && !item.art_url.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
-                                        window.open(item.art_url, '_blank');
-                                      } else {
-                                        setArtLightboxUrl(item.art_url);
-                                      }
-                                    }}
-                                    title="Visualizar arte da produção"
-                                  >
-                                    <Eye size={12} /> Ver em Alta
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="mp-btn-art-edit"
-                                    onClick={() => handleOpenArtModal(item)}
-                                    title="Modificar arte ou detalhes técnicos"
-                                  >
-                                    <Edit size={12} /> Alterar Arte
-                                  </button>
+                            ) : item.server_link ? (
+                              <div className="mp-qcard-art-box has-art">
+                                <div className="mp-qcard-art-details" style={{ width: '100%' }}>
+                                  <div className="mp-qcard-art-header">
+                                    <span className="mp-art-badge-ok">
+                                      <Server size={12} /> Arquivo no Servidor MegaPrint
+                                    </span>
+                                    <div className="mp-art-action-btns">
+                                      <button
+                                        type="button"
+                                        className="mp-btn-art-zoom"
+                                        onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                                      >
+                                        <Copy size={12} /> Copiar Caminho
+                                      </button>
+                                      {isWaitingArtStage && (
+                                        <button
+                                          type="button"
+                                          className="mp-btn-art-edit"
+                                          onClick={() => handleOpenArtModal(item)}
+                                        >
+                                          <Edit size={12} /> Alterar Arte / Link
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="mp-qcard-server-bar">
+                                    <Server size={13} className="text-orange" />
+                                    <span className="mp-qcard-server-path" title={item.server_link}>
+                                      {item.server_link}
+                                    </span>
+                                  </div>
+                                  {item.production_notes ? (
+                                    <div className="mp-qcard-art-tech-notes">
+                                      <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
+                                    </div>
+                                  ) : null}
                                 </div>
                               </div>
-
-                              {item.server_link && (
-                                <div className="mp-qcard-server-bar">
-                                  <Server size={13} className="text-orange" />
-                                  <span className="mp-qcard-server-path" title={item.server_link}>
-                                    <strong>Servidor MegaPrint:</strong> {item.server_link}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className="mp-btn-copy-server-link is-compact"
-                                    onClick={() => handleOpenOrCopyServerLink(item.server_link)}
-                                  >
-                                    <Copy size={11} /> Copiar
-                                  </button>
+                            ) : isWaitingArtStage ? (
+                              <div
+                                className="mp-qcard-art-box no-art"
+                                onClick={() => handleOpenArtModal(item)}
+                                role="button"
+                                tabIndex={0}
+                                title="Clique para anexar arquivo da arte ou link do drive/canva"
+                              >
+                                <div className="mp-qcard-art-placeholder-icon">
+                                  <ImagePlus size={22} className="mp-art-icon-pulse" />
                                 </div>
-                              )}
-
-                              {item.production_notes ? (
-                                <div className="mp-qcard-art-tech-notes">
-                                  <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
+                                <div className="mp-qcard-art-placeholder-info">
+                                  <strong>Aguardando Anexo da Arte Gráfica</strong>
+                                  <span>Clique aqui para anexar a imagem da arte (JPG/PNG) ou link do Drive/Canva com detalhes do corte e acabamento.</span>
                                 </div>
-                              ) : (
-                                <small className="mp-qcard-art-no-notes">Nenhuma nota técnica complementar registrada.</small>
-                              )}
-                            </div>
+                                <button type="button" className="mp-btn-attach-art-cta">
+                                  <UploadCloud size={14} /> Anexar Arte
+                                </button>
+                              </div>
+                            ) : null}
                           </div>
-                        ) : item.server_link ? (
-                          <div className="mp-qcard-art-box has-art">
-                            <div className="mp-qcard-art-details" style={{ width: '100%' }}>
-                              <div className="mp-qcard-art-header">
-                                <span className="mp-art-badge-ok">
-                                  <Server size={12} /> Arquivo no Servidor MegaPrint
-                                </span>
-                                <div className="mp-art-action-btns">
-                                  <button
-                                    type="button"
-                                    className="mp-btn-art-zoom"
-                                    onClick={() => handleOpenOrCopyServerLink(item.server_link)}
-                                  >
-                                    <Copy size={12} /> Copiar Caminho
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="mp-btn-art-edit"
-                                    onClick={() => handleOpenArtModal(item)}
-                                  >
-                                    <Edit size={12} /> Alterar Arte / Link
-                                  </button>
+                        )}
+
+                        <div className="mp-qcard-materials-header">
+                          <Package size={14} />
+                          <span>Materiais, Dimensões e Acabamentos Requisitados:</span>
+                        </div>
+
+                        {item.parsedItems && item.parsedItems.length > 0 ? (
+                          <div className="mp-qcard-items-grid">
+                            {item.parsedItems.map((prod, idx) => (
+                              <div key={idx} className="mp-qcard-item-box">
+                                <div className="mp-qcard-item-title">
+                                  <strong>{prod.name || 'Material Gráfico'}</strong>
+                                  {prod.category && <span className="mp-qcard-cat-badge">{prod.category}</span>}
+                                </div>
+                                <div className="mp-qcard-item-specs">
+                                  {prod.calc_type === 'm2' && prod.width && prod.height ? (
+                                    <span className="mp-qcard-dim-badge">
+                                      <Ruler size={13} /> {prod.width}m × {prod.height}m{' '}
+                                      <strong>({prod.m2 || (Number(prod.width) * Number(prod.height)).toFixed(2)} m²)</strong>
+                                    </span>
+                                  ) : (
+                                    <span className="mp-qcard-dim-badge">
+                                      <Package size={13} /> <strong>{prod.quantity || 1} un</strong>
+                                    </span>
+                                  )}
+                                  {prod.quantity && prod.calc_type === 'm2' && (
+                                    <span className="mp-qcard-qty-badge">
+                                      Qtd: <strong>{prod.quantity} peça(s)</strong>
+                                    </span>
+                                  )}
+                                  {prod.finishing && (
+                                    <span className="mp-qcard-finishing">
+                                      <Scissors size={13} /> Acabamento: <strong>{prod.finishing}</strong>
+                                    </span>
+                                  )}
                                 </div>
                               </div>
-                              <div className="mp-qcard-server-bar">
-                                <Server size={13} className="text-orange" />
-                                <span className="mp-qcard-server-path" title={item.server_link}>
-                                  {item.server_link}
-                                </span>
-                              </div>
-                              {item.production_notes ? (
-                                <div className="mp-qcard-art-tech-notes">
-                                  <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
-                                </div>
-                              ) : null}
-                            </div>
+                            ))}
                           </div>
                         ) : (
-                          <div
-                            className="mp-qcard-art-box no-art"
-                            onClick={() => handleOpenArtModal(item)}
-                            role="button"
-                            tabIndex={0}
-                            title="Clique para anexar arquivo da arte ou link do drive/canva"
-                          >
-                            <div className="mp-qcard-art-placeholder-icon">
-                              <ImagePlus size={22} className="mp-art-icon-pulse" />
+                          <div className="mp-qcard-item-fallback">
+                            <span>Pedido sem detalhes de itens individuais decodificados.</span>
+                          </div>
+                        )}
+
+                        {item.notes && (
+                          <div className="mp-qcard-notes">
+                            <FileText size={13} />
+                            <div>
+                              <strong>Observações Gerais do Pedido:</strong> {item.notes}
                             </div>
-                            <div className="mp-qcard-art-placeholder-info">
-                              <strong>Aguardando Anexo da Arte Gráfica</strong>
-                              <span>Clique aqui para anexar a imagem da arte (JPG/PNG) ou link do Drive/Canva com detalhes do corte e acabamento.</span>
-                            </div>
-                            <button type="button" className="mp-btn-attach-art-cta">
-                              <UploadCloud size={14} /> Anexar Arte
-                            </button>
                           </div>
                         )}
                       </div>
+                    )}
 
-                      <div className="mp-qcard-materials-header">
-                        <Package size={14} />
-                        <span>Materiais, Dimensões e Acabamentos Requisitados:</span>
-                      </div>
-
-                      {item.parsedItems && item.parsedItems.length > 0 ? (
-                        <div className="mp-qcard-items-grid">
-                          {item.parsedItems.map((prod, idx) => (
-                            <div key={idx} className="mp-qcard-item-box">
-                              <div className="mp-qcard-item-title">
-                                <strong>{prod.name || 'Material Gráfico'}</strong>
-                                {prod.category && <span className="mp-qcard-cat-badge">{prod.category}</span>}
-                              </div>
-                              <div className="mp-qcard-item-specs">
-                                {prod.calc_type === 'm2' && prod.width && prod.height ? (
-                                  <span className="mp-qcard-dim-badge">
-                                    <Ruler size={13} /> {prod.width}m × {prod.height}m{' '}
-                                    <strong>({prod.m2 || (Number(prod.width) * Number(prod.height)).toFixed(2)} m²)</strong>
-                                  </span>
-                                ) : (
-                                  <span className="mp-qcard-dim-badge">
-                                    <Package size={13} /> <strong>{prod.quantity || 1} un</strong>
-                                  </span>
-                                )}
-                                {prod.quantity && prod.calc_type === 'm2' && (
-                                  <span className="mp-qcard-qty-badge">
-                                    Qtd: <strong>{prod.quantity} peça(s)</strong>
-                                  </span>
-                                )}
-                                {prod.finishing && (
-                                  <span className="mp-qcard-finishing">
-                                    <Scissors size={13} /> Acabamento: <strong>{prod.finishing}</strong>
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="mp-qcard-item-fallback">
-                          <span>Pedido sem detalhes de itens individuais decodificados.</span>
-                        </div>
-                      )}
-
-                      {item.notes && (
-                        <div className="mp-qcard-notes">
-                          <FileText size={13} />
-                          <div>
-                            <strong>Observações Gerais do Pedido:</strong> {item.notes}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Rodapé do Card: Barra de Progresso Elaborada da Esteira & Ações */}
+                    {/* Rodapé do Card: Barra de Progresso Elaborada da Esteira (oculta quando recolhido) & Ações */}
                     <div className="mp-qcard-footer">
-                      {/* Esteira de Produção Elaborada com Barra de Progresso Real */}
-                      {(() => {
+                      {!isCardCollapsed && (() => {
                         const stageIdx = PRODUCTION_PIPELINE_STAGES.findIndex(s => s.id === currentStatus);
                         const activeStageIdx = stageIdx >= 0 ? stageIdx : 0;
                         const activeStage = PRODUCTION_PIPELINE_STAGES[activeStageIdx];
