@@ -46,6 +46,7 @@ import {
   CalendarDays,
   MessageCircle,
   Package,
+  Tv,
 } from 'lucide-react';
 import ServiceBoardWeekView from './ServiceBoardWeekView';
 import ServiceBoardMonthView from './ServiceBoardMonthView';
@@ -862,6 +863,16 @@ export default function ServiceBoard({
     setIsPrintModalOpen(true);
   };
 
+  const handleOpenServicesTvDashboard = () => {
+    const tvUrl = `${window.location.origin}${window.location.pathname}?tv=megafilmes`;
+    const win = window.open(tvUrl, '_blank');
+    if (win) {
+      try {
+        win.opener = null;
+      } catch {}
+    }
+  };
+
   // Missões a serem impressas no relatório de parede (todas as missões daquele recorte, sem corte de paginação)
   const wallSheetMissions = useMemo(() => {
     const list = filteredMissions.length > 0 ? filteredMissions : missions;
@@ -1407,6 +1418,17 @@ export default function ServiceBoard({
               <span>Mês</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            className="mp-btn-tv-dashboard"
+            onClick={handleOpenServicesTvDashboard}
+            title="Abrir Painel TV de Serviços da MegaFilmes (missões em campo, agenda e pós-produção) em nova aba"
+          >
+            <Tv size={16} />
+            <span>Painel TV (Serviços)</span>
+            <ExternalLink size={13} style={{ opacity: 0.8 }} />
+          </button>
 
           <button className="btn-secondary" onClick={handlePrint} title="Imprimir versão para parede ou PDF">
             <Printer size={16} /> Imprimir / Parede

@@ -2049,7 +2049,7 @@ export default function MegaPrintManager({
             </button>
           )}
 
-          {isMegaFilmes && isManagerOrAdmin && (
+          {isMegaFilmes && (
             <button
               type="button"
               className="mp-btn-tv-dashboard"
@@ -2405,18 +2405,20 @@ export default function MegaPrintManager({
                   <span>{areAllVisibleQueueCardsCollapsed ? 'Expandir Todos' : 'Recolher Todos'}</span>
                 </button>
               )}
-              {!isMegaFilmes && (
-                <button
-                  type="button"
-                  className="mp-view-btn mp-view-btn-tv"
-                  onClick={handleOpenTvDashboard}
-                  title="Abrir Painel TV da Fila de Produção em nova aba do navegador"
-                >
-                  <Tv size={13} />
-                  <span>Abrir Modo TV</span>
-                  <ExternalLink size={11} />
-                </button>
-              )}
+              <button
+                type="button"
+                className="mp-view-btn mp-view-btn-tv"
+                onClick={handleOpenTvDashboard}
+                title={
+                  isMegaFilmes
+                    ? 'Abrir Painel TV de Serviços da MegaFilmes em nova aba do navegador'
+                    : 'Abrir Painel TV da Fila de Produção em nova aba do navegador'
+                }
+              >
+                <Tv size={13} />
+                <span>Abrir Modo TV</span>
+                <ExternalLink size={11} />
+              </button>
             </div>
           )}
 
