@@ -78,6 +78,79 @@ export function getClosingPeriodLabel(monthKey) {
   }
 }
 
+export function formatFinancialDateBR(dateStr) {
+  if (!dateStr) return '';
+  const clean = String(dateStr).trim().split(/[T ]/)[0];
+  const parts = clean.split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return clean;
+}
+
+export function formatFinancialDateTimeBR(dateStr) {
+  if (!dateStr) return '';
+  const str = String(dateStr).trim();
+  const [datePart, timeRaw] = str.split(/[T ]/);
+  const parts = (datePart || '').split('-');
+  const dateBR = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : datePart;
+  if (!timeRaw) return dateBR;
+  const hhmm = timeRaw.replace(/Z$/i, '').slice(0, 5);
+  return hhmm && hhmm.includes(':') ? `${dateBR} às ${hhmm}` : dateBR;
+}
+
+export function getFinancialCycleStatus(monthKey, referenceNow = new Date()) {
+  if (!monthKey || !/^\d{4}-\d{2}$/.test(monthKey)) {
+    return {
+      startDateIso: '',
+      closingDateIso: '',
+      startDateBR: '',
+      closingDateBR: '',
+      shortPeriodBR: '',
+      closingDayShortBR: '05',
+      isCycleOpen: false,
+      isClosingToday: false,
+      isCycleClosed: true,
+    };
+  }
+  const [y, m] = monthKey.split('-').map(Number);
+  const nextKey = shiftFinancialMonthKey(monthKey, 1);
+  const [ny, nm] = nextKey.split('-').map(Number);
+  const startDay = monthKey > PAYROLL_CARRYOVER_START_MONTH ? '06' : '01';
+  const mm = String(m).padStart(2, '0');
+  const nmm = String(nm).padStart(2, '0');
+  const startDateIso = `${monthKey}-${startDay}`;
+  const closingDateIso = `${nextKey}-05`;
+  const startDateBR = `${startDay}/${mm}/${y}`;
+  const closingDateBR = `05/${nmm}/${ny}`;
+  const shortPeriodBR = `${startDay}/${mm} a 05/${nmm}`;
+  const closingDayShortBR = `05/${nmm}`;
+
+  const todayIso = toLocalDateISO(referenceNow);
+  const isLegacy = monthKey < PAYROLL_CARRYOVER_START_MONTH;
+  const isCycleOpen = !isLegacy && todayIso < closingDateIso;
+  const isClosingToday = !isLegacy && todayIso === closingDateIso;
+  const isCycleClosed = isLegacy || todayIso > closingDateIso;
+
+  return {
+    startDateIso,
+    closingDateIso,
+    startDateBR,
+    closingDateBR,
+    shortPeriodBR,
+    closingDayShortBR,
+    isCycleOpen,
+    isClosingToday,
+    isCycleClosed,
+  };
+}
+
+export function isAutoSettledNov2026(closure) {
+  return Boolean(
+    closure &&
+    closure.status === 'Pago' &&
+    String(closure.notes || '').trim() === 'AUTO_SETTLED_NOV2026'
+  );
+}
+
 export function getClosingWindowDates(monthKey) {
   const nextMonthKey = shiftFinancialMonthKey(monthKey, 1);
   return {
@@ -565,6 +638,10 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
     customCount: 0,
     detailLabel: '',
     isCarriedFromPrevMonth: false,
+    prevMonthNetTotal: 0,
+    prevMonthPaidAmount: 0,
+    prevMonthIsPaid: false,
+    prevMonthClearedAt: null,
   };
 
   if (!member || !targetMonthKey || targetMonthKey <= PAYROLL_CARRYOVER_START_MONTH) {
@@ -586,20 +663,30 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
   const todayStr = toLocalDateISO(referenceNow);
   const prevClosingDeadline = `${targetMonthKey}-05`;
   const prevClosure = closuresByMonth?.[prevMonthKey]?.[member.id] || null;
-  const wasSettledTogetherHere = isClosureCarriedOverTo(prevClosure, targetMonthKey);
+  const targetClosure = closuresByMonth?.[targetMonthKey]?.[member.id] || null;
+  const wasSettledTogetherHere =
+    isClosureCarriedOverTo(prevClosure, targetMonthKey) &&
+    Number(targetClosure?.paidAmount || 0) > 0;
   const isPastClosingDeadline = todayStr > prevClosingDeadline;
+  const prevAutoSettled = isAutoSettledNov2026(prevClosure);
 
   let unpaidPrevMonthAmount = 0;
   let unpaidPrevHours = 0;
   let unpaidPrevDays = 0;
   let unpaidPrevCustom = 0;
   let pendingWindowPrevMonth = null;
+  let prevMonthNetTotal = 0;
+  let prevMonthPaidAmount = 0;
+  let prevMonthIsPaid = false;
+  let prevMonthClearedAt = prevClosure?.clearedAt || prevClosure?.paidAt || null;
 
   const hasRecordedPrevPaidAmount = Number(prevClosure?.paidAmount || 0) > 0;
   const shouldInspectPrevMonth =
+    depth === 0 ||
     prevClosure?.status !== 'Pago' ||
     wasSettledTogetherHere ||
-    hasRecordedPrevPaidAmount;
+    hasRecordedPrevPaidAmount ||
+    prevAutoSettled;
 
   if (shouldInspectPrevMonth) {
     const prevAdvancesAll = advancesByMonth?.[prevMonthKey] || [];
@@ -621,10 +708,16 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
       }
     );
 
-    const prevPaidSoFar = hasRecordedPrevPaidAmount
-      ? Number(prevClosure?.paidAmount || 0)
-      : 0;
-    const prevPendingNet = Number((Number(prevData?.summary?.netTotal || 0) - prevPaidSoFar).toFixed(2));
+    prevMonthNetTotal = Number((prevData?.summary?.netTotal || 0).toFixed(2));
+    prevMonthPaidAmount = prevAutoSettled
+      ? Math.max(0, prevMonthNetTotal)
+      : (hasRecordedPrevPaidAmount
+          ? Number(prevClosure?.paidAmount || 0)
+          : (prevClosure?.status === 'Pago' && !wasSettledTogetherHere ? Math.max(0, prevMonthNetTotal) : 0));
+    prevMonthIsPaid = Boolean(prevData?.summary?.isPaid && (prevMonthNetTotal > 0 || prevMonthPaidAmount > 0));
+    prevMonthClearedAt = prevData?.summary?.clearedAt || prevMonthClearedAt;
+
+    const prevPendingNet = Number((prevMonthNetTotal - prevMonthPaidAmount).toFixed(2));
 
     if (prevPendingNet > 0.01) {
       if (isPastClosingDeadline || wasSettledTogetherHere) {
@@ -694,6 +787,10 @@ export function computePreviousCarryoverForMember(member, allMissions = [], targ
     customCount: unpaidPrevCustom + postCustom,
     detailLabel: detailParts.join(' + '),
     isCarriedFromPrevMonth: unpaidPrevMonthAmount !== 0,
+    prevMonthNetTotal,
+    prevMonthPaidAmount,
+    prevMonthIsPaid,
+    prevMonthClearedAt,
   };
 }
 
@@ -879,9 +976,8 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
   entries.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   const closure = mergedClosuresByMonth?.[monthKey]?.[member.id] || null;
-  const rawIsPaidStatus = closure?.status === 'Pago';
-  const paidAmount = Number(closure?.paidAmount || 0);
-  const payments = Array.isArray(closure?.payments) ? closure.payments : [];
+  const cycleStatus = getFinancialCycleStatus(monthKey, referenceNow);
+  const autoSettledNov = isAutoSettledNov2026(closure);
   const currentMonthGross = Number((totalHoursVal + totalDaysVal + totalCustomVal + totalReimbursementsVal).toFixed(2));
   const previousBalanceAmount = carryoverInfo.totalCarryoverAmount;
   const grossTotal = Number((currentMonthGross + previousBalanceAmount).toFixed(2));
@@ -890,15 +986,19 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
   );
   const netTotal = Number((grossTotal - totalAdvancesVal).toFixed(2));
 
-  // Se o mês está aberto (não passou do Dia 05 do mês seguinte) e surgiram novos ganhos após o pagamento anterior
-  // (netTotal > paidAmount), o saldo NÃO está quitado: exibe automaticamente o restante real a receber!
-  const nextMonthKeyForCheck = shiftFinancialMonthKey(monthKey, 1);
-  const todayStrNow = toLocalDateISO(referenceNow);
-  const isMonthPastClosingDeadline = monthKey >= PAYROLL_CARRYOVER_START_MONTH && todayStrNow > `${nextMonthKeyForCheck}-05`;
-  const rawRemaining = Number((netTotal - paidAmount).toFixed(2));
-  const hasNewBalanceAfterPayment = rawIsPaidStatus && paidAmount > 0 && rawRemaining > 0.01 && !isMonthPastClosingDeadline;
+  const rawIsPaidStatus = autoSettledNov ? (netTotal > 0.01) : (closure?.status === 'Pago');
+  const paidAmount = autoSettledNov
+    ? (netTotal > 0.01 ? netTotal : 0)
+    : Number(closure?.paidAmount || 0);
+  const payments = Array.isArray(closure?.payments) ? closure.payments : [];
 
-  const isPaid = rawIsPaidStatus && !hasNewBalanceAfterPayment;
+  // Regra Oficial do Ciclo Dia 05:
+  // Enquanto o ciclo estiver EM ANDAMENTO (antes do dia 05 do mês seguinte: cycleStatus.isCycleOpen === true),
+  // o mês NÃO está encerrado/quitado — qualquer pagamento antecipado abate apenas `paidAmount` como parcial!
+  const rawRemaining = Number((netTotal - paidAmount).toFixed(2));
+  const hasNewBalanceAfterPayment = rawIsPaidStatus && paidAmount > 0 && rawRemaining > 0.01;
+
+  const isPaid = !cycleStatus.isCycleOpen && rawIsPaidStatus && !hasNewBalanceAfterPayment;
   const isPartial = !isPaid && (closure?.status === 'Parcial' || paidAmount > 0);
   const remainingBalance = isPaid ? 0 : rawRemaining;
   const resolvedPaidDisplay = isPaid && paidAmount > 0 ? paidAmount : netTotal;
@@ -922,6 +1022,14 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
       previousBalanceDetail: carryoverInfo.detailLabel,
       pendingWindowPrevMonth: carryoverInfo.pendingWindowPrevMonth,
       hasCarryover: carryoverInfo.hasCarryover,
+      prevMonthNetTotal: carryoverInfo.prevMonthNetTotal,
+      prevMonthPaidAmount: carryoverInfo.prevMonthPaidAmount,
+      prevMonthIsPaid: carryoverInfo.prevMonthIsPaid,
+      prevMonthClearedAt: carryoverInfo.prevMonthClearedAt,
+      cycleStatus,
+      isCycleOpen: cycleStatus.isCycleOpen,
+      isClosingToday: cycleStatus.isClosingToday,
+      isCycleClosed: cycleStatus.isCycleClosed,
       grossTotal,
       totalAdvancesVal,
       advancesCount: advancesList.length,
@@ -933,7 +1041,7 @@ export function computeCollaboratorFinancialData(member, missions = [], monthKey
       isPartial,
       total: isPaid ? resolvedPaidDisplay : remainingBalance,
       isPaid,
-      clearedAt: closure?.clearedAt || null,
+      clearedAt: isPaid ? (closure?.clearedAt || closure?.paidAt || null) : null,
       settledInNextMonth: isClosureCarriedOverTo(closure, shiftFinancialMonthKey(monthKey, 1)),
     },
     entries,

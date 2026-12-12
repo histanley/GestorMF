@@ -120,6 +120,10 @@ export default function FinancialOfficialStatementModal({
   useEffect(() => {
     if (!statementCode || !statementHash) return;
     const isPaid = Boolean(financialSummary?.isPaid);
+    const isCycleOpen = Boolean(financialSummary?.isCycleOpen);
+    const effectiveReceivable = isPaid
+      ? Number(financialSummary?.paidAmount || financialSummary?.netTotal || 0)
+      : Number(financialSummary?.remainingBalance ?? financialSummary?.netTotal ?? 0);
     apiRegisterIssuedDocument({
       code: statementCode,
       docType: 'financial_statement',
@@ -128,8 +132,8 @@ export default function FinancialOfficialStatementModal({
       holderName: collaborator?.name || 'Colaborador',
       holderRole: collaborator?.role || 'Colaborador Operacional',
       referencePeriod: monthLabel || monthKey,
-      statusLabel: isPaid ? 'Quitado' : 'Pendente de Quitação',
-      totalAmount: Number(financialSummary?.netTotal || 0),
+      statusLabel: isPaid ? 'Quitado' : (isCycleOpen ? 'Em Apuração (Ciclo Aberto até Dia 05)' : 'Pendente de Quitação'),
+      totalAmount: effectiveReceivable,
       authorizerName,
       authorizerRole,
       authSignature: statementHash,
@@ -251,7 +255,15 @@ export default function FinancialOfficialStatementModal({
   // Envio oficial do resumo formatado via WhatsApp
   const handleShareWhatsApp = async () => {
     const isPaid = Boolean(financialSummary.isPaid);
-    const statusText = isPaid ? '✅ QUITADO / PAGO' : '⏳ PENDENTE DE QUITAÇÃO (Previsto até dia 05)';
+    const isCycleOpen = Boolean(financialSummary.isCycleOpen);
+    const receivableNow = isPaid
+      ? Number(financialSummary.paidAmount || financialSummary.netTotal || 0)
+      : Number(financialSummary.remainingBalance ?? financialSummary.netTotal ?? 0);
+    const statusText = isPaid
+      ? '✅ QUITADO / PAGO'
+      : isCycleOpen
+        ? `🟢 EM APURAÇÃO (Ciclo aberto • fecha em ${financialSummary.cycleStatus?.closingDateBR || 'dia 05'})`
+        : '⏳ AGUARDANDO QUITAÇÃO (Fechado no dia 05)';
 
     // Lista de lançamentos discriminados
     const entriesList = (financialEntries || []).slice(0, 15).map((e, idx) => {
@@ -280,7 +292,7 @@ export default function FinancialOfficialStatementModal({
   - Cachês / Fixos (${financialSummary.totalCustomCount || 0}): ${formatCurrency(financialSummary.totalCustomVal || 0)}
 • Vales & Adiantamentos Deduzidos: *-${formatCurrency(financialSummary.totalAdvancesVal || 0)}* (${financialSummary.advancesCount || 0} vales)
 
-💵 *SALDO LÍQUIDO A RECEBER:* *${formatCurrency(financialSummary.netTotal || 0)}*
+💵 *${isPaid ? 'TOTAL QUITADO:' : isCycleOpen ? 'VALOR A RECEBER (ATÉ O MOMENTO):' : 'VALOR LÍQUIDO A RECEBER:'}* *${formatCurrency(receivableNow)}*
 
 📋 *DISCRIMINAÇÃO DOS LANÇAMENTOS:*
 ${entriesList || '  • Nenhum lançamento com crédito/débito registrado no período.'}${entriesMoreNotice}
@@ -320,6 +332,11 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
   };
 
   const isPaid = Boolean(financialSummary.isPaid);
+  const isCycleOpen = Boolean(financialSummary.isCycleOpen);
+  const isPartial = Boolean(financialSummary.isPartial && !isPaid);
+  const finalBalanceDisplay = isPaid
+    ? Number(financialSummary.paidAmount || financialSummary.netTotal || 0)
+    : Number(financialSummary.remainingBalance ?? financialSummary.netTotal ?? 0);
 
   if (!collaborator) return null;
 
@@ -488,9 +505,17 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
                   <span style={{ color: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <CheckCircle2 size={14} /> QUITADO / PAGO
                   </span>
+                ) : isCycleOpen ? (
+                  <span style={{ color: '#0284c7', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Clock size={14} /> EM APURAÇÃO (ATÉ DIA 05)
+                  </span>
+                ) : isPartial ? (
+                  <span style={{ color: '#0d9488', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <AlertCircle size={14} /> PARCIALMENTE PAGO
+                  </span>
                 ) : (
                   <span style={{ color: '#d97706', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <AlertCircle size={14} /> PENDENTE DE QUITAÇÃO
+                    <AlertCircle size={14} /> AGUARDANDO QUITAÇÃO
                   </span>
                 )}
               </span>
@@ -767,7 +792,7 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
                 <strong>Forma de Quitação:</strong> Transferência Instantânea (PIX) •{' '}
                 <strong>Status:</strong>{' '}
                 <span className={`rc-pay-status status-${isPaid ? 'pago' : 'pendente'}`}>
-                  {isPaid ? 'Pago' : 'Pendente'}
+                  {isPaid ? 'Pago / Quitado' : isCycleOpen ? 'Ciclo em Andamento (Fecha Dia 05)' : isPartial ? 'Parcialmente Pago' : 'Aguardando Pagamento'}
                 </span>
               </p>
               <p>
@@ -829,10 +854,24 @@ _Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR_`;
                   <span style={{ color: '#e11d48', fontWeight: 700 }}>- {formatCurrency(financialSummary.totalAdvancesVal)}</span>
                 </div>
               )}
+              {!isPaid && Number(financialSummary.paidAmount) > 0 && (
+                <div className="rc-fin-row text-discount">
+                  <span>Pagamentos Já Recebidos no Ciclo:</span>
+                  <span style={{ color: '#059669', fontWeight: 700 }}>- {formatCurrency(financialSummary.paidAmount)}</span>
+                </div>
+              )}
               <div className="rc-fin-row total-highlight">
-                <span>{Number(financialSummary.netTotal) < 0 ? 'SALDO DEVEDOR (A COMPENSAR):' : 'SALDO LÍQUIDO:'}</span>
-                <span style={Number(financialSummary.netTotal) < 0 ? { color: '#e11d48' } : undefined}>
-                  {formatCurrency(financialSummary.netTotal || 0)}
+                <span>
+                  {isPaid
+                    ? 'TOTAL QUITADO / PAGO:'
+                    : finalBalanceDisplay < 0
+                      ? 'VALE A COMPENSAR:'
+                      : isCycleOpen
+                        ? 'VALOR A RECEBER (ATÉ AGORA):'
+                        : 'VALOR LÍQUIDO A RECEBER:'}
+                </span>
+                <span style={finalBalanceDisplay < 0 ? { color: '#e11d48' } : undefined}>
+                  {formatCurrency(finalBalanceDisplay)}
                 </span>
               </div>
             </div>

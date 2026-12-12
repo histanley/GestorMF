@@ -103,14 +103,18 @@ import {
   getNextMonthPaymentForecast,
   computeCollaboratorFinancialData,
   getClosingPeriodLabel,
+  formatFinancialDateBR,
+  formatFinancialDateTimeBR,
+  getFinancialCycleStatus,
 } from '../utils/collaboratorFinance';
 
-// Formata data ISO para PT-BR
+// Formata data ISO ou SQL DATETIME para PT-BR
 function formatDateBR(dateStr) {
-  if (!dateStr) return '';
-  const parts = String(dateStr).split('-');
-  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  return dateStr;
+  return formatFinancialDateBR(dateStr);
+}
+
+function formatDateTimeBR(dateStr) {
+  return formatFinancialDateTimeBR(dateStr);
 }
 
 // Formata moeda BRL
@@ -703,6 +707,7 @@ export default function CollaboratorSpace({
   // Previsão de pagamento do mês seguinte (Dia 05 oficial)
   const nextMonthForecast = useMemo(() => getNextMonthPaymentForecast(currentMonthKey), [currentMonthKey]);
   const closingPeriodBadge = useMemo(() => getClosingPeriodLabel(currentMonthKey), [currentMonthKey]);
+  const currentCycleStatus = useMemo(() => getFinancialCycleStatus(currentMonthKey), [currentMonthKey]);
 
   const filteredFinancialEntries = useMemo(() => {
     if (financialTabFilter === 'credits') {
@@ -1427,6 +1432,196 @@ export default function CollaboratorSpace({
           </div>
         </div>
 
+        {/* PAINEL HERO DE CLAREZA TOTAL: QUANTO TENHO PARA RECEBER + CONTA PASSO A PASSO */}
+        {(() => {
+          const isPaid = Boolean(financialSummary.isPaid);
+          const isOpen = Boolean(financialSummary.isCycleOpen ?? currentCycleStatus.isCycleOpen);
+          const shortPeriod = currentCycleStatus.shortPeriodBR || closingPeriodBadge;
+          const closingDateBR = currentCycleStatus.closingDateBR || 'dia 05';
+          const closingDayShort = currentCycleStatus.closingDayShortBR || '05';
+          const remVal = isPaid
+            ? Number(financialSummary.total || 0)
+            : Number((financialSummary.remainingBalance ?? financialSummary.netTotal ?? 0).toFixed(2));
+          const isNeg = !isPaid && remVal < -0.01;
+          const prevLabel = financialSummary.previousBalanceLabel || formatFinancialMonthLabel(shiftFinancialMonthKey(currentMonthKey, -1));
+          const prevKey = financialSummary.previousBalanceMonthKey || shiftFinancialMonthKey(currentMonthKey, -1);
+          const prevShortName = String(prevLabel || 'Mês anterior').split(' ')[0];
+
+          return (
+            <div className={`cs-fin-clarity-hero ${isPaid ? 'is-paid' : isNeg ? 'is-negative' : isOpen ? 'is-open' : 'is-pending'}`}>
+              <div className="cs-fch-main">
+                <div className="cs-fch-badges-row">
+                  {isOpen ? (
+                    <span className="cs-fch-cycle-pill is-open">
+                      <span className="cs-fch-live-dot" />
+                      Ciclo em Andamento • {shortPeriod} (fecha em {closingDayShort})
+                    </span>
+                  ) : isPaid ? (
+                    <span className="cs-fch-cycle-pill is-paid">
+                      <CheckCircle2 size={13} />
+                      Competência Encerrada em {closingDateBR} • Quitada
+                    </span>
+                  ) : (
+                    <span className="cs-fch-cycle-pill is-pending">
+                      <Clock size={13} />
+                      Competência Encerrada em {closingDateBR} • Aguardando Pagamento
+                    </span>
+                  )}
+
+                  {!isPaid && (
+                    <span className="cs-fch-forecast-tag">
+                      📅 Pagamento: a partir de {closingDateBR} (PIX)
+                    </span>
+                  )}
+                </div>
+
+                <span className="cs-fch-eyebrow">
+                  {isPaid
+                    ? `VALOR RECEBIDO EM ${monthLabel.toUpperCase()}`
+                    : isNeg
+                      ? 'ADIANTAMENTO / VALE A COMPENSAR'
+                      : isOpen
+                        ? 'QUANTO TENHO PARA RECEBER (ACUMULADO ATÉ HOJE)'
+                        : `VALOR LÍQUIDO A RECEBER (${monthLabel.toUpperCase()})`}
+                </span>
+
+                <div className="cs-fch-amount-row">
+                  <strong className={`cs-fch-big-amount ${isPaid ? 'is-paid' : isNeg ? 'is-negative' : remVal > 0 ? 'is-gold' : 'is-neutral'}`}>
+                    {formatBRL(isNeg ? remVal : Math.max(0, remVal))}
+                  </strong>
+                </div>
+
+                <p className="cs-fch-explain">
+                  {isPaid ? (
+                    <>
+                      ✅ Os valores desta competência ({shortPeriod}) já foram pagos e quitados
+                      {financialSummary.clearedAt ? <> em <strong>{formatDateTimeBR(financialSummary.clearedAt)}</strong></> : null}.
+                    </>
+                  ) : isOpen && Math.abs(remVal) <= 0.01 && financialSummary.currentMonthGross > 0 && (financialSummary.totalAdvancesVal > 0 || financialSummary.paidAmount > 0) ? (
+                    <>
+                      Você acumulou <strong>{formatBRL(financialSummary.currentMonthGross)}</strong> neste ciclo de {monthLabel} até agora, valor já compensado por{' '}
+                      <strong>-{formatBRL(financialSummary.totalAdvancesVal + financialSummary.paidAmount)}</strong> em vale/adiantamento recebido. Novas missões até{' '}
+                      <strong>{closingDateBR}</strong> somarão ao seu valor a receber!
+                    </>
+                  ) : isOpen && isNeg ? (
+                    <>
+                      Seus vales/adiantamentos neste ciclo (<strong>-{formatBRL(financialSummary.totalAdvancesVal)}</strong>) superam os ganhos acumulados até hoje (
+                      <strong>{formatBRL(financialSummary.currentMonthGross)}</strong>). Novas missões até <strong>{closingDateBR}</strong> abaterão essa diferença automaticamente.
+                    </>
+                  ) : isOpen && remVal > 0 ? (
+                    <>
+                      Este é o seu saldo líquido acumulado até hoje em <strong>{monthLabel}</strong> ({shortPeriod}). O fechamento do mês ocorre todo{' '}
+                      <strong>dia 05 ({closingDateBR})</strong>, podendo o pagamento ser feito no dia 05 ou posterior.
+                    </>
+                  ) : isOpen ? (
+                    <>
+                      O ciclo de <strong>{monthLabel}</strong> ({shortPeriod}) está acontecendo agora e encerra em <strong>{closingDateBR}</strong>. À medida que você concluir missões com horas extras, diárias ou cachês, seu saldo aparecerá aqui automaticamente.
+                    </>
+                  ) : remVal > 0 ? (
+                    <>
+                      O ciclo de <strong>{monthLabel}</strong> ({shortPeriod}) encerrou em <strong>{closingDateBR}</strong>. Este é o valor líquido fechado que você tem para receber da empresa.
+                    </>
+                  ) : (
+                    <>Nenhum saldo pendente a receber nesta competência.</>
+                  )}
+                </p>
+
+                {/* Informação explícita sobre a folha do mês anterior quando estiver visualizando o ciclo em andamento */}
+                {isOpen && prevKey >= PAYROLL_CARRYOVER_START_MONTH && (
+                  financialSummary.previousBalanceAmount > 0 ? (
+                    <button
+                      type="button"
+                      className="cs-fch-prev-notice is-unpaid"
+                      onClick={() => setCurrentMonthKey(prevKey)}
+                      title={`Clique para abrir os detalhes de ${prevLabel}`}
+                    >
+                      <AlertCircle size={14} />
+                      <span>
+                        Inclui <strong>+{formatBRL(financialSummary.previousBalanceAmount)}</strong> pendentes da folha de <strong>{prevLabel}</strong> (encerrada dia 05) • Ver {prevShortName} →
+                      </span>
+                    </button>
+                  ) : financialSummary.prevMonthIsPaid ? (
+                    <button
+                      type="button"
+                      className="cs-fch-prev-notice is-settled"
+                      onClick={() => setCurrentMonthKey(prevKey)}
+                      title={`Clique para consultar o extrato quitado de ${prevLabel}`}
+                    >
+                      <CheckCircle2 size={14} />
+                      <span>
+                        Folha anterior de <strong>{prevLabel}</strong> (até dia 05): <strong>✅ Já paga ({formatBRL(financialSummary.prevMonthPaidAmount)}</strong>
+                        {financialSummary.prevMonthClearedAt ? ` em ${formatDateBR(financialSummary.prevMonthClearedAt)}` : ''}
+                        <strong>)</strong> • Ver {prevShortName} →
+                      </span>
+                    </button>
+                  ) : null
+                )}
+              </div>
+
+              {/* COLUNA DIREITA: CONTA TRANSPARENTE PASSO A PASSO */}
+              <div className="cs-fin-clarity-ledger">
+                <div className="cs-fcl-title">
+                  <Receipt size={13} />
+                  <span>Como chegamos neste valor</span>
+                </div>
+
+                <div className="cs-fcl-row">
+                  <span>(+) Ganhos deste ciclo ({shortPeriod})</span>
+                  <strong className="is-credit">+{formatBRL(financialSummary.currentMonthGross)}</strong>
+                </div>
+
+                {prevKey >= PAYROLL_CARRYOVER_START_MONTH && currentMonthKey > PAYROLL_CARRYOVER_START_MONTH && (
+                  <div className="cs-fcl-row">
+                    <span>
+                      {financialSummary.previousBalanceAmount < 0
+                        ? `(−) Saldo a compensar (${prevShortName})`
+                        : `(+) Saldo pendente de ${prevShortName}`}
+                    </span>
+                    {financialSummary.previousBalanceAmount !== 0 ? (
+                      <strong className={financialSummary.previousBalanceAmount < 0 ? 'is-debit' : 'is-carry'}>
+                        {financialSummary.previousBalanceAmount > 0 ? '+' : ''}{formatBRL(financialSummary.previousBalanceAmount)}
+                      </strong>
+                    ) : (
+                      <strong className="is-settled-zero">
+                        R$ 0,00 {financialSummary.prevMonthIsPaid ? '(Já pago)' : ''}
+                      </strong>
+                    )}
+                  </div>
+                )}
+
+                <div className="cs-fcl-row">
+                  <span>(−) Vales &amp; Adiantamentos{financialSummary.advancesCount > 0 ? ` (${financialSummary.advancesCount})` : ''}</span>
+                  <strong className={financialSummary.totalAdvancesVal > 0 ? 'is-debit' : 'is-muted'}>
+                    {financialSummary.totalAdvancesVal > 0 ? `-${formatBRL(financialSummary.totalAdvancesVal)}` : 'R$ 0,00'}
+                  </strong>
+                </div>
+
+                {!isPaid && financialSummary.paidAmount > 0 && (
+                  <div className="cs-fcl-row">
+                    <span>(−) Pagamentos já recebidos neste ciclo</span>
+                    <strong className="is-settled-zero">-{formatBRL(financialSummary.paidAmount)}</strong>
+                  </div>
+                )}
+
+                <div className="cs-fcl-divider" />
+
+                <div className="cs-fcl-total-row">
+                  <span>
+                    {isPaid
+                      ? '(=) Total Quitado'
+                      : isNeg
+                        ? '(=) Saldo a Compensar'
+                        : '(=) Valor a Receber'}
+                  </span>
+                  <strong className={isPaid ? 'is-paid' : isNeg ? 'is-debit' : 'is-gold'}>
+                    {formatBRL(remVal)}
+                  </strong>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         <div className="cs-summary-grid">
           {/* Card Horas Extras */}
           <div
@@ -1492,6 +1687,30 @@ export default function CollaboratorSpace({
               </strong>
               <span className="cs-card-sub">
                 Cachês e valores fixos acordados
+              </span>
+            </div>
+          )}
+
+          {/* Card Reembolsos de Despesas de Campo */}
+          {financialSummary.totalReimbursementsVal > 0 && (
+            <div
+              className="cs-summary-card cs-card-reimb is-clickable"
+              onClick={() => {
+                setFinancialTabFilter('credits');
+                setIsFinancialModalOpen(true);
+              }}
+              title="Clique para ver os reembolsos de gastos de campo aprovados"
+              style={{ borderLeft: '3px solid #10b981', background: 'rgba(16, 185, 129, 0.08)', cursor: 'pointer' }}
+            >
+              <div className="cs-card-header">
+                <span className="cs-card-lbl">Reembolsos ({financialSummary.totalReimbursementsCount})</span>
+                <Wallet size={18} className="text-green" />
+              </div>
+              <strong className="cs-card-val text-green">
+                +{formatBRL(financialSummary.totalReimbursementsVal)}
+              </strong>
+              <span className="cs-card-sub">
+                Gastos de campo pagos por você
               </span>
             </div>
           )}
@@ -1568,26 +1787,26 @@ export default function CollaboratorSpace({
                 {financialSummary.isPaid
                   ? 'Total Quitado'
                   : financialSummary.isPartial
-                    ? 'Saldo a Receber (Restante)'
-                    : (financialSummary.totalAdvancesVal > 0 ? 'Total Líquido a Receber' : 'Saldo a Receber no Mês')}
+                    ? 'A Receber (Restante)'
+                    : financialSummary.remainingBalance < 0
+                      ? 'Vale a Compensar'
+                      : financialSummary.isCycleOpen
+                        ? 'A Receber (Até Agora)'
+                        : 'Valor Líquido a Receber'}
               </span>
               {financialSummary.isPaid ? <CheckCircle2 size={18} className="text-green" /> : <DollarSign size={18} className="text-gold" />}
             </div>
-            <strong className={`cs-card-val ${financialSummary.isPaid ? 'text-green' : 'text-gold'}`}>
+            <strong className={`cs-card-val ${financialSummary.isPaid ? 'text-green' : financialSummary.remainingBalance < 0 ? 'text-rose' : 'text-gold'}`}>
               {formatBRL(financialSummary.total)}
             </strong>
             <span className="cs-card-sub">
               {financialSummary.isPaid
-                ? '✅ Saldo já quitado e zerado'
+                ? `✅ Folha quitada${financialSummary.clearedAt ? ` em ${formatDateBR(financialSummary.clearedAt)}` : ''}`
                 : financialSummary.isPartial
-                  ? `Já pago: ${formatBRL(financialSummary.paidAmount)} • Total do mês: ${formatBRL(financialSummary.netTotal)}`
-                  : (financialSummary.totalAdvancesVal > 0 || financialSummary.previousBalanceAmount > 0
-                    ? [
-                        financialSummary.previousBalanceAmount > 0 ? `Saldo Ant.: +${formatBRL(financialSummary.previousBalanceAmount)}` : null,
-                        `Bruto: ${formatBRL(financialSummary.grossTotal)}`,
-                        financialSummary.totalAdvancesVal > 0 ? `Vales: -${formatBRL(financialSummary.totalAdvancesVal)}` : null,
-                      ].filter(Boolean).join(' • ')
-                    : '⏳ Previsão de quitação até dia 05')}
+                  ? `Já pago: ${formatBRL(financialSummary.paidAmount)} • Líquido: ${formatBRL(financialSummary.netTotal)}`
+                  : financialSummary.isCycleOpen
+                    ? `🟢 Ciclo aberto (${currentCycleStatus.shortPeriodBR} • fecha ${currentCycleStatus.closingDayShortBR})`
+                    : `⏳ Fechado em ${currentCycleStatus.closingDateBR} • Aguardando PIX`}
             </span>
           </div>
         </div>
@@ -3320,15 +3539,17 @@ export default function CollaboratorSpace({
               <div className="cs-xp-modal-hero-card cs-fin-hero-card">
                 <div className="cs-xp-modal-hero-top">
                   <div className="cs-xp-modal-score-big">
-                    <span className="cs-fin-hero-amount" style={{ color: financialSummary.netTotal < 0 ? '#fb7185' : financialSummary.isPaid ? '#34d399' : '#fbbf24' }}>
+                    <span className="cs-fin-hero-amount" style={{ color: financialSummary.remainingBalance < 0 ? '#fb7185' : financialSummary.isPaid ? '#34d399' : '#fbbf24' }}>
                       {formatBRL(financialSummary.total)}
                     </span>
                     <span className="cs-xp-modal-score-lbl">
                       {financialSummary.isPaid
-                        ? 'TOTAL SALARIAL QUITADO EM FOLHA'
-                        : financialSummary.netTotal < 0
-                        ? 'SALDO DEVEDOR (VALES EXCEDEM CRÉDITOS)'
-                        : (financialSummary.totalAdvancesVal > 0 ? 'SALDO LÍQUIDO A RECEBER VIA PIX' : 'TOTAL APURADO (PENDENTE DE QUITAÇÃO)')}
+                        ? 'TOTAL QUITADO NESTA COMPETÊNCIA'
+                        : financialSummary.remainingBalance < 0
+                          ? 'ADIANTAMENTO / VALE A COMPENSAR'
+                          : financialSummary.isCycleOpen
+                            ? 'QUANTO TENHO PARA RECEBER (ACUMULADO ATÉ AGORA)'
+                            : 'SALDO LÍQUIDO A RECEBER VIA PIX'}
                     </span>
                   </div>
 
@@ -3337,12 +3558,17 @@ export default function CollaboratorSpace({
                       {financialSummary.isPaid ? (
                         <span className="cs-fin-status-pill is-paid">
                           <CheckCircle2 size={13} />
-                          <span>Quitado em {financialSummary.clearedAt ? formatDateBR(financialSummary.clearedAt) : 'Folha'}</span>
+                          <span>Quitado em {financialSummary.clearedAt ? formatDateTimeBR(financialSummary.clearedAt) : 'Folha'}</span>
+                        </span>
+                      ) : financialSummary.isCycleOpen ? (
+                        <span className="cs-fin-status-pill is-pending" style={{ borderColor: 'rgba(16, 185, 129, 0.4)', color: '#6ee7b7', background: 'rgba(16, 185, 129, 0.14)' }}>
+                          <Clock size={13} />
+                          <span>🟢 Ciclo Aberto ({currentCycleStatus.shortPeriodBR}) • Fecha dia 05</span>
                         </span>
                       ) : (
                         <span className="cs-fin-status-pill is-pending">
                           <Clock size={13} />
-                          <span>Previsão: {nextMonthForecast}</span>
+                          <span>Fechado dia 05 • Pagamento: {nextMonthForecast}</span>
                         </span>
                       )}
                     </div>

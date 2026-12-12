@@ -31,6 +31,99 @@ function ensurePayoutsTable($db) {
     runVersionedMigration($db, 'schema_payout_closures_v3', function($pdo) {
         try { $pdo->exec("ALTER TABLE payout_closures ADD COLUMN payments_json LONGTEXT NULL"); } catch (Exception $e) {}
     });
+    // Corrige quitações da folha de Novembro/2026 (encerrada em 05/12) que foram lançadas após o dia 05
+    // enquanto a tela já exibia Dezembro/2026 (zerando indevidamente o ciclo em andamento 06/12..05/01).
+    runVersionedMigration($db, 'fix_nov2026_paid_in_dec2026_v1', function($pdo) {
+        if (date('Y-m-d') > '2027-01-04') {
+            return;
+        }
+        try {
+            $stmt12 = $pdo->query("
+                SELECT * FROM payout_closures
+                WHERE month_key = '2026-12'
+                  AND (status IN ('Pago', 'Parcial') OR paid_amount > 0)
+            ");
+            $rows12 = $stmt12 ? $stmt12->fetchAll() : [];
+
+            $stmtFind11 = $pdo->prepare("SELECT * FROM payout_closures WHERE month_key = '2026-11' AND member_id = ? LIMIT 1");
+            $stmtUpsert11 = $pdo->prepare("
+                INSERT INTO payout_closures (id, month_key, member_id, status, paid_at, paid_amount, hours_cleared, cleared_at, notes, payments_json)
+                VALUES (:id, '2026-11', :member_id, :status, :paid_at, :paid_amount, :hours_cleared, :cleared_at, :notes, :payments_json)
+                ON DUPLICATE KEY UPDATE
+                    status = VALUES(status),
+                    paid_at = VALUES(paid_at),
+                    paid_amount = VALUES(paid_amount),
+                    hours_cleared = VALUES(hours_cleared),
+                    cleared_at = VALUES(cleared_at),
+                    notes = VALUES(notes),
+                    payments_json = VALUES(payments_json)
+            ");
+            $stmtReset12 = $pdo->prepare("
+                UPDATE payout_closures
+                SET status = 'Pendente',
+                    paid_at = NULL,
+                    paid_amount = 0.00,
+                    hours_cleared = 0.0,
+                    cleared_at = NULL,
+                    notes = '',
+                    payments_json = '[]'
+                WHERE id = ?
+            ");
+
+            foreach ($rows12 as $r12) {
+                $mid = trim((string)($r12['member_id'] ?? ''));
+                if ($mid === '') continue;
+
+                $stmtFind11->execute([$mid]);
+                $r11 = $stmtFind11->fetch();
+
+                $paidAt = $r12['paid_at'] ?: ($r12['cleared_at'] ?: ($r11['paid_at'] ?? ($r11['cleared_at'] ?? date('Y-m-d H:i:s'))));
+                $clearedAt = $r12['cleared_at'] ?: ($r11['cleared_at'] ?? $paidAt);
+                $r11Paid = $r11 ? (float)($r11['paid_amount'] ?? 0) : 0.0;
+                $r11Notes = $r11 ? trim((string)($r11['notes'] ?? '')) : '';
+
+                if ($r11 && $r11Paid > 0.01) {
+                    // 2026-11 já possui valor pago próprio registrado (ex.: pagamento antes de lançamento retroativo):
+                    // preserva o valor pago de 2026-11 e remove eventual tag CARRYOVER_SETTLED_IN:2026-12
+                    if (strpos($r11Notes, 'CARRYOVER_SETTLED_IN:') === 0) {
+                        $stmtClean11 = $pdo->prepare("UPDATE payout_closures SET notes = '' WHERE id = ?");
+                        $stmtClean11->execute([$r11['id']]);
+                    }
+                } else {
+                    $p12 = !empty($r12['payments_json']) ? json_decode($r12['payments_json'], true) : [];
+                    $hasExplicitPayments = is_array($p12) && count($p12) > 0;
+                    $targetStatus = ($r12['status'] ?? 'Pago') === 'Parcial' ? 'Parcial' : 'Pago';
+
+                    $stmtUpsert11->execute([
+                        ':id'            => "pay-2026-11-{$mid}",
+                        ':member_id'     => $mid,
+                        ':status'        => $targetStatus,
+                        ':paid_at'       => $paidAt,
+                        ':paid_amount'   => (float)($r12['paid_amount'] ?? 0),
+                        ':hours_cleared' => (float)($r11['hours_cleared'] ?? ($r12['hours_cleared'] ?? 0)),
+                        ':cleared_at'    => $targetStatus === 'Pago' ? $clearedAt : null,
+                        ':notes'         => $hasExplicitPayments ? 'Folha de Novembro/2026 quitada' : 'AUTO_SETTLED_NOV2026',
+                        ':payments_json' => $hasExplicitPayments ? json_encode($p12, JSON_UNESCAPED_UNICODE) : null,
+                    ]);
+                }
+
+                $stmtReset12->execute([$r12['id']]);
+            }
+
+            // Limpa qualquer registro remanescente em 2026-11 com tag CARRYOVER_SETTLED_IN:2026-12
+            $pdo->exec("
+                UPDATE payout_closures
+                SET notes = CASE
+                    WHEN paid_amount <= 0 AND status = 'Pago' THEN 'AUTO_SETTLED_NOV2026'
+                    ELSE ''
+                END
+                WHERE month_key = '2026-11'
+                  AND notes LIKE 'CARRYOVER_SETTLED_IN:2026-12%'
+            ");
+        } catch (Exception $eMig) {
+            error_log('fix_nov2026_paid_in_dec2026_v1 error: ' . $eMig->getMessage());
+        }
+    });
 }
 ensurePayoutsTable($db);
 
@@ -159,6 +252,9 @@ if ($method === 'GET') {
             } elseif ((float)($r['paid_amount'] ?? 0) > 0 && in_array($closureStatus, ['Pago', 'Parcial'], true)) {
                 // Pagamentos legados anteriores à coluna payments_json
                 $amt = round((float)$r['paid_amount'], 2);
+                $displayLegacyNote = ($notesStr === 'AUTO_SETTLED_NOV2026')
+                    ? 'Folha de Novembro/2026 quitada'
+                    : ($notesStr !== '' ? $notesStr : 'Quitação registrada');
                 $history[] = [
                     'id'            => 'legacy-' . $r['id'],
                     'closureId'     => $r['id'],
@@ -170,7 +266,7 @@ if ($method === 'GET') {
                     'memberPhoto'   => $r['member_photo'] ?? null,
                     'amount'        => $amt,
                     'method'        => 'PIX',
-                    'note'          => $notesStr !== '' ? $notesStr : 'Quitação registrada',
+                    'note'          => $displayLegacyNote,
                     'paidAt'        => $r['paid_at'] ?? ($r['cleared_at'] ?? $r['updated_at']),
                     'paidBy'        => 'Administrador',
                     'closureStatus' => $closureStatus,

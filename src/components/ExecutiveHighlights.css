@@ -4325,3 +4325,396 @@ body.light-theme .mp-btn-copy-server-link,
   border-color: #fb923c;
   color: #c2410c;
 }
+
+/* ============================================================================
+ * MEU ESPAÇO — PAINEL DE CLAREZA FINANCEIRA ("QUANTO TENHO PARA RECEBER")
+ * ============================================================================ */
+.cs-fin-clarity-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.95fr);
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(17, 24, 39, 0.78));
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.35);
+}
+
+.cs-fin-clarity-hero.is-open {
+  border-color: rgba(16, 185, 129, 0.34);
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.24), rgba(15, 23, 42, 0.9));
+}
+
+.cs-fin-clarity-hero.is-paid {
+  border-color: rgba(16, 185, 129, 0.48);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.9));
+}
+
+.cs-fin-clarity-hero.is-negative {
+  border-color: rgba(244, 63, 94, 0.38);
+  background: linear-gradient(135deg, rgba(136, 19, 55, 0.24), rgba(15, 23, 42, 0.9));
+}
+
+.cs-fch-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.cs-fch-badges-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.cs-fch-cycle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.cs-fch-cycle-pill.is-open {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
+}
+
+.cs-fch-cycle-pill.is-paid {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #34d399;
+}
+
+.cs-fch-cycle-pill.is-pending {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+.cs-fch-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+
+.cs-fch-forecast-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #94a3b8;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.cs-fch-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: #cbd5e1;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.cs-fch-amount-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.cs-fch-big-amount {
+  font-size: 2.15rem;
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.cs-fch-big-amount.is-gold {
+  color: #fbbf24;
+  text-shadow: 0 2px 16px rgba(251, 191, 36, 0.24);
+}
+
+.cs-fch-big-amount.is-paid {
+  color: #34d399;
+}
+
+.cs-fch-big-amount.is-negative {
+  color: #fb7185;
+}
+
+.cs-fch-big-amount.is-neutral {
+  color: #f8fafc;
+}
+
+.cs-fch-explain {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: #cbd5e1;
+}
+
+.cs-fch-explain strong {
+  color: #f8fafc;
+}
+
+.cs-fch-prev-notice {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  text-align: left;
+  padding: 6px 11px;
+  border-radius: 9px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.cs-fch-prev-notice.is-settled {
+  background: rgba(16, 185, 129, 0.11);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+  color: #a7f3d0;
+}
+
+.cs-fch-prev-notice.is-settled:hover {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.6);
+}
+
+.cs-fch-prev-notice.is-unpaid {
+  background: rgba(251, 146, 60, 0.13);
+  border: 1px solid rgba(251, 146, 60, 0.4);
+  color: #fed7aa;
+}
+
+.cs-fch-prev-notice.is-unpaid:hover {
+  background: rgba(251, 146, 60, 0.22);
+  border-color: rgba(251, 146, 60, 0.65);
+}
+
+/* Ledger Passo a Passo */
+.cs-fin-clarity-ledger {
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: rgba(2, 6, 23, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+}
+
+.cs-fcl-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+.cs-fcl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.79rem;
+  color: #cbd5e1;
+}
+
+.cs-fcl-row strong {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cs-fcl-row strong.is-credit { color: #34d399; }
+.cs-fcl-row strong.is-carry { color: #fb923c; }
+.cs-fcl-row strong.is-debit { color: #fb7185; }
+.cs-fcl-row strong.is-settled-zero { color: #6ee7b7; font-size: 0.75rem; }
+.cs-fcl-row strong.is-muted { color: #94a3b8; }
+
+.cs-fcl-divider {
+  height: 1px;
+  background: rgba(148, 163, 184, 0.2);
+  margin: 3px 0;
+}
+
+.cs-fcl-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.cs-fcl-total-row strong {
+  font-size: 1.08rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.cs-fcl-total-row strong.is-gold { color: #fbbf24; }
+.cs-fcl-total-row strong.is-paid { color: #34d399; }
+.cs-fcl-total-row strong.is-debit { color: #fb7185; }
+
+@media (max-width: 900px) {
+  .cs-fin-clarity-hero {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Modo Claro */
+body.light-theme .cs-fin-clarity-hero,
+[data-theme="light"] .cs-fin-clarity-hero {
+  background: linear-gradient(135deg, #ffffff, #f8fafc);
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+body.light-theme .cs-fin-clarity-hero.is-open,
+[data-theme="light"] .cs-fin-clarity-hero.is-open {
+  background: linear-gradient(135deg, #ecfdf5, #ffffff);
+  border-color: #6ee7b7;
+}
+
+body.light-theme .cs-fin-clarity-hero.is-paid,
+[data-theme="light"] .cs-fin-clarity-hero.is-paid {
+  background: linear-gradient(135deg, #dcfce7, #ffffff);
+  border-color: #34d399;
+}
+
+body.light-theme .cs-fch-cycle-pill.is-open,
+[data-theme="light"] .cs-fch-cycle-pill.is-open,
+body.light-theme .cs-fch-cycle-pill.is-paid,
+[data-theme="light"] .cs-fch-cycle-pill.is-paid {
+  background: #d1fae5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+body.light-theme .cs-fch-cycle-pill.is-pending,
+[data-theme="light"] .cs-fch-cycle-pill.is-pending {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+body.light-theme .cs-fch-forecast-tag,
+[data-theme="light"] .cs-fch-forecast-tag {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+body.light-theme .cs-fch-eyebrow,
+[data-theme="light"] .cs-fch-eyebrow {
+  color: #475569;
+}
+
+body.light-theme .cs-fch-big-amount.is-gold,
+[data-theme="light"] .cs-fch-big-amount.is-gold {
+  color: #b45309;
+  text-shadow: none;
+}
+
+body.light-theme .cs-fch-big-amount.is-paid,
+[data-theme="light"] .cs-fch-big-amount.is-paid {
+  color: #059669;
+}
+
+body.light-theme .cs-fch-big-amount.is-negative,
+[data-theme="light"] .cs-fch-big-amount.is-negative {
+  color: #e11d48;
+}
+
+body.light-theme .cs-fch-big-amount.is-neutral,
+[data-theme="light"] .cs-fch-big-amount.is-neutral {
+  color: #0f172a;
+}
+
+body.light-theme .cs-fch-explain,
+[data-theme="light"] .cs-fch-explain {
+  color: #334155;
+}
+
+body.light-theme .cs-fch-explain strong,
+[data-theme="light"] .cs-fch-explain strong {
+  color: #0f172a;
+}
+
+body.light-theme .cs-fch-prev-notice.is-settled,
+[data-theme="light"] .cs-fch-prev-notice.is-settled {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+body.light-theme .cs-fch-prev-notice.is-unpaid,
+[data-theme="light"] .cs-fch-prev-notice.is-unpaid {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+body.light-theme .cs-fin-clarity-ledger,
+[data-theme="light"] .cs-fin-clarity-ledger {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .cs-fcl-row,
+[data-theme="light"] .cs-fcl-row {
+  color: #334155;
+}
+
+body.light-theme .cs-fcl-row strong.is-credit,
+[data-theme="light"] .cs-fcl-row strong.is-credit,
+body.light-theme .cs-fcl-row strong.is-settled-zero,
+[data-theme="light"] .cs-fcl-row strong.is-settled-zero {
+  color: #059669;
+}
+
+body.light-theme .cs-fcl-row strong.is-carry,
+[data-theme="light"] .cs-fcl-row strong.is-carry {
+  color: #c2410c;
+}
+
+body.light-theme .cs-fcl-row strong.is-debit,
+[data-theme="light"] .cs-fcl-row strong.is-debit {
+  color: #e11d48;
+}
+
+body.light-theme .cs-fcl-total-row,
+[data-theme="light"] .cs-fcl-total-row {
+  color: #0f172a;
+}
+
+body.light-theme .cs-fcl-total-row strong.is-gold,
+[data-theme="light"] .cs-fcl-total-row strong.is-gold {
+  color: #b45309;
+}
+
+body.light-theme .cs-fcl-total-row strong.is-paid,
+[data-theme="light"] .cs-fcl-total-row strong.is-paid {
+  color: #059669;
+}
