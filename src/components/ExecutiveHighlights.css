@@ -3694,3 +3694,468 @@ body.light-theme .nav-tabs-container .tab-btn.tab-btn-meu-espaco.active .tab-ico
   color: #ffffff !important;
   stroke: #ffffff !important;
 }
+
+/* ==========================================================================
+   HERO KPI CARDS MEGA PRINT (FILA DE PRODUÇÃO, COMERCIAL & ALMOXARIFADO)
+   Design vibrante, maior leitura, medalhão luminoso e filete em onda/gradiente
+   ========================================================================== */
+.mp-kpi-grid.mp-kpi-grid-hero,
+.mp-wh-kpi-grid.mp-kpi-grid-hero {
+  gap: 14px !important;
+  margin-bottom: 4px;
+}
+
+.mp-kpi-card.mp-kpi-hero-card {
+  position: relative !important;
+  overflow: hidden !important;
+  isolation: isolate;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  min-height: 126px;
+  padding: 16px 18px 15px !important;
+  border-radius: 16px !important;
+  background: linear-gradient(155deg, rgba(19, 29, 51, 0.94) 0%, rgba(11, 17, 32, 0.96) 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  box-shadow:
+    0 10px 26px rgba(2, 6, 23, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  cursor: pointer;
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
+    border-color 0.22s ease,
+    background 0.22s ease !important;
+}
+
+/* Filete luminoso superior */
+.mp-kpi-card.mp-kpi-hero-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  z-index: 2;
+  opacity: 0.95;
+}
+
+/* Aura radial colorida no canto superior direito */
+.mp-kpi-card.mp-kpi-hero-card::after {
+  content: '';
+  position: absolute;
+  top: -36px;
+  right: -36px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.72;
+  transition: transform 0.28s ease, opacity 0.28s ease;
+}
+
+.mp-kpi-card.mp-kpi-hero-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.mp-kpi-card.mp-kpi-hero-card:hover {
+  transform: translateY(-3px) !important;
+}
+
+.mp-kpi-card.mp-kpi-hero-card:hover::after {
+  transform: scale(1.18);
+  opacity: 1;
+}
+
+.mp-kpi-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mp-kpi-hero-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  color: #cbd5e1;
+  line-height: 1.25;
+}
+
+.mp-kpi-hero-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+}
+
+.mp-kpi-card.mp-kpi-hero-card:hover .mp-kpi-hero-icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+.mp-kpi-hero-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 2.22rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.mp-kpi-hero-value.is-currency {
+  font-size: 1.82rem;
+}
+
+.mp-kpi-hero-unit {
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  opacity: 0.9;
+}
+
+.mp-kpi-hero-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.13);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+
+.mp-kpi-hero-sub strong {
+  color: #e2e8f0;
+  font-weight: 800;
+}
+
+/* --- PALETAS DE PERSONALIDADE POR CARD --- */
+
+/* 1. Ciano / Azul (Em Produção / Total Emitidos / Insumos) */
+.mp-kpi-hero-card.tone-cyan {
+  border-color: rgba(56, 189, 248, 0.3) !important;
+  background: linear-gradient(155deg, rgba(14, 165, 233, 0.12) 0%, rgba(13, 21, 39, 0.96) 62%) !important;
+}
+.mp-kpi-hero-card.tone-cyan::before {
+  background: linear-gradient(90deg, #00aeef 0%, #38bdf8 60%, #818cf8 100%);
+}
+.mp-kpi-hero-card.tone-cyan::after {
+  background: radial-gradient(circle, rgba(0, 174, 239, 0.24) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-cyan .mp-kpi-hero-title { color: #bae6fd; }
+.mp-kpi-hero-card.tone-cyan .mp-kpi-hero-value { color: #f0f9ff; text-shadow: 0 2px 14px rgba(14, 165, 233, 0.26); }
+.mp-kpi-hero-card.tone-cyan .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(0, 174, 239, 0.24), rgba(2, 132, 199, 0.14));
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #38bdf8;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.2);
+}
+.mp-kpi-hero-card.tone-cyan:hover,
+.mp-kpi-hero-card.tone-cyan.is-active-filter {
+  border-color: rgba(56, 189, 248, 0.72) !important;
+  box-shadow: 0 12px 28px rgba(2, 132, 199, 0.24), 0 0 0 1px rgba(56, 189, 248, 0.28) !important;
+}
+
+/* 2. Âmbar / Ouro (Pendentes / Estoque Baixo) */
+.mp-kpi-hero-card.tone-amber {
+  border-color: rgba(245, 158, 11, 0.32) !important;
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.12) 0%, rgba(13, 21, 39, 0.96) 62%) !important;
+}
+.mp-kpi-hero-card.tone-amber::before {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 65%, #fde047 100%);
+}
+.mp-kpi-hero-card.tone-amber::after {
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.24) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-amber .mp-kpi-hero-title { color: #fde68a; }
+.mp-kpi-hero-card.tone-amber .mp-kpi-hero-value { color: #fef3c7; text-shadow: 0 2px 14px rgba(245, 158, 11, 0.24); }
+.mp-kpi-hero-card.tone-amber .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(217, 119, 6, 0.14));
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fbbf24;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.2);
+}
+.mp-kpi-hero-card.tone-amber:hover,
+.mp-kpi-hero-card.tone-amber.is-active-filter {
+  border-color: rgba(251, 191, 36, 0.75) !important;
+  box-shadow: 0 12px 28px rgba(217, 119, 6, 0.24), 0 0 0 1px rgba(251, 191, 36, 0.28) !important;
+}
+
+/* 3. Magenta / Impressão (Na Máquina / Impressão) */
+.mp-kpi-hero-card.tone-magenta {
+  border-color: rgba(236, 0, 140, 0.34) !important;
+  background: linear-gradient(155deg, rgba(236, 0, 140, 0.13) 0%, rgba(13, 21, 39, 0.96) 62%) !important;
+}
+.mp-kpi-hero-card.tone-magenta::before {
+  background: linear-gradient(90deg, #ec008c 0%, #f97316 55%, #fbbf24 100%);
+}
+.mp-kpi-hero-card.tone-magenta::after {
+  background: radial-gradient(circle, rgba(236, 0, 140, 0.24) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-magenta .mp-kpi-hero-title { color: #fbcfe8; }
+.mp-kpi-hero-card.tone-magenta .mp-kpi-hero-value { color: #fdf2f8; text-shadow: 0 2px 14px rgba(236, 0, 140, 0.26); }
+.mp-kpi-hero-card.tone-magenta .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(236, 0, 140, 0.25), rgba(168, 85, 247, 0.16));
+  border-color: rgba(244, 114, 182, 0.5);
+  color: #f472b6;
+  box-shadow: 0 4px 14px rgba(236, 0, 140, 0.22);
+}
+.mp-kpi-hero-card.tone-magenta:hover,
+.mp-kpi-hero-card.tone-magenta.is-active-filter {
+  border-color: rgba(244, 114, 182, 0.78) !important;
+  box-shadow: 0 12px 28px rgba(236, 0, 140, 0.25), 0 0 0 1px rgba(244, 114, 182, 0.28) !important;
+}
+
+/* 4. Vermelho / Alerta (Urgentes / Vencidos / Em Falta) */
+.mp-kpi-hero-card.tone-red {
+  border-color: rgba(239, 68, 68, 0.32) !important;
+  background: linear-gradient(155deg, rgba(239, 68, 68, 0.12) 0%, rgba(13, 21, 39, 0.96) 62%) !important;
+}
+.mp-kpi-hero-card.tone-red::before {
+  background: linear-gradient(90deg, #ef4444 0%, #f97316 100%);
+}
+.mp-kpi-hero-card.tone-red::after {
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.24) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-red .mp-kpi-hero-title { color: #fecaca; }
+.mp-kpi-hero-card.tone-red .mp-kpi-hero-value { color: #fee2e2; text-shadow: 0 2px 14px rgba(239, 68, 68, 0.25); }
+.mp-kpi-hero-card.tone-red .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(185, 28, 28, 0.16));
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #f87171;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.22);
+}
+.mp-kpi-hero-card.tone-red.has-live-alert {
+  border-color: rgba(248, 113, 113, 0.72) !important;
+  background: linear-gradient(155deg, rgba(239, 68, 68, 0.2) 0%, rgba(15, 23, 42, 0.96) 65%) !important;
+  box-shadow: 0 10px 28px rgba(239, 68, 68, 0.24) !important;
+}
+.mp-kpi-hero-card.tone-red:hover,
+.mp-kpi-hero-card.tone-red.is-active-filter {
+  border-color: rgba(248, 113, 113, 0.82) !important;
+  box-shadow: 0 12px 28px rgba(239, 68, 68, 0.28), 0 0 0 1px rgba(248, 113, 113, 0.3) !important;
+}
+
+/* 5. Esmeralda (Prontos p/ Retirada / Aprovados Vendas) */
+.mp-kpi-hero-card.tone-emerald {
+  border-color: rgba(16, 185, 129, 0.34) !important;
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.13) 0%, rgba(13, 21, 39, 0.96) 62%) !important;
+}
+.mp-kpi-hero-card.tone-emerald::before {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 65%, #2dd4bf 100%);
+}
+.mp-kpi-hero-card.tone-emerald::after {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-emerald .mp-kpi-hero-title { color: #a7f3d0; }
+.mp-kpi-hero-card.tone-emerald .mp-kpi-hero-value { color: #ecfdf5; text-shadow: 0 2px 14px rgba(16, 185, 129, 0.26); }
+.mp-kpi-hero-card.tone-emerald .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(5, 150, 105, 0.15));
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #34d399;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.22);
+}
+.mp-kpi-hero-card.tone-emerald:hover,
+.mp-kpi-hero-card.tone-emerald.is-active-filter {
+  border-color: rgba(52, 211, 153, 0.78) !important;
+  box-shadow: 0 12px 28px rgba(16, 185, 129, 0.25), 0 0 0 1px rgba(52, 211, 153, 0.28) !important;
+}
+
+/* 6. Onda CMYK Especial (Metragem em Produção & Valor Estimado em Estoque) */
+.mp-kpi-hero-card.tone-cmyk {
+  border-color: rgba(56, 189, 248, 0.44) !important;
+  background: linear-gradient(
+    145deg,
+    rgba(0, 174, 239, 0.16) 0%,
+    rgba(99, 102, 241, 0.14) 45%,
+    rgba(13, 21, 39, 0.96) 100%
+  ) !important;
+}
+.mp-kpi-hero-card.tone-cmyk::before,
+.mp-kpi-hero-card.tone-cmyk-emerald::before {
+  background: linear-gradient(
+    90deg,
+    #00aeef 0%,
+    #6366f1 15%,
+    #ec008c 32%,
+    #f97316 48%,
+    #fff200 64%,
+    #10b981 82%,
+    #00aeef 100%
+  );
+  background-size: 200% 100%;
+  animation: mpCmykWaveFlow 5s linear infinite;
+}
+.mp-kpi-hero-card.tone-cmyk::after {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-title { color: #7dd3fc; }
+.mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-value { color: #38bdf8; text-shadow: 0 2px 16px rgba(56, 189, 248, 0.35); }
+.mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-unit { color: #7dd3fc; }
+.mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(0, 174, 239, 0.28), rgba(99, 102, 241, 0.24));
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #7dd3fc;
+  box-shadow: 0 4px 16px rgba(0, 174, 239, 0.26);
+}
+
+.mp-kpi-hero-card.tone-cmyk-emerald {
+  border-color: rgba(52, 211, 153, 0.44) !important;
+  background: linear-gradient(
+    145deg,
+    rgba(16, 185, 129, 0.16) 0%,
+    rgba(0, 174, 239, 0.12) 48%,
+    rgba(13, 21, 39, 0.96) 100%
+  ) !important;
+}
+.mp-kpi-hero-card.tone-cmyk-emerald::after {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, transparent 68%);
+}
+.mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-title { color: #6ee7b7; }
+.mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-value { color: #34d399; text-shadow: 0 2px 16px rgba(16, 185, 129, 0.32); }
+.mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-icon {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(0, 174, 239, 0.2));
+  border-color: rgba(110, 231, 183, 0.55);
+  color: #6ee7b7;
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.26);
+}
+
+/* --- SUPORTE COMPLETO AO TEMA CLARO --- */
+body.light-theme .mp-kpi-card.mp-kpi-hero-card,
+[data-theme="light"] .mp-kpi-card.mp-kpi-hero-card {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06) !important;
+}
+
+body.light-theme .mp-kpi-hero-sub,
+[data-theme="light"] .mp-kpi-hero-sub {
+  border-top-color: #e2e8f0;
+  color: #64748b;
+}
+
+body.light-theme .mp-kpi-hero-sub strong,
+[data-theme="light"] .mp-kpi-hero-sub strong {
+  color: #0f172a;
+}
+
+body.light-theme .mp-kpi-hero-card.tone-cyan,
+[data-theme="light"] .mp-kpi-hero-card.tone-cyan {
+  background: linear-gradient(155deg, #f0f9ff 0%, #ffffff 60%) !important;
+  border-color: #bae6fd !important;
+}
+body.light-theme .mp-kpi-hero-card.tone-cyan .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-cyan .mp-kpi-hero-title { color: #0369a1; }
+body.light-theme .mp-kpi-hero-card.tone-cyan .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-cyan .mp-kpi-hero-value { color: #0c4a6e; text-shadow: none; }
+body.light-theme .mp-kpi-hero-card.tone-cyan .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-cyan .mp-kpi-hero-icon {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0284c7;
+}
+
+body.light-theme .mp-kpi-hero-card.tone-amber,
+[data-theme="light"] .mp-kpi-hero-card.tone-amber {
+  background: linear-gradient(155deg, #fffbeb 0%, #ffffff 60%) !important;
+  border-color: #fde68a !important;
+}
+body.light-theme .mp-kpi-hero-card.tone-amber .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-amber .mp-kpi-hero-title { color: #b45309; }
+body.light-theme .mp-kpi-hero-card.tone-amber .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-amber .mp-kpi-hero-value { color: #78350f; text-shadow: none; }
+body.light-theme .mp-kpi-hero-card.tone-amber .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-amber .mp-kpi-hero-icon {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #d97706;
+}
+
+body.light-theme .mp-kpi-hero-card.tone-magenta,
+[data-theme="light"] .mp-kpi-hero-card.tone-magenta {
+  background: linear-gradient(155deg, #fdf2f8 0%, #ffffff 60%) !important;
+  border-color: #fbcfe8 !important;
+}
+body.light-theme .mp-kpi-hero-card.tone-magenta .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-magenta .mp-kpi-hero-title { color: #be185d; }
+body.light-theme .mp-kpi-hero-card.tone-magenta .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-magenta .mp-kpi-hero-value { color: #831843; text-shadow: none; }
+body.light-theme .mp-kpi-hero-card.tone-magenta .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-magenta .mp-kpi-hero-icon {
+  background: #fce7f3;
+  border-color: #f9a8d4;
+  color: #db2777;
+}
+
+body.light-theme .mp-kpi-hero-card.tone-red,
+[data-theme="light"] .mp-kpi-hero-card.tone-red {
+  background: linear-gradient(155deg, #fef2f2 0%, #ffffff 60%) !important;
+  border-color: #fecaca !important;
+}
+body.light-theme .mp-kpi-hero-card.tone-red .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-red .mp-kpi-hero-title { color: #b91c1c; }
+body.light-theme .mp-kpi-hero-card.tone-red .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-red .mp-kpi-hero-value { color: #7f1d1d; text-shadow: none; }
+body.light-theme .mp-kpi-hero-card.tone-red .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-red .mp-kpi-hero-icon {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+body.light-theme .mp-kpi-hero-card.tone-emerald,
+[data-theme="light"] .mp-kpi-hero-card.tone-emerald,
+body.light-theme .mp-kpi-hero-card.tone-cmyk-emerald,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk-emerald {
+  background: linear-gradient(155deg, #ecfdf5 0%, #ffffff 60%) !important;
+  border-color: #a7f3d0 !important;
+}
+body.light-theme .mp-kpi-hero-card.tone-emerald .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-emerald .mp-kpi-hero-title,
+body.light-theme .mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-title { color: #047857; }
+body.light-theme .mp-kpi-hero-card.tone-emerald .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-emerald .mp-kpi-hero-value,
+body.light-theme .mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-value { color: #064e3b; text-shadow: none; }
+body.light-theme .mp-kpi-hero-card.tone-emerald .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-emerald .mp-kpi-hero-icon,
+body.light-theme .mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk-emerald .mp-kpi-hero-icon {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #059669;
+}
+
+body.light-theme .mp-kpi-hero-card.tone-cmyk,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk {
+  background: linear-gradient(155deg, #e0f2fe 0%, #eef2ff 50%, #ffffff 100%) !important;
+  border-color: #7dd3fc !important;
+}
+body.light-theme .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-title,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-title { color: #0369a1; }
+body.light-theme .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-value,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-value { color: #0284c7; text-shadow: none; }
+body.light-theme .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-unit,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-unit { color: #0369a1; }
+body.light-theme .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-icon,
+[data-theme="light"] .mp-kpi-hero-card.tone-cmyk .mp-kpi-hero-icon {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0284c7;
+}

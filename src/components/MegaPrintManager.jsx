@@ -1993,66 +1993,159 @@ export default function MegaPrintManager({
         </div>
       </div>
 
-      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI) */}
-      {activeSubTab === 'reports' ? null : activeSubTab === 'queue' ? (
-        <div className="mp-kpi-grid mp-kpi-grid-5">
-          <div className="mp-kpi-card mp-kpi-active" onClick={() => setQueueFilter('ACTIVE')}>
-            <div className="mp-kpi-num">{queueStats.activeInQueue}</div>
-            <div className="mp-kpi-lbl">
-              <Package size={15} /> Em Produção na Gráfica
+      {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI e Almoxarifado) */}
+      {activeSubTab === 'reports' || activeSubTab === 'warehouse' ? null : activeSubTab === 'queue' ? (
+        <div className="mp-kpi-grid mp-kpi-grid-5 mp-kpi-grid-hero">
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-cyan ${queueFilter === 'ACTIVE' ? 'is-active-filter' : ''}`}
+            onClick={() => setQueueFilter('ACTIVE')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">Em Produção na Gráfica</span>
+              <span className="mp-kpi-hero-icon">
+                <Package size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{queueStats.activeInQueue}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>✅ {queueStats.deliveredCount} concluída(s) / entregue(s)</span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-expired" onClick={() => setQueueFilter('URGENT')}>
-            <div className="mp-kpi-num">{queueStats.urgentCount}</div>
-            <div className="mp-kpi-lbl">
-              <Flame size={15} /> 🚨 Urgentes / Hoje
+
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-red ${queueStats.urgentCount > 0 ? 'has-live-alert' : ''} ${queueFilter === 'URGENT' ? 'is-active-filter' : ''}`}
+            onClick={() => setQueueFilter('URGENT')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">🚨 Urgentes / Hoje</span>
+              <span className="mp-kpi-hero-icon">
+                <Flame size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{queueStats.urgentCount}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>
+                {queueStats.urgentCount > 0 ? 'Prioridade máxima na esteira!' : 'Sem atrasos ou urgências'}
+              </span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-pending" onClick={() => setQueueFilter('PROD')}>
-            <div className="mp-kpi-num">{queueStats.inProdCount}</div>
-            <div className="mp-kpi-lbl">
-              <Play size={15} /> 🖨️ Na Máquina / Impressão
+
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-magenta ${queueFilter === 'PROD' ? 'is-active-filter' : ''}`}
+            onClick={() => setQueueFilter('PROD')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">🖨️ Na Máquina / Impressão</span>
+              <span className="mp-kpi-hero-icon">
+                <Printer size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{queueStats.inProdCount}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>✂️ {queueStats.finishingCount} ordem(ns) em acabamento</span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-finalized" onClick={() => setQueueFilter('READY')}>
-            <div className="mp-kpi-num">{queueStats.readyCount}</div>
-            <div className="mp-kpi-lbl">
-              <PackageCheck size={15} /> 📦 Prontos p/ Retirada
+
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-emerald ${queueFilter === 'READY' ? 'is-active-filter' : ''}`}
+            onClick={() => setQueueFilter('READY')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">📦 Prontos p/ Retirada</span>
+              <span className="mp-kpi-hero-icon">
+                <PackageCheck size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{queueStats.readyCount}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>Liberados na expedição / balcão</span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-m2" title="Volume total de metragem em processamento ativo na gráfica">
-            <div className="mp-kpi-num text-cyan">
-              {queueStats.totalM2 > 0 ? queueStats.totalM2.toFixed(2) : '0.00'} <small style={{ fontSize: '0.85rem', fontWeight: 700, color: '#38bdf8' }}>m²</small>
+
+          <div
+            className="mp-kpi-card mp-kpi-hero-card tone-cmyk"
+            title="Volume total de metragem em processamento ativo na gráfica"
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">📐 Metragem em Produção</span>
+              <span className="mp-kpi-hero-icon">
+                <Ruler size={21} />
+              </span>
             </div>
-            <div className="mp-kpi-lbl text-cyan">
-              <Layers size={15} /> 📐 Metragem em Produção
+            <div className="mp-kpi-hero-value">
+              {queueStats.totalM2 > 0 ? queueStats.totalM2.toFixed(2) : '0.00'}
+              <small className="mp-kpi-hero-unit">m²</small>
+            </div>
+            <div className="mp-kpi-hero-sub">
+              <span>Área ativa em impressão e refile</span>
             </div>
           </div>
         </div>
       ) : (
-        <div className="mp-kpi-grid">
-          <div className="mp-kpi-card mp-kpi-active" onClick={() => setStatusFilter('ALL')}>
-            <div className="mp-kpi-num">{metrics.totalQuotes}</div>
-            <div className="mp-kpi-lbl">
-              <CheckCircle size={15} /> Total Emitidos
+        <div className="mp-kpi-grid mp-kpi-grid-hero">
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-cyan ${statusFilter === 'ALL' ? 'is-active-filter' : ''}`}
+            onClick={() => setStatusFilter('ALL')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">Total Emitidos</span>
+              <span className="mp-kpi-hero-icon">
+                <FileText size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{metrics.totalQuotes}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>Volume orçado: <strong>{formatBRL(metrics.totalPotential)}</strong></span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-pending" onClick={() => setStatusFilter('Pendente')}>
-            <div className="mp-kpi-num">{metrics.pendingCount}</div>
-            <div className="mp-kpi-lbl">
-              <Clock size={15} /> Pendentes
+
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-amber ${statusFilter === 'Pendente' ? 'is-active-filter' : ''}`}
+            onClick={() => setStatusFilter('Pendente')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">Pendentes</span>
+              <span className="mp-kpi-hero-icon">
+                <Clock size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{metrics.pendingCount}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>Aguardando aprovação do cliente</span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-expired" onClick={() => setStatusFilter('Vencido')}>
-            <div className="mp-kpi-num">{metrics.expiredCount}</div>
-            <div className="mp-kpi-lbl">
-              <XCircle size={15} /> Vencidos
+
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-red ${metrics.expiredCount > 0 ? 'has-live-alert' : ''} ${statusFilter === 'Vencido' ? 'is-active-filter' : ''}`}
+            onClick={() => setStatusFilter('Vencido')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">Vencidos</span>
+              <span className="mp-kpi-hero-icon">
+                <XCircle size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{metrics.expiredCount}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>
+                {metrics.expiredCount > 0 ? 'Prazo expirado • Fazer follow-up' : 'Nenhum orçamento vencido'}
+              </span>
             </div>
           </div>
-          <div className="mp-kpi-card mp-kpi-finalized" onClick={() => setStatusFilter('Aprovado')}>
-            <div className="mp-kpi-num">{metrics.approvedCount}</div>
-            <div className="mp-kpi-lbl">
-              <ShoppingBag size={15} /> Aprovados (Vendas)
+
+          <div
+            className={`mp-kpi-card mp-kpi-hero-card tone-emerald ${statusFilter === 'Aprovado' ? 'is-active-filter' : ''}`}
+            onClick={() => setStatusFilter('Aprovado')}
+          >
+            <div className="mp-kpi-hero-top">
+              <span className="mp-kpi-hero-title">Aprovados (Vendas)</span>
+              <span className="mp-kpi-hero-icon">
+                <ShoppingBag size={21} />
+              </span>
+            </div>
+            <div className="mp-kpi-hero-value">{metrics.approvedCount}</div>
+            <div className="mp-kpi-hero-sub">
+              <span>Faturamento: <strong>{formatBRL(metrics.approvedRevenue)}</strong></span>
             </div>
           </div>
         </div>

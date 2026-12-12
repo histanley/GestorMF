@@ -324,38 +324,75 @@ export default function MegaPrintWarehouseSection({
         </div>
       )}
 
-      {/* KPIs DO ALMOXARIFADO */}
-      <div className="mp-wh-kpi-grid">
-        <div className="mp-wh-kpi-card is-blue" onClick={() => setFilterView('ALL')}>
-          <div>
-            <span className="mp-wh-kpi-lbl">Insumos no Almoxarifado</span>
-            <strong className="mp-wh-kpi-val">{metrics.totalItems}</strong>
+      {/* KPIs DO ALMOXARIFADO (HERO CARDS COM PERSONALIDADE & DESTAQUE) */}
+      <div className="mp-wh-kpi-grid mp-kpi-grid-hero">
+        <div
+          className={`mp-kpi-card mp-kpi-hero-card tone-cyan ${filterView === 'ALL' ? 'is-active-filter' : ''}`}
+          onClick={() => setFilterView('ALL')}
+        >
+          <div className="mp-kpi-hero-top">
+            <span className="mp-kpi-hero-title">Insumos no Almoxarifado</span>
+            <span className="mp-kpi-hero-icon">
+              <Package size={21} />
+            </span>
           </div>
-          <Package size={22} />
+          <div className="mp-kpi-hero-value">{metrics.totalItems}</div>
+          <div className="mp-kpi-hero-sub">
+            <span>✅ {metrics.okCount} item(ns) com saldo saudável</span>
+          </div>
         </div>
 
-        <div className="mp-wh-kpi-card is-amber" onClick={() => setFilterView('ALERTS')}>
-          <div>
-            <span className="mp-wh-kpi-lbl">Estoque Baixo (Comprar)</span>
-            <strong className="mp-wh-kpi-val">{metrics.lowCount}</strong>
+        <div
+          className={`mp-kpi-card mp-kpi-hero-card tone-amber ${metrics.lowCount > 0 ? 'has-live-alert' : ''} ${filterView === 'ALERTS' ? 'is-active-filter' : ''}`}
+          onClick={() => setFilterView('ALERTS')}
+        >
+          <div className="mp-kpi-hero-top">
+            <span className="mp-kpi-hero-title">Estoque Baixo (Comprar)</span>
+            <span className="mp-kpi-hero-icon">
+              <AlertTriangle size={21} />
+            </span>
           </div>
-          <AlertTriangle size={22} />
+          <div className="mp-kpi-hero-value">{metrics.lowCount}</div>
+          <div className="mp-kpi-hero-sub">
+            <span>
+              {metrics.lowCount > 0 ? '⚠️ Abaixo do limite mínimo definido' : 'Nenhum insumo em alerta baixo'}
+            </span>
+          </div>
         </div>
 
-        <div className="mp-wh-kpi-card is-red" onClick={() => setFilterView('ALERTS')}>
-          <div>
-            <span className="mp-wh-kpi-lbl">Em Falta / Zerados</span>
-            <strong className="mp-wh-kpi-val">{metrics.outCount}</strong>
+        <div
+          className={`mp-kpi-card mp-kpi-hero-card tone-red ${metrics.outCount > 0 ? 'has-live-alert' : ''} ${filterView === 'ALERTS' && metrics.outCount > 0 ? 'is-active-filter' : ''}`}
+          onClick={() => setFilterView('ALERTS')}
+        >
+          <div className="mp-kpi-hero-top">
+            <span className="mp-kpi-hero-title">Em Falta / Zerados</span>
+            <span className="mp-kpi-hero-icon">
+              <XCircle size={21} />
+            </span>
           </div>
-          <XCircle size={22} />
+          <div className="mp-kpi-hero-value">{metrics.outCount}</div>
+          <div className="mp-kpi-hero-sub">
+            <span>
+              {metrics.outCount > 0 ? '🚨 Providenciar reposição imediata' : 'Zero materiais esgotados'}
+            </span>
+          </div>
         </div>
 
-        <div className="mp-wh-kpi-card is-emerald">
-          <div>
-            <span className="mp-wh-kpi-lbl">Valor Estimado em Estoque</span>
-            <strong className="mp-wh-kpi-val">{formatBRL(metrics.totalValue)}</strong>
+        <div
+          className="mp-kpi-card mp-kpi-hero-card tone-cmyk-emerald"
+          onClick={() => setFilterView('OK')}
+          title="Clique para filtrar itens com estoque abastecido"
+        >
+          <div className="mp-kpi-hero-top">
+            <span className="mp-kpi-hero-title">Valor Estimado em Estoque</span>
+            <span className="mp-kpi-hero-icon">
+              <DollarSign size={21} />
+            </span>
           </div>
-          <DollarSign size={22} />
+          <div className="mp-kpi-hero-value is-currency">{formatBRL(metrics.totalValue)}</div>
+          <div className="mp-kpi-hero-sub">
+            <span>Capital investido em insumos físicos</span>
+          </div>
         </div>
       </div>
 
