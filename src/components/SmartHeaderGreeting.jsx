@@ -18,6 +18,7 @@ import {
   Layers,
   Film,
   Users,
+  UserRound,
   Radio,
   Zap,
   Printer,
@@ -661,7 +662,7 @@ export default function SmartHeaderGreeting({
                 }
               >
                 <div className="sh-action-icon-circle">
-                  <Sparkles size={15} />
+                  <UserRound size={15} strokeWidth={2.2} />
                 </div>
                 <div className="sh-action-text-col">
                   <span className="sh-action-primary">Meu Espaço</span>

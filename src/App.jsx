@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   Zap,
   User,
+  UserRound,
   Camera,
   Printer,
   Flame,
@@ -3830,8 +3831,9 @@ export default function App() {
                 onClick={() => setActiveTab('me')}
                 title="Meu Espaço Mega Print: Gamificação CMYK, Financeiro e PIX"
               >
-                <span className="tab-icon-box">
-                  <Sparkles size={15} />
+                <span className="tab-icon-box meu-espaco-icon-medallion">
+                  <UserRound size={14} strokeWidth={2.3} />
+                  <span className="meu-espaco-presence-dot" aria-hidden="true" />
                 </span>
                 <span className="tab-label">Meu Espaço</span>
               </button>
@@ -4011,8 +4013,9 @@ export default function App() {
                   onClick={() => setActiveTab('me')}
                   title="Meu Espaço Individual: Horas Extras, Diárias e Funções"
                 >
-                  <span className="tab-icon-box">
-                    <Sparkles size={15} />
+                  <span className="tab-icon-box meu-espaco-icon-medallion">
+                    <UserRound size={14} strokeWidth={2.3} />
+                    <span className="meu-espaco-presence-dot" aria-hidden="true" />
                   </span>
                   <span className="tab-label">Meu Espaço</span>
                 </button>
@@ -4254,7 +4257,7 @@ export default function App() {
                     className={`md-nav-item ${activeTab === 'me' ? 'active' : ''}`}
                     onClick={() => { setActiveTab('me'); setIsMobileDrawerOpen(false); }}
                   >
-                    <Sparkles size={18} />
+                    <UserRound size={18} />
                     <span>Meu Espaço (Mega Print)</span>
                   </button>
                 </>
@@ -4366,7 +4369,7 @@ export default function App() {
                       className={`md-nav-item ${activeTab === 'me' ? 'active' : ''}`}
                       onClick={() => { setActiveTab('me'); setIsMobileDrawerOpen(false); }}
                     >
-                      <Sparkles size={18} />
+                      <UserRound size={18} />
                       <span>Meu Espaço (Colaborador)</span>
                     </button>
                   )}
@@ -5251,7 +5254,7 @@ export default function App() {
               className={`mbn-item ${activeTab === 'me' ? 'active' : ''}`}
               onClick={() => setActiveTab('me')}
             >
-              <Sparkles size={19} />
+              <UserRound size={19} />
               <span>Meu Espaço</span>
             </button>
           )}
