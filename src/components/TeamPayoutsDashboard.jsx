@@ -2395,7 +2395,7 @@ export default function TeamPayoutsDashboard({
             <div
               className="modal-box modal-statement modal-xray-box printable-statement-sheet"
               onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: '940px' }}
+              style={{ maxWidth: '1000px', width: 'min(96vw, 1000px)' }}
             >
               <div className="modal-header statement-xray-modal-header">
                 <div className="statement-xray-title-wrap">
@@ -2478,10 +2478,10 @@ export default function TeamPayoutsDashboard({
                   </div>
                 </div>
 
-                {/* Resumo do Colaborador com cliques interativos */}
-                <div className="statement-summary-banner">
+                {/* Resumo do Colaborador — Cards Uniformes e Alinhados */}
+                <div className="statement-summary-banner ssb-v2-grid">
                   <div
-                    className={`ssb-item ssb-clickable ${statementFilter === 'all' ? 'is-selected' : ''}`}
+                    className={`ssb-item ssb-card-v2 tone-slate ssb-clickable ${statementFilter === 'all' ? 'is-selected' : ''}`}
                     onClick={() => setStatementFilter('all')}
                     title="Ver todas as missões"
                   >
@@ -2489,46 +2489,56 @@ export default function TeamPayoutsDashboard({
                     <strong className="ssb-val">{viewingStatementMember.missionCount}</strong>
                     <small className="ssb-sub">Ver todas</small>
                   </div>
+
                   <div
-                    className={`ssb-item ssb-clickable ${statementFilter === 'extra_hours' ? 'is-selected' : ''}`}
+                    className={`ssb-item ssb-card-v2 tone-amber ssb-clickable ${statementFilter === 'extra_hours' ? 'is-selected' : ''}`}
                     onClick={() => setStatementFilter('extra_hours')}
                     title="Filtrar apenas missões que geraram horas extras"
                   >
                     <span className="ssb-lbl">⚡ Horas Extras</span>
-                    <strong className="ssb-val text-amber">{viewingStatementMember.totalHours} h</strong>
+                    <strong className="ssb-val text-amber">{viewingStatementMember.totalHours}h</strong>
                     <small className="ssb-sub text-amber">{formatBRL(viewingStatementMember.totalOffHoursAmount)}</small>
                   </div>
+
                   <div
-                    className={`ssb-item ssb-clickable ${statementFilter === 'daily' ? 'is-selected' : ''}`}
+                    className={`ssb-item ssb-card-v2 tone-cyan ssb-clickable ${statementFilter === 'daily' ? 'is-selected' : ''}`}
                     onClick={() => setStatementFilter('daily')}
                     title="Filtrar apenas missões com diárias"
                   >
                     <span className="ssb-lbl">📅 Diárias</span>
-                    <strong className="ssb-val text-cyan">{viewingStatementMember.totalTravelDays} d</strong>
+                    <strong className="ssb-val text-cyan">{viewingStatementMember.totalTravelDays}d</strong>
                     <small className="ssb-sub text-cyan">{formatBRL(viewingStatementMember.totalDailyAmount)}</small>
                   </div>
+
                   {viewingStatementMember.totalCustomCount > 0 && (
                     <div
-                      className={`ssb-item ssb-clickable ${statementFilter === 'custom' ? 'is-selected' : ''}`}
+                      className={`ssb-item ssb-card-v2 tone-purple ssb-clickable ${statementFilter === 'custom' ? 'is-selected' : ''}`}
                       onClick={() => setStatementFilter('custom')}
                       title="Filtrar apenas missões com remuneração personalizada/cachê"
                     >
-                      <span className="ssb-lbl">🎯 Personalizada</span>
+                      <span className="ssb-lbl">🎯 Personalizadas</span>
                       <strong className="ssb-val text-purple">{viewingStatementMember.totalCustomCount}</strong>
                       <small className="ssb-sub text-purple">{formatBRL(viewingStatementMember.totalCustomAmount)}</small>
                     </div>
                   )}
+
                   {viewingStatementMember.totalAdvancesAmount > 0 && (
                     <div
-                      className="ssb-item ssb-clickable ssb-advances-card"
-                      onClick={() => setAdvancesModalMember(viewingStatementMember)}
+                      className="ssb-item ssb-card-v2 tone-rose ssb-clickable ssb-advances-card"
+                      onClick={() => {
+                        setAdvancesModalMember(viewingStatementMember);
+                        setAdvancesModalOpen(true);
+                      }}
                       title="Clique para gerenciar ou auditar os vales deste colaborador"
                     >
-                      <span className="ssb-lbl">🎟️ Vales Concedidos</span>
+                      <span className="ssb-lbl">🎟️ Vales</span>
                       <strong className="ssb-val text-rose">-{formatBRL(viewingStatementMember.totalAdvancesAmount)}</strong>
-                      <small className="ssb-sub text-rose">{viewingStatementMember.advancesCount} vale(s) deduzido(s)</small>
+                      <small className="ssb-sub text-rose">
+                        {viewingStatementMember.advancesCount} {viewingStatementMember.advancesCount === 1 ? 'vale deduzido' : 'vales deduzidos'}
+                      </small>
                     </div>
                   )}
+
                   {(() => {
                     const netVal = viewingStatementMember.netAmount !== undefined
                       ? viewingStatementMember.netAmount
@@ -2538,8 +2548,9 @@ export default function TeamPayoutsDashboard({
                       : (viewingStatementMember.remainingAmount !== undefined ? viewingStatementMember.remainingAmount : netVal);
                     const isNeg = remVal < 0;
                     const isPaidStmt = viewingStatementMember.status === 'Pago';
+                    const toneCls = isPaidStmt || (!isNeg && remVal === 0) ? 'tone-emerald' : isNeg ? 'tone-rose' : 'tone-gold';
                     return (
-                      <div className={`ssb-item ssb-total ${isNeg ? 'is-negative' : ''}`}>
+                      <div className={`ssb-item ssb-card-v2 ssb-total ssb-total-v2 ${toneCls} ${isNeg ? 'is-negative' : ''}`}>
                         <span className="ssb-lbl">
                           {isPaidStmt
                             ? 'Total Quitado'
@@ -2549,14 +2560,14 @@ export default function TeamPayoutsDashboard({
                                 ? 'A Receber (Até Agora)'
                                 : 'Valor Líquido a Pagar'}
                         </span>
-                        <strong className={`ssb-val ${isPaidStmt ? 'text-green' : isNeg ? 'text-rose' : 'text-gold'}`}>
+                        <strong className={`ssb-val ${isPaidStmt || (!isNeg && remVal === 0) ? 'text-green' : isNeg ? 'text-rose' : 'text-gold'}`}>
                           {formatBRL(remVal)}
                         </strong>
                         <small className={`ssb-sub ${isNeg ? 'text-rose' : 'text-emerald'}`}>
                           {viewingStatementMember.paidAmount > 0 && !isPaidStmt
-                            ? `Já pago: ${formatBRL(viewingStatementMember.paidAmount)} de ${formatBRL(netVal)}`
+                            ? `Pago: ${formatBRL(viewingStatementMember.paidAmount)} / ${formatBRL(netVal)}`
                             : viewingStatementMember.totalAdvancesAmount > 0
-                              ? `Bruto: ${formatBRL(viewingStatementMember.totalAmount)} • Vales: -${formatBRL(viewingStatementMember.totalAdvancesAmount)}`
+                              ? `Bruto ${formatBRL(viewingStatementMember.totalAmount)} • Vale -${formatBRL(viewingStatementMember.totalAdvancesAmount)}`
                               : viewingStatementMember.isCycleOpen
                                 ? `Ciclo ${viewingStatementMember.shortPeriodBR} (aberto)`
                                 : 'Folha encerrada dia 05'}
@@ -2703,7 +2714,7 @@ export default function TeamPayoutsDashboard({
                   <div className="xray-banner-context extras">
                     <Zap size={16} className="text-amber" />
                     <div>
-                      <strong>Raio-X de Missões com Hora Extra ({missionsWithExtras.length} missão{missionsWithExtras.length === 1 ? '' : 'ões'}):</strong>
+                      <strong>Raio-X de Missões com Hora Extra ({missionsWithExtras.length} {missionsWithExtras.length === 1 ? 'missão' : 'missões'}):</strong>
                       <span> Exibindo detalhadamente todas as missões que geraram horas extras (saída antes das 08h, retorno após as 18h, trabalho aos fins de semana ou adicionais de pauta autorizados pela gestão).</span>
                     </div>
                   </div>
@@ -2713,7 +2724,7 @@ export default function TeamPayoutsDashboard({
                   <div className="xray-banner-context daily">
                     <Calendar size={16} className="text-cyan" />
                     <div>
-                      <strong>Raio-X de Missões com Diária ({missionsWithDaily.length} missão{missionsWithDaily.length === 1 ? '' : 'ões'}):</strong>
+                      <strong>Raio-X de Missões com Diária ({missionsWithDaily.length} {missionsWithDaily.length === 1 ? 'missão' : 'missões'}):</strong>
                       <span> Exibindo viagens e pautas de campo remuneradas pela modalidade diária integral.</span>
                     </div>
                   </div>
@@ -2723,7 +2734,7 @@ export default function TeamPayoutsDashboard({
                   <div className="xray-banner-context custom" style={{ borderLeft: '3px solid #a855f7', background: 'rgba(168, 85, 247, 0.1)', display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px' }}>
                     <Sparkles size={16} className="text-purple" />
                     <div>
-                      <strong>Raio-X de Remunerações Personalizadas ({missionsWithCustom.length} missão{missionsWithCustom.length === 1 ? '' : 'ões'}):</strong>
+                      <strong>Raio-X de Remunerações Personalizadas ({missionsWithCustom.length} {missionsWithCustom.length === 1 ? 'missão' : 'missões'}):</strong>
                       <span> Exibindo missões com cachê fixo ou remuneração acordada especificamente para este colaborador.</span>
                     </div>
                   </div>
@@ -2733,7 +2744,7 @@ export default function TeamPayoutsDashboard({
                   <div className="xray-banner-context scheduled" style={{ borderLeft: '3px solid #38bdf8', background: 'rgba(56, 189, 248, 0.1)', display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '8px' }}>
                     <Clock size={16} className="text-cyan" />
                     <div>
-                      <strong>Raio-X de Missões Agendadas / Não Homologadas ({missionsScheduled.length} missão{missionsScheduled.length === 1 ? '' : 'ões'}):</strong>
+                      <strong>Raio-X de Missões Agendadas / Não Homologadas ({missionsScheduled.length} {missionsScheduled.length === 1 ? 'missão' : 'missões'}):</strong>
                       <span> Exibindo pautas agendadas que ainda não foram finalizadas. As horas extras destas missões são estimativas e só serão homologadas para pagamento após a conclusão do serviço em campo.</span>
                     </div>
                   </div>
