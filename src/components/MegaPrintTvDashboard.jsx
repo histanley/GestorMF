@@ -100,6 +100,29 @@ function isImageArtUrl(url) {
   return false;
 }
 
+// Desempate FIFO real: OS mais antiga na fila sempre primeiro (created_at -> production_start_date -> sale_date -> #OS crescente)
+function compareOldestOrderFirst(a, b) {
+  const createdA = String(a.created_at || '').trim();
+  const createdB = String(b.created_at || '').trim();
+  if (createdA && createdB && createdA !== createdB) {
+    return createdA.localeCompare(createdB);
+  }
+
+  const startA = String(a.production_start_date || a.sale_date || '').split('T')[0];
+  const startB = String(b.production_start_date || b.sale_date || '').split('T')[0];
+  if (startA && startB && startA !== startB) {
+    return startA.localeCompare(startB);
+  }
+
+  const codeA = String(a.code || '');
+  const codeB = String(b.code || '');
+  if (codeA !== codeB) {
+    return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+}
+
 let sharedPrintAudioCtx = null;
 
 function getPrintAudioContext() {
@@ -415,6 +438,7 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
       const dDate = sale.delivery_date ? String(sale.delivery_date).split('T')[0] : '';
       const rawExplicitPrio = String(sale.production_priority || 'normal').toLowerCase();
       const explicitPrio = ['urgent', 'high', 'normal'].includes(rawExplicitPrio) ? rawExplicitPrio : 'normal';
+      const explicitPrioWeight = explicitPrio === 'urgent' ? 0 : explicitPrio === 'high' ? 1 : 2;
       const isExpress =
         String(sale.delivery_deadline || '').toLowerCase().includes('express') ||
         String(sale.delivery_deadline || '').toLowerCase().includes('mesmo dia') ||
@@ -422,6 +446,19 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
         String(sale.production_notes || '').toLowerCase().includes('urgente');
 
       const daysDiff = computeDaysDiffFromToday(dDate, todayStr);
+
+      // Prioridade intrínseca real da OS (preservada inclusive na coluna 4. Pronto p/ Retirada!)
+      // 0: Atrasada, 1: Urgente / Express / Entrega Hoje, 2: Alta Prioridade (1-2 dias), 3: Normal
+      let intrinsicPriorityRank = 3;
+      if (!isDelivered && !isReady && dDate && dDate < todayStr) {
+        intrinsicPriorityRank = 0;
+      } else if (explicitPrio === 'urgent' || isExpress || (!isDelivered && !isReady && dDate && dDate === todayStr)) {
+        intrinsicPriorityRank = 1;
+      } else if (explicitPrio === 'high' || (!isDelivered && !isReady && dDate && (dDate === tomorrowStr || dDate <= afterTomorrowStr))) {
+        intrinsicPriorityRank = 2;
+      }
+
+      const stageGroupRank = isDelivered ? 2 : isReady ? 1 : 0;
 
       let priorityLevel = 3;
       let priorityShort = 'Normal';
@@ -433,9 +470,14 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
         priorityClass = 'prio-delivered';
       } else if (isReady) {
         priorityLevel = 4;
-        priorityShort = 'Pronto p/ Retirada';
-        priorityClass = 'prio-ready';
-      } else if (explicitPrio === 'urgent' || isExpress || (dDate && dDate <= todayStr)) {
+        priorityShort =
+          explicitPrio === 'urgent'
+            ? 'Urgente • Pronto'
+            : explicitPrio === 'high'
+              ? 'Alta • Pronto'
+              : 'Pronto p/ Retirada';
+        priorityClass = explicitPrio === 'urgent' ? 'prio-urgent' : explicitPrio === 'high' ? 'prio-high' : 'prio-ready';
+      } else if (intrinsicPriorityRank <= 1) {
         priorityLevel = 1;
         priorityShort =
           dDate && dDate < todayStr
@@ -444,7 +486,7 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
               ? 'Urgente'
               : 'Urgente • Hoje';
         priorityClass = 'prio-urgent';
-      } else if (explicitPrio === 'high' || (dDate && (dDate === tomorrowStr || dDate <= afterTomorrowStr))) {
+      } else if (intrinsicPriorityRank === 2) {
         priorityLevel = 2;
         priorityShort = 'Alta Prioridade';
         priorityClass = 'prio-high';
@@ -525,6 +567,9 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
         priorityShort,
         priorityClass,
         explicitPrio,
+        explicitPrioWeight,
+        intrinsicPriorityRank,
+        stageGroupRank,
         slaCountdownText,
         slaToneClass,
         cleanNotes: extractCleanProductionNotes(sale),
@@ -534,11 +579,17 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
     const active = mapped
       .filter((o) => o.production_status !== 'Entregue')
       .sort((a, b) => {
-        if (a.priorityLevel !== b.priorityLevel) return a.priorityLevel - b.priorityLevel;
-        const dA = a.delivery_date || '9999-99-99';
-        const dB = b.delivery_date || '9999-99-99';
+        if (a.stageGroupRank !== b.stageGroupRank) return a.stageGroupRank - b.stageGroupRank;
+        if (a.intrinsicPriorityRank !== b.intrinsicPriorityRank) {
+          return a.intrinsicPriorityRank - b.intrinsicPriorityRank;
+        }
+        if (a.explicitPrioWeight !== b.explicitPrioWeight) {
+          return a.explicitPrioWeight - b.explicitPrioWeight;
+        }
+        const dA = a.delivery_date ? String(a.delivery_date).split('T')[0] : '9999-99-99';
+        const dB = b.delivery_date ? String(b.delivery_date).split('T')[0] : '9999-99-99';
         if (dA !== dB) return dA.localeCompare(dB);
-        return String(b.code || '').localeCompare(String(a.code || ''));
+        return compareOldestOrderFirst(a, b);
       });
 
     return {

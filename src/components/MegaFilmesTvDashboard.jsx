@@ -415,10 +415,24 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       if (delivered) awaiting.push(m);
       else editing.push(m);
     });
+    const byOldestMissionFirst = (a, b) => {
+      const dateA = String(a.date || '9999-99-99').split('T')[0];
+      const dateB = String(b.date || '9999-99-99').split('T')[0];
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+      const createdA = String(a.createdAt || a.created_at || '');
+      const createdB = String(b.createdAt || b.created_at || '');
+      if (createdA && createdB && createdA !== createdB) return createdA.localeCompare(createdB);
+      const codeA = String(a.code || a.id || '');
+      const codeB = String(b.code || b.id || '');
+      return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+    };
+
     const byDeadline = (a, b) => {
       const da = a.deliveryDeadlineDate ? `${a.deliveryDeadlineDate} ${a.deliveryDeadlineTime || '18:00'}` : '9999';
       const db = b.deliveryDeadlineDate ? `${b.deliveryDeadlineDate} ${b.deliveryDeadlineTime || '18:00'}` : '9999';
-      return da.localeCompare(db);
+      const cmp = da.localeCompare(db);
+      if (cmp !== 0) return cmp;
+      return byOldestMissionFirst(a, b);
     };
     editing.sort(byDeadline);
     awaiting.sort(byDeadline);

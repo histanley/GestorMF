@@ -944,6 +944,21 @@ export default function AdminCenter({
       );
     };
 
+    // Priorização real nas colunas ativas: prazos vencidos/mais próximos e missões mais antigas sempre no topo
+    const sortByPriorityAndOldest = (a, b) => {
+      const dlA = a.deliveryDeadlineDate ? `${a.deliveryDeadlineDate} ${a.deliveryDeadlineTime || '18:00'}` : '9999-99-99 99:99';
+      const dlB = b.deliveryDeadlineDate ? `${b.deliveryDeadlineDate} ${b.deliveryDeadlineTime || '18:00'}` : '9999-99-99 99:99';
+      if (dlA !== dlB) return dlA.localeCompare(dlB);
+
+      const dateA = String(a.date || '9999-99-99').split('T')[0];
+      const dateB = String(b.date || '9999-99-99').split('T')[0];
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+      const codeA = String(a.code || a.id || '');
+      const codeB = String(b.code || b.id || '');
+      return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+    };
+
     // 1. Em Edição (Em produção pelos editores, não entregue e não finalizada)
     const inProduction = missions.filter((m) => {
       const isFin = m.missionStatus === 'Finalizada' || m.missionStatus === 'Finalizado' || m.missionStatus === 'Concluída';
@@ -953,10 +968,10 @@ export default function AdminCenter({
       const hasRecentReopen = Array.isArray(m.editionHistory) && m.editionHistory.slice(-1)[0]?.type === 'REOPENED';
       if (hasRecentReopen) return false;
       return !summary.isFullyDelivered && m.editionStatus !== 'Edição Concluída' && m.editionStatus !== 'Entregue';
-    }).filter(filterFn);
+    }).filter(filterFn).sort(sortByPriorityAndOldest);
 
     // 2. Aguardando Decisão da Diretoria (Todos entregaram ou status entregue)
-    const awaitingDecision = pendingEditions.filter(filterFn);
+    const awaitingDecision = [...pendingEditions.filter(filterFn)].sort(sortByPriorityAndOldest);
 
     // 3. Reabertas / Ajustes Solicitados
     const reopened = missions.filter((m) => {
@@ -964,7 +979,7 @@ export default function AdminCenter({
       if (isFin) return false;
       const hasRecentReopen = Array.isArray(m.editionHistory) && m.editionHistory.some((ev) => ev && ev.type === 'REOPENED');
       return hasRecentReopen && m.editionStatus === 'Em Edição';
-    }).filter(filterFn);
+    }).filter(filterFn).sort(sortByPriorityAndOldest);
 
     // 4. Aprovadas & Finalizadas
     const approved = historyEditions.filter(filterFn);
