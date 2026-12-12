@@ -432,7 +432,7 @@ export default function MegaPrintManager({
   });
 
   const handleOpenTvDashboard = () => {
-    const tvUrl = `${window.location.origin}${window.location.pathname}?tv=megaprint`;
+    const tvUrl = `${window.location.origin}${window.location.pathname}?tv=${isMegaFilmes ? 'megafilmes' : 'megaprint'}`;
     const win = window.open(tvUrl, '_blank');
     if (win) {
       try { win.opener = null; } catch {}
@@ -2007,6 +2007,19 @@ export default function MegaPrintManager({
             >
               <Tv size={16} />
               <span>Painel TV (Produção)</span>
+              <ExternalLink size={13} style={{ opacity: 0.8 }} />
+            </button>
+          )}
+
+          {isMegaFilmes && isManagerOrAdmin && (
+            <button
+              type="button"
+              className="mp-btn-tv-dashboard"
+              onClick={handleOpenTvDashboard}
+              title="Abrir Painel TV de Serviços da MegaFilmes (missões em campo, agenda e pós-produção) em nova aba"
+            >
+              <Tv size={16} />
+              <span>Painel TV (Serviços)</span>
               <ExternalLink size={13} style={{ opacity: 0.8 }} />
             </button>
           )}

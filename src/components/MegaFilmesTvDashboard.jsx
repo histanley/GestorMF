@@ -1,0 +1,703 @@
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  Film,
+  Camera,
+  MapPin,
+  Clock,
+  Users,
+  Car,
+  Maximize2,
+  Minimize2,
+  Sun,
+  Moon,
+  ZoomIn,
+  RefreshCw,
+  AlertTriangle,
+  CheckCircle2,
+  Radio,
+  CalendarDays,
+  Scissors,
+  Hourglass,
+  Briefcase,
+  Video,
+} from 'lucide-react';
+import { apiGetMissions, apiGetMembers, apiGetMegaPrintData } from '../utils/api';
+import { computeMissionAutoStatus, getMissionCode } from '../utils/geo';
+import {
+  normalizeMissionMultiEditors,
+  getMissionEditionDeliverySummary,
+  resolveMissionEditors,
+} from '../utils/postProduction';
+import './MegaFilmesTvDashboard.css';
+
+const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const FIELD_STATUSES = ['Em Preparo', 'Em Deslocamento', 'Em Rota', 'Em Execução'];
+
+function isoDate(offsetDays = 0, base = new Date()) {
+  const d = new Date(base);
+  if (offsetDays) d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function parseLocal(dateStr, timeStr, fallbackTime = '00:00') {
+  const clean = String(dateStr || '').split('T')[0];
+  const [y, m, d] = clean.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const [hh, mm] = String(timeStr || fallbackTime).split(':').map(Number);
+  return new Date(y, m - 1, d, Number.isFinite(hh) ? hh : 0, Number.isFinite(mm) ? mm : 0, 0, 0);
+}
+
+function getStart(m) {
+  return parseLocal(m.date, m.eventStartTime || m.departureTime, '08:00');
+}
+
+function getEnd(m) {
+  const start = getStart(m);
+  const endDateStr = m.isMultiDay && m.endDate ? m.endDate : m.date;
+  const candidate = m.actualReturnTime || m.returnTimeEstimated || m.arrivalTimeEstimated;
+  let end = candidate ? parseLocal(endDateStr, candidate) : null;
+  if (end && start && end <= start) end = new Date(end.getTime() + 86400000);
+  if (!end && start) end = new Date(start.getTime() + 2 * 3600000);
+  return end;
+}
+
+function fmtDateShort(dateStr) {
+  const clean = String(dateStr || '').split('T')[0].split('-');
+  if (clean.length !== 3) return '';
+  return `${clean[2]}/${clean[1]}`;
+}
+
+function weekdayOf(dateStr) {
+  const d = parseLocal(dateStr, '12:00');
+  return d ? WEEKDAYS[d.getDay()] : '';
+}
+
+function fmtCountdown(ms) {
+  const abs = Math.abs(ms);
+  const totalMin = Math.floor(abs / 60000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${String(mins).padStart(2, '0')}min`;
+  return `${mins} min`;
+}
+
+function initials(name) {
+  const parts = String(name || '?').trim().split(/\s+/);
+  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?';
+}
+
+function firstName(name) {
+  return String(name || '').trim().split(/\s+/)[0] || '';
+}
+
+function missionTeam(m, members) {
+  const ids = new Set();
+  (Array.isArray(m.teamIds) ? m.teamIds : []).forEach((id) => ids.add(String(id)));
+  (Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations : []).forEach((a) => {
+    if (a?.driverId) ids.add(String(a.driverId));
+  });
+  if (m.driverId) ids.add(String(m.driverId));
+  const list = [];
+  ids.forEach((id) => {
+    const mem = members.find((x) => String(x.id) === id);
+    if (mem) list.push(mem);
+  });
+  return list;
+}
+
+function vehicleLabel(m) {
+  if (m.vehicleName) return m.vehicleName;
+  if (m.vehicle && m.vehicle.name) return m.vehicle.name;
+  const a = Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations[0] : null;
+  return a?.vehicleName || a?.name || '';
+}
+
+function deadlineInfo(m, now) {
+  if (!m.deliveryDeadlineDate) return null;
+  const dl = parseLocal(m.deliveryDeadlineDate, m.deliveryDeadlineTime || '18:00');
+  if (!dl) return null;
+  const diff = dl.getTime() - now.getTime();
+  const today = isoDate(0, now);
+  const tomorrow = isoDate(1, now);
+  const timeLbl = m.deliveryDeadlineTime || '18:00';
+  if (diff < 0) {
+    return { tone: 'late', label: `Atrasado há ${fmtCountdown(diff)}`, sub: `${fmtDateShort(m.deliveryDeadlineDate)} às ${timeLbl}` };
+  }
+  if (m.deliveryDeadlineDate === today) {
+    return { tone: 'today', label: `Entrega HOJE às ${timeLbl}`, sub: `faltam ${fmtCountdown(diff)}` };
+  }
+  if (m.deliveryDeadlineDate === tomorrow) {
+    return { tone: 'soon', label: `Entrega amanhã às ${timeLbl}`, sub: fmtDateShort(m.deliveryDeadlineDate) };
+  }
+  return { tone: 'ok', label: `Entrega ${fmtDateShort(m.deliveryDeadlineDate)} às ${timeLbl}`, sub: `em ${fmtCountdown(diff)}` };
+}
+
+export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
+  const [missions, setMissions] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [commercial, setCommercial] = useState({ sales: [], quotes: [] });
+  const [isLoading, setIsLoading] = useState(true);
+  const [syncError, setSyncError] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+  const [clock, setClock] = useState(() => new Date());
+  const [tick, setTick] = useState(() => new Date());
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const [tvTheme, setTvTheme] = useState(() => {
+    try {
+      return localStorage.getItem('mftv_theme') || (appTheme === 'light' ? 'light' : 'dark');
+    } catch {
+      return 'dark';
+    }
+  });
+  const [largeScale, setLargeScale] = useState(() => {
+    try {
+      return localStorage.getItem('mftv_large_scale') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const bodyRefs = useRef({});
+
+  useEffect(() => {
+    document.title = 'Painel TV — Serviços MegaFilmes';
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem('mftv_theme', tvTheme); } catch {}
+  }, [tvTheme]);
+  useEffect(() => {
+    try { localStorage.setItem('mftv_large_scale', largeScale ? '1' : '0'); } catch {}
+  }, [largeScale]);
+
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const t = setInterval(() => setTick(new Date()), 20000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  const fetchAll = useCallback(async (manual = false) => {
+    if (manual) setIsLoading(true);
+    try {
+      const [mRes, memRes, cRes] = await Promise.all([
+        apiGetMissions(),
+        apiGetMembers(),
+        apiGetMegaPrintData('megafilmes').catch(() => null),
+      ]);
+      if (mRes && mRes.success && Array.isArray(mRes.missions)) {
+        const mems = memRes && memRes.success && Array.isArray(memRes.members) ? memRes.members : [];
+        const now = new Date();
+        setMembers(mems);
+        setMissions(
+          mRes.missions.map((m) => {
+            const normalized = normalizeMissionMultiEditors(m, mems);
+            return { ...normalized, missionStatus: computeMissionAutoStatus(normalized, now) };
+          })
+        );
+        setSyncError(false);
+        setLastSyncAt(new Date());
+      } else {
+        setSyncError(true);
+      }
+      if (cRes && cRes.success) {
+        setCommercial({
+          sales: Array.isArray(cRes.sales) ? cRes.sales : [],
+          quotes: Array.isArray(cRes.quotes) ? cRes.quotes : [],
+        });
+      }
+    } catch {
+      setSyncError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAll(true);
+    const t = setInterval(() => fetchAll(false), 20000);
+    return () => clearInterval(t);
+  }, [fetchAll]);
+
+  const data = useMemo(() => {
+    const now = tick;
+    const today = isoDate(0, now);
+    const tomorrow = isoDate(1, now);
+    const limit = isoDate(8, now);
+
+    const live = missions.filter((m) => m.missionStatus !== 'Cancelada');
+
+    const inField = live
+      .filter((m) => FIELD_STATUSES.includes(m.missionStatus))
+      .sort((a, b) => (getStart(a)?.getTime() || 0) - (getStart(b)?.getTime() || 0));
+
+    const todayList = live
+      .filter((m) => m.date === today || (m.isMultiDay && m.endDate && m.date <= today && m.endDate >= today))
+      .filter((m) => !FIELD_STATUSES.includes(m.missionStatus))
+      .sort((a, b) => (getStart(a)?.getTime() || 0) - (getStart(b)?.getTime() || 0));
+
+    const tomorrowList = live
+      .filter((m) => m.date === tomorrow)
+      .sort((a, b) => (getStart(a)?.getTime() || 0) - (getStart(b)?.getTime() || 0));
+
+    const upcoming = live
+      .filter((m) => m.date > tomorrow && m.date < limit && m.missionStatus === 'Agendada')
+      .sort((a, b) => (getStart(a)?.getTime() || 0) - (getStart(b)?.getTime() || 0));
+
+    const isFinished = (m) => ['Finalizada', 'Finalizado', 'Concluída'].includes(m.missionStatus);
+
+    const editing = [];
+    const awaiting = [];
+    live.forEach((m) => {
+      if (isFinished(m)) return;
+      const sum = getMissionEditionDeliverySummary(m, members);
+      if (!sum.hasPostProduction) return;
+      const delivered =
+        sum.isFullyDelivered || m.editionStatus === 'Edição Concluída' || m.editionStatus === 'Entregue';
+      if (delivered) awaiting.push(m);
+      else editing.push(m);
+    });
+    const byDeadline = (a, b) => {
+      const da = a.deliveryDeadlineDate ? `${a.deliveryDeadlineDate} ${a.deliveryDeadlineTime || '18:00'}` : '9999';
+      const db = b.deliveryDeadlineDate ? `${b.deliveryDeadlineDate} ${b.deliveryDeadlineTime || '18:00'}` : '9999';
+      return da.localeCompare(db);
+    };
+    editing.sort(byDeadline);
+    awaiting.sort(byDeadline);
+
+    const overdueEditing = editing.filter((m) => {
+      const dl = deadlineInfo(m, now);
+      return dl && dl.tone === 'late';
+    }).length;
+
+    const activeSales = commercial.sales.filter((s) => {
+      const ps = String(s.production_status || s.productionStatus || '').trim().toLowerCase();
+      const py = String(s.payment_status || s.paymentStatus || '').trim().toLowerCase();
+      return ps !== 'entregue' && ps !== 'concluído' && ps !== 'concluido' && ps !== 'finalizado' && ps !== 'cancelado' && py !== 'cancelado';
+    });
+    const pendingQuotes = commercial.quotes.filter((q) => {
+      const st = String(q.status || 'Pendente').trim().toLowerCase();
+      return st !== 'aprovado' && st !== 'recusado' && st !== 'cancelado' && st !== 'vencido';
+    });
+
+    return {
+      inField,
+      todayList,
+      tomorrowList,
+      upcoming,
+      editing,
+      awaiting,
+      overdueEditing,
+      activeSales,
+      pendingQuotes,
+      todayTotal: live.filter((m) => m.date === today).length,
+    };
+  }, [missions, members, commercial, tick]);
+
+  // Rolagem automática suave das colunas (ping-pong) para leitura em TV sem interação
+  useEffect(() => {
+    const state = {};
+    const timer = setInterval(() => {
+      Object.entries(bodyRefs.current).forEach(([key, el]) => {
+        if (!el) return;
+        const max = el.scrollHeight - el.clientHeight;
+        if (max <= 4) {
+          el.scrollTop = 0;
+          return;
+        }
+        const s = state[key] || (state[key] = { dir: 1, pause: 60 });
+        if (s.pause > 0) {
+          s.pause -= 1;
+          return;
+        }
+        el.scrollTop += s.dir * 0.8;
+        if (el.scrollTop >= max - 1) {
+          s.dir = -1;
+          s.pause = 90;
+        } else if (el.scrollTop <= 0) {
+          s.dir = 1;
+          s.pause = 90;
+        }
+      });
+    }, 40);
+    return () => clearInterval(timer);
+  }, []);
+
+  const now = tick;
+  const timeStr = clock.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const dateStr = `${WEEKDAYS[clock.getDay()]}, ${clock.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}`;
+
+  const renderCard = (m, mode) => {
+    const team = missionTeam(m, members);
+    const start = getStart(m);
+    const end = getEnd(m);
+    const vehicle = vehicleLabel(m);
+    const code = getMissionCode(m, missions);
+    const startLbl = m.eventStartTime || m.departureTime || '--:--';
+    const endLbl = m.returnTimeEstimated || m.arrivalTimeEstimated || '';
+
+    let statusPill = null;
+    let progress = null;
+    let countdown = null;
+    let tone = 'scheduled';
+
+    if (mode === 'field') {
+      tone = 'live';
+      statusPill = m.missionStatus === 'Em Execução' ? 'AO VIVO • EM EXECUÇÃO' : m.missionStatus === 'Em Preparo' ? 'EM PREPARO' : 'A CAMINHO';
+      if (start && end) {
+        progress = Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
+        const left = end - now;
+        countdown = left > 0 ? `Retorno em ${fmtCountdown(left)}` : 'Retorno previsto atingido';
+      }
+    } else if (mode === 'day') {
+      const isDone = ['Finalizada', 'Finalizado', 'Concluída', 'Pendente'].includes(m.missionStatus);
+      if (isDone) {
+        tone = 'done';
+        statusPill = 'CONCLUÍDA';
+      } else if (start) {
+        const diff = start - now;
+        if (diff > 0) {
+          countdown = `Começa em ${fmtCountdown(diff)}`;
+          tone = diff < 3600000 ? 'soon' : 'scheduled';
+          statusPill = diff < 3600000 ? 'INICIANDO EM BREVE' : 'AGENDADA';
+        } else {
+          statusPill = 'AGENDADA';
+        }
+      }
+    } else {
+      statusPill = weekdayOf(m.date).toUpperCase();
+    }
+
+    return (
+      <article key={m.id} className={`mftv-card tone-${tone}`}>
+        <div className="mftv-card-top">
+          <span className="mftv-code">{code}</span>
+          {statusPill && <span className={`mftv-pill pill-${tone}`}>{tone === 'live' && <span className="mftv-live-dot" />}{statusPill}</span>}
+        </div>
+        <h3 className="mftv-card-title">{m.description || m.title || 'Serviço'}</h3>
+
+        <div className="mftv-time-row">
+          <Clock size={15} />
+          <strong>{startLbl}</strong>
+          {endLbl && <span className="mftv-time-sep">→ {endLbl}</span>}
+          {mode === 'upcoming' && <span className="mftv-date-tag">{fmtDateShort(m.date)}</span>}
+        </div>
+
+        {m.locationName && (
+          <div className="mftv-loc">
+            <MapPin size={14} />
+            <span>{m.locationName}</span>
+          </div>
+        )}
+
+        {progress !== null && (
+          <div className="mftv-progress"><span style={{ width: `${progress}%` }} /></div>
+        )}
+        {countdown && <div className={`mftv-countdown tone-${tone}`}>{countdown}</div>}
+
+        <div className="mftv-card-foot">
+          <div className="mftv-team">
+            {team.slice(0, 4).map((mem) => (
+              <span key={mem.id} className="mftv-avatar" title={mem.name}>
+                {mem.photoUrl ? <img src={mem.photoUrl} alt={mem.name} /> : initials(mem.name)}
+              </span>
+            ))}
+            {team.length > 4 && <span className="mftv-avatar more">+{team.length - 4}</span>}
+            {team.length > 0 && (
+              <span className="mftv-team-names">
+                {team.slice(0, 3).map((t) => firstName(t.name)).join(', ')}
+                {team.length > 3 ? '…' : ''}
+              </span>
+            )}
+          </div>
+          {vehicle && (
+            <span className="mftv-vehicle"><Car size={13} /> {vehicle}</span>
+          )}
+        </div>
+      </article>
+    );
+  };
+
+  const renderPostCard = (m, awaiting) => {
+    const editors = resolveMissionEditors(m, members);
+    const dl = deadlineInfo(m, now);
+    return (
+      <article key={m.id} className={`mftv-card pp ${awaiting ? 'tone-awaiting' : `tone-pp-${dl?.tone || 'ok'}`}`}>
+        <div className="mftv-card-top">
+          <span className="mftv-code">{getMissionCode(m, missions)}</span>
+          <span className={`mftv-pill ${awaiting ? 'pill-awaiting' : `pill-pp-${dl?.tone || 'ok'}`}`}>
+            {awaiting ? 'AGUARDANDO APROVAÇÃO' : dl?.tone === 'late' ? 'ATRASADO' : 'EM EDIÇÃO'}
+          </span>
+        </div>
+        <h3 className="mftv-card-title">{m.description || 'Serviço'}</h3>
+        {!awaiting && dl && (
+          <div className={`mftv-deadline tone-${dl.tone}`}>
+            <Hourglass size={15} />
+            <div>
+              <strong>{dl.label}</strong>
+              <small>{dl.sub}</small>
+            </div>
+          </div>
+        )}
+        {awaiting && (
+          <div className="mftv-deadline tone-awaiting">
+            <CheckCircle2 size={15} />
+            <div>
+              <strong>Entregue pelos editores</strong>
+              <small>Aguardando decisão da diretoria</small>
+            </div>
+          </div>
+        )}
+        {editors.length > 0 && (
+          <div className="mftv-team">
+            {editors.slice(0, 4).map((ed) => (
+              <span key={ed.id} className="mftv-avatar" title={ed.name}>
+                {ed.avatar ? <img src={ed.avatar} alt={ed.name} /> : initials(ed.name)}
+              </span>
+            ))}
+            <span className="mftv-team-names">{editors.slice(0, 3).map((e) => firstName(e.name)).join(', ')}</span>
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  const empty = (icon, title, sub) => (
+    <div className="mftv-empty">
+      {icon}
+      <strong>{title}</strong>
+      <small>{sub}</small>
+    </div>
+  );
+
+  const kpis = [
+    { key: 'field', label: 'Em Campo Agora', value: data.inField.length, icon: <Radio size={20} />, tone: 'live' },
+    { key: 'today', label: 'Serviços Hoje', value: data.todayTotal, icon: <Camera size={20} />, tone: 'gold' },
+    { key: 'upcoming', label: 'Próximos 7 Dias', value: data.upcoming.length + data.tomorrowList.length, icon: <CalendarDays size={20} />, tone: 'cyan' },
+    { key: 'editing', label: 'Em Edição', value: data.editing.length, icon: <Scissors size={20} />, tone: data.overdueEditing > 0 ? 'rose' : 'violet', sub: data.overdueEditing > 0 ? `${data.overdueEditing} atrasada(s)` : null },
+    { key: 'awaiting', label: 'Aguardando Aprovação', value: data.awaiting.length, icon: <CheckCircle2 size={20} />, tone: 'amber' },
+    { key: 'os', label: 'OS Comerciais Ativas', value: data.activeSales.length, icon: <Briefcase size={20} />, tone: 'emerald', sub: `${data.pendingQuotes.length} orç. pendente(s)` },
+  ];
+
+  const dayGroups = [
+    { label: 'Hoje', date: isoDate(0, now), list: data.todayList },
+    { label: 'Amanhã', date: isoDate(1, now), list: data.tomorrowList },
+  ];
+
+  const upcomingByDate = {};
+  data.upcoming.forEach((m) => {
+    (upcomingByDate[m.date] = upcomingByDate[m.date] || []).push(m);
+  });
+
+  return (
+    <div className={`mftv-root theme-${tvTheme} ${largeScale ? 'is-large' : ''}`}>
+      <div className="mftv-wave-top" />
+
+      <header className="mftv-header">
+        <div className="mftv-brand">
+          <div className="mftv-logo-ring">
+            <img
+              src="/logo.png"
+              alt="MegaFilmes"
+              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+            />
+            <Film size={26} className="mftv-logo-fallback" />
+          </div>
+          <div>
+            <h1>MegaFilmes <em>• Painel de Serviços</em></h1>
+            <p>Produção audiovisual e fotografia — acompanhamento em tempo real</p>
+          </div>
+        </div>
+
+        <div className="mftv-clock">
+          <strong>{timeStr}</strong>
+          <span>{dateStr}</span>
+        </div>
+
+        <div className="mftv-controls">
+          <span className={`mftv-sync ${syncError ? 'is-error' : ''}`}>
+            <span className="mftv-sync-dot" />
+            {syncError
+              ? 'Sem conexão'
+              : lastSyncAt
+                ? `Atualizado ${lastSyncAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                : 'Sincronizando…'}
+          </span>
+          <button type="button" onClick={() => fetchAll(true)} title="Atualizar agora">
+            <RefreshCw size={16} className={isLoading ? 'spin' : ''} />
+          </button>
+          <button type="button" onClick={() => setLargeScale((v) => !v)} className={largeScale ? 'is-on' : ''} title="Ampliar textos para TV grande">
+            <ZoomIn size={16} />
+          </button>
+          <button type="button" onClick={() => setTvTheme((t) => (t === 'dark' ? 'light' : 'dark'))} title="Alternar tema">
+            {tvTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button type="button" onClick={toggleFullscreen} title="Tela cheia">
+            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        </div>
+        <div className="mftv-wave-bottom" />
+      </header>
+
+      <section className="mftv-kpis">
+        {kpis.map((k) => (
+          <div key={k.key} className={`mftv-kpi tone-${k.tone}`}>
+            <span className="mftv-kpi-icon">{k.icon}</span>
+            <div>
+              <strong>{k.value}</strong>
+              <span>{k.label}</span>
+              {k.sub && <small>{k.sub}</small>}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <main className="mftv-board">
+        {/* 1. EM CAMPO */}
+        <section className="mftv-col col-live">
+          <div className="mftv-col-head">
+            <span className="mftv-col-icon"><Radio size={18} /></span>
+            <div>
+              <h2>Em Campo Agora</h2>
+              <small>Equipes em preparo, deslocamento ou gravação</small>
+            </div>
+            <b>{data.inField.length}</b>
+          </div>
+          <div className="mftv-col-body" ref={(el) => { bodyRefs.current.field = el; }}>
+            {data.inField.length === 0
+              ? empty(<Camera size={34} />, 'Nenhuma equipe em campo', 'Quando uma missão começar ela aparece aqui ao vivo.')
+              : data.inField.map((m) => renderCard(m, 'field'))}
+          </div>
+        </section>
+
+        {/* 2. HOJE & AMANHÃ */}
+        <section className="mftv-col col-day">
+          <div className="mftv-col-head">
+            <span className="mftv-col-icon"><CalendarDays size={18} /></span>
+            <div>
+              <h2>Agenda • Hoje &amp; Amanhã</h2>
+              <small>Serviços programados para os próximos dois dias</small>
+            </div>
+            <b>{data.todayList.length + data.tomorrowList.length}</b>
+          </div>
+          <div className="mftv-col-body" ref={(el) => { bodyRefs.current.day = el; }}>
+            {dayGroups.every((g) => g.list.length === 0)
+              ? empty(<CalendarDays size={34} />, 'Agenda livre', 'Nenhum serviço pendente para hoje ou amanhã.')
+              : dayGroups.map((g) => g.list.length > 0 && (
+                  <div key={g.label} className="mftv-group">
+                    <div className="mftv-group-label">
+                      <strong>{g.label}</strong>
+                      <span>{weekdayOf(g.date)} • {fmtDateShort(g.date)}</span>
+                    </div>
+                    {g.list.map((m) => renderCard(m, 'day'))}
+                  </div>
+                ))}
+          </div>
+        </section>
+
+        {/* 3. PRÓXIMOS DIAS */}
+        <section className="mftv-col col-next">
+          <div className="mftv-col-head">
+            <span className="mftv-col-icon"><Video size={18} /></span>
+            <div>
+              <h2>Próximos Dias</h2>
+              <small>Agenda da semana</small>
+            </div>
+            <b>{data.upcoming.length}</b>
+          </div>
+          <div className="mftv-col-body" ref={(el) => { bodyRefs.current.next = el; }}>
+            {data.upcoming.length === 0
+              ? empty(<CalendarDays size={34} />, 'Sem serviços agendados', 'Nada marcado nos próximos 7 dias.')
+              : Object.keys(upcomingByDate).sort().map((d) => (
+                  <div key={d} className="mftv-group">
+                    <div className="mftv-group-label">
+                      <strong>{weekdayOf(d)}</strong>
+                      <span>{fmtDateShort(d)}</span>
+                    </div>
+                    {upcomingByDate[d].map((m) => renderCard(m, 'upcoming'))}
+                  </div>
+                ))}
+          </div>
+        </section>
+
+        {/* 4. PÓS-PRODUÇÃO */}
+        <section className="mftv-col col-post">
+          <div className="mftv-col-head">
+            <span className="mftv-col-icon"><Scissors size={18} /></span>
+            <div>
+              <h2>Pós-Produção</h2>
+              <small>Edições em andamento e prazos de entrega</small>
+            </div>
+            <b>{data.editing.length + data.awaiting.length}</b>
+          </div>
+          <div className="mftv-col-body" ref={(el) => { bodyRefs.current.post = el; }}>
+            {data.editing.length + data.awaiting.length === 0
+              ? empty(<CheckCircle2 size={34} />, 'Tudo entregue', 'Nenhuma edição pendente no momento.')
+              : (
+                <>
+                  {data.editing.length > 0 && (
+                    <div className="mftv-group">
+                      <div className="mftv-group-label">
+                        <strong>Em Edição</strong>
+                        {data.overdueEditing > 0 && (
+                          <span className="late"><AlertTriangle size={12} /> {data.overdueEditing} atrasada(s)</span>
+                        )}
+                      </div>
+                      {data.editing.map((m) => renderPostCard(m, false))}
+                    </div>
+                  )}
+                  {data.awaiting.length > 0 && (
+                    <div className="mftv-group">
+                      <div className="mftv-group-label">
+                        <strong>Aguardando Aprovação</strong>
+                      </div>
+                      {data.awaiting.map((m) => renderPostCard(m, true))}
+                    </div>
+                  )}
+                </>
+              )}
+          </div>
+        </section>
+      </main>
+
+      {(data.activeSales.length > 0 || data.pendingQuotes.length > 0) && (
+        <footer className="mftv-ticker">
+          <span className="mftv-ticker-label"><Briefcase size={14} /> Comercial MegaFilmes</span>
+          <div className="mftv-ticker-track">
+            <div className="mftv-ticker-inner">
+              {[...data.activeSales, ...data.activeSales].map((s, i) => (
+                <span key={`${s.id}-${i}`} className="mftv-ticker-chip">
+                  <b>OS {s.code || s.number || `#${String(s.id).slice(-4)}`}</b>
+                  {(s.client_name || s.clientName || s.customer_name) ? ` • ${s.client_name || s.clientName || s.customer_name}` : ''}
+                  {` • ${s.production_status || s.productionStatus || 'Em andamento'}`}
+                </span>
+              ))}
+              {data.activeSales.length === 0 && (
+                <span className="mftv-ticker-chip">{data.pendingQuotes.length} orçamento(s) aguardando aprovação</span>
+              )}
+            </div>
+          </div>
+        </footer>
+      )}
+    </div>
+  );
+}
