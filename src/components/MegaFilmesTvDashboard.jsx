@@ -629,12 +629,82 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
   );
 
   const kpis = [
-    { key: 'field', label: 'Em Campo Agora', value: data.inField.length, icon: <Radio size={20} />, tone: 'live' },
-    { key: 'today', label: 'Serviços Hoje', value: data.todayTotal, icon: <Camera size={20} />, tone: 'gold' },
-    { key: 'upcoming', label: 'Próximos 7 Dias', value: data.upcoming.length + data.tomorrowList.length, icon: <CalendarDays size={20} />, tone: 'cyan' },
-    { key: 'editing', label: 'Em Edição', value: data.editing.length, icon: <Scissors size={20} />, tone: data.overdueEditing > 0 ? 'rose' : 'violet', sub: data.overdueEditing > 0 ? `${data.overdueEditing} atrasada(s)` : null },
-    { key: 'awaiting', label: 'Aguardando Aprovação', value: data.awaiting.length, icon: <CheckCircle2 size={20} />, tone: 'amber' },
-    { key: 'os', label: 'OS Comerciais Ativas', value: data.activeSales.length, icon: <Briefcase size={20} />, tone: 'emerald', sub: `${data.pendingQuotes.length} orç. pendente(s)` },
+    {
+      key: 'field',
+      label: 'Em Campo Agora',
+      value: data.inField.length,
+      icon: <Radio size={19} />,
+      tone: 'live',
+      livePulse: data.inField.length > 0,
+      sub:
+        data.inField.length > 0
+          ? 'Equipe(s) gravando ou em rota'
+          : 'Nenhuma equipe externa agora',
+      subHighlight: data.inField.length > 0,
+    },
+    {
+      key: 'today',
+      label: 'Serviços Hoje',
+      value: data.todayTotal,
+      icon: <Camera size={19} />,
+      tone: 'gold',
+      sub:
+        data.todayList.length > 0
+          ? `${data.todayList.length} pauta(s) na agenda do dia`
+          : data.inField.length > 0
+            ? 'Operação do dia em andamento'
+            : 'Sem pautas pendentes hoje',
+    },
+    {
+      key: 'upcoming',
+      label: 'Próximos 7 Dias',
+      value: data.upcoming.length + data.tomorrowList.length,
+      icon: <CalendarDays size={19} />,
+      tone: 'cyan',
+      sub:
+        data.tomorrowList.length > 0
+          ? `${data.tomorrowList.length} p/ amanhã • ${data.upcoming.length} na semana`
+          : `${data.upcoming.length} pauta(s) programada(s)`,
+    },
+    {
+      key: 'editing',
+      label: 'Em Edição',
+      value: data.editing.length,
+      icon: <Scissors size={19} />,
+      tone: data.overdueEditing > 0 ? 'rose' : 'violet',
+      alertBadge: data.overdueEditing > 0 ? `${data.overdueEditing} atraso` : null,
+      sub:
+        data.overdueEditing > 0
+          ? `${data.overdueEditing} atrasada(s) na pós-produção`
+          : data.editing.length > 0
+            ? 'Todas dentro do prazo'
+            : 'Fila de edição zerada',
+      subHighlight: data.overdueEditing > 0,
+    },
+    {
+      key: 'awaiting',
+      label: 'Aguardando Aprovação',
+      value: data.awaiting.length,
+      icon: <CheckCircle2 size={19} />,
+      tone: 'amber',
+      sub:
+        data.awaiting.length > 0
+          ? 'Prontas p/ decisão da diretoria'
+          : 'Nenhuma entrega pendente',
+      subHighlight: data.awaiting.length > 0,
+    },
+    {
+      key: 'os',
+      label: 'OS Comerciais Ativas',
+      value: data.activeSales.length,
+      icon: <Briefcase size={19} />,
+      tone: 'emerald',
+      sub:
+        data.pendingQuotes.length > 0
+          ? `${data.pendingQuotes.length} orçamento(s) pendente(s)`
+          : 'Nenhum orçamento pendente',
+      subHighlight: data.pendingQuotes.length > 0,
+    },
   ];
 
   const dayGroups = [
@@ -731,12 +801,29 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
 
       <section className="mftv-kpis">
         {kpis.map((k) => (
-          <div key={k.key} className={`mftv-kpi tone-${k.tone}`}>
-            <span className="mftv-kpi-icon">{k.icon}</span>
-            <div>
-              <strong>{k.value}</strong>
-              <span>{k.label}</span>
-              {k.sub && <small>{k.sub}</small>}
+          <div
+            key={k.key}
+            className={`mftv-kpi tone-${k.tone} ${k.livePulse ? 'is-live-active' : ''} ${k.alertBadge ? 'has-alert' : ''}`}
+          >
+            <div className="mftv-kpi-top">
+              <span className="mftv-kpi-label">{k.label}</span>
+              <div className="mftv-kpi-icon">{k.icon}</div>
+            </div>
+
+            <div className="mftv-kpi-value-row">
+              <strong className="mftv-kpi-val">{k.value}</strong>
+              {k.livePulse && (
+                <span className="mftv-kpi-mini-pill is-live">
+                  <span className="mftv-kpi-live-dot" /> AO VIVO
+                </span>
+              )}
+              {k.alertBadge && (
+                <span className="mftv-kpi-mini-pill is-alert">{k.alertBadge}</span>
+              )}
+            </div>
+
+            <div className={`mftv-kpi-sub ${k.subHighlight ? 'is-highlight' : ''}`}>
+              {k.sub}
             </div>
           </div>
         ))}
