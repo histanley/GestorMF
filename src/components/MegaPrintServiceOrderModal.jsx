@@ -90,7 +90,7 @@ export default function MegaPrintServiceOrderModal({
       try {
         const parsed = JSON.parse(sale.items_json);
         if (Array.isArray(parsed)) return parsed;
-      } catch {}
+      } catch { }
     }
     if (Array.isArray(linkedQuote?.items)) return linkedQuote.items;
     return [];
@@ -137,7 +137,7 @@ export default function MegaPrintServiceOrderModal({
       },
     })
       .then((url) => setQrCodeDataUrl(url))
-      .catch(() => {});
+      .catch(() => { });
   }, [sale, osHash]);
 
   const currentStage = sale.production_status || 'Aguardando Arte';
@@ -642,8 +642,8 @@ ${itemsText}`;
             </table>
           </div>
 
-          {/* INSTRUÇÕES TÉCNICAS DA PRODUÇÃO & OBSERVAÇÕES */}
-          {(sale.production_notes || sale.notes) && (
+          {/* INSTRUÇÕES TÉCNICAS DA PRODUÇÃO, LINK SERVIDOR & OBSERVAÇÕES */}
+          {(sale.server_link || sale.production_notes || sale.notes) && (
             <div
               style={{
                 background: '#fffbeb',
@@ -655,6 +655,12 @@ ${itemsText}`;
                 color: '#78350f',
               }}
             >
+              {sale.server_link && !showValues && (
+                <div style={{ marginBottom: sale.production_notes || sale.notes ? '6px' : 0 }}>
+                  <strong style={{ color: '#92400e' }}>🖥️ Link do Servidor MegaPrint: </strong>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{sale.server_link}</span>
+                </div>
+              )}
               {sale.production_notes && (
                 <div style={{ marginBottom: sale.notes ? '6px' : 0 }}>
                   <strong style={{ color: '#92400e' }}>⚙️ Instruções Técnicas da Produção / Acabamento: </strong>

@@ -67,7 +67,9 @@ import {
   SlidersHorizontal,
   BarChart3,
   Film,
-  Tv
+  Tv,
+  Server,
+  Copy
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -336,7 +338,7 @@ export default function MegaPrintManager({
   // Modal de Anexo de Arte e Detalhes Técnicos da Fila de Produção
   const [isArtModalOpen, setIsArtModalOpen] = useState(false);
   const [selectedSaleForArt, setSelectedSaleForArt] = useState(null);
-  const [artModalData, setArtModalData] = useState({ art_url: '', production_notes: '' });
+  const [artModalData, setArtModalData] = useState({ art_url: '', server_link: '', production_notes: '' });
   const [artLightboxUrl, setArtLightboxUrl] = useState(null);
   const [isSavingArt, setIsSavingArt] = useState(false);
   const artFileInputRef = useRef(null);
@@ -863,12 +865,41 @@ export default function MegaPrintManager({
   };
 
   const handleOpenArtModal = (sale) => {
+    const rawNotes = sale.production_notes || '';
+    const cleanNotes = String(rawNotes)
+      .replace(/Gerado\s+a\s+partir\s+do\s+Or[çc]amento\s*#[A-Za-z0-9_-]+\.?\s*/gi, '')
+      .trim();
+
     setSelectedSaleForArt(sale);
     setArtModalData({
       art_url: sale.art_url || '',
-      production_notes: sale.production_notes || sale.notes || ''
+      server_link: sale.server_link || '',
+      production_notes: cleanNotes
     });
     setIsArtModalOpen(true);
+  };
+
+  const handleOpenOrCopyServerLink = async (rawLink) => {
+    const link = String(rawLink || '').trim();
+    if (!link) return;
+    if (/^https?:\/\//i.test(link)) {
+      window.open(link, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      await alertDialog({
+        title: 'Caminho do Servidor Copiado!',
+        message: `O endereço "${link}" foi copiado. Cole na barra do Explorador de Arquivos (Win + E) para abrir a pasta no Servidor MegaPrint.`,
+        variant: 'success',
+      });
+    } catch {
+      await alertDialog({
+        title: 'Link do Servidor MegaPrint',
+        message: link,
+        variant: 'info',
+      });
+    }
   };
 
   const handleFilePickArt = (e) => {
@@ -892,7 +923,10 @@ export default function MegaPrintManager({
     if (!selectedSaleForArt) return;
 
     setIsSavingArt(true);
-    const stageEvent = artModalData.art_url && String(artModalData.art_url).trim()
+    const hasAnyArtRef =
+      (artModalData.art_url && String(artModalData.art_url).trim()) ||
+      (artModalData.server_link && String(artModalData.server_link).trim());
+    const stageEvent = hasAnyArtRef
       ? {
         stage: 'Arte Anexada',
         actorId: currentUser?.memberId || currentUser?.id || null,
@@ -904,6 +938,7 @@ export default function MegaPrintManager({
     try {
       const res = await apiUpdateSaleStatus(selectedSaleForArt.id, {
         art_url: artModalData.art_url,
+        server_link: artModalData.server_link || '',
         production_notes: artModalData.production_notes,
         ...(stageEvent ? { stage_event: stageEvent } : {}),
       }, activeCompany);
@@ -912,6 +947,7 @@ export default function MegaPrintManager({
         setSales(prev => prev.map(s => s.id === selectedSaleForArt.id ? {
           ...s,
           art_url: artModalData.art_url,
+          server_link: artModalData.server_link || '',
           production_notes: artModalData.production_notes,
           ...(stageEvent
             ? { stage_history: [...(Array.isArray(s.stage_history) ? s.stage_history : []), stageEvent] }
@@ -2594,7 +2630,7 @@ export default function MegaPrintManager({
                               <span>Entrega: <strong>{formatDateBR(item.delivery_date) || 'A combinar'}</strong></span>
                             </div>
 
-                            {/* Arte Visual */}
+                            {/* Arte Visual / Link Servidor MegaPrint */}
                             <div className="mp-kcard-art-area">
                               {item.art_url ? (
                                 <div
@@ -2617,7 +2653,7 @@ export default function MegaPrintManager({
                                   )}
                                   <span className="mp-kcard-art-overlay"><Eye size={11} /> Ver Arte</span>
                                 </div>
-                              ) : (
+                              ) : item.server_link ? null : (
                                 <button
                                   type="button"
                                   className="mp-kcard-btn-upload-art"
@@ -2625,6 +2661,27 @@ export default function MegaPrintManager({
                                 >
                                   <ImagePlus size={12} /> Anexar Arte
                                 </button>
+                              )}
+                              {item.server_link && (
+                                <div className="mp-kcard-server-row">
+                                  <button
+                                    type="button"
+                                    className="mp-server-link-chip"
+                                    onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                                    title={`Servidor MegaPrint: ${item.server_link} (Clique para copiar/abrir)`}
+                                  >
+                                    <Server size={12} />
+                                    <span>Servidor MegaPrint</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mp-server-link-edit-mini"
+                                    onClick={() => handleOpenArtModal(item)}
+                                    title="Editar arte ou link do servidor"
+                                  >
+                                    <Edit size={11} />
+                                  </button>
+                                </div>
                               )}
                             </div>
 
@@ -3069,6 +3126,22 @@ export default function MegaPrintManager({
                                 </div>
                               </div>
 
+                              {item.server_link && (
+                                <div className="mp-qcard-server-bar">
+                                  <Server size={13} className="text-orange" />
+                                  <span className="mp-qcard-server-path" title={item.server_link}>
+                                    <strong>Servidor MegaPrint:</strong> {item.server_link}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="mp-btn-copy-server-link is-compact"
+                                    onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                                  >
+                                    <Copy size={11} /> Copiar
+                                  </button>
+                                </div>
+                              )}
+
                               {item.production_notes ? (
                                 <div className="mp-qcard-art-tech-notes">
                                   <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
@@ -3076,6 +3149,43 @@ export default function MegaPrintManager({
                               ) : (
                                 <small className="mp-qcard-art-no-notes">Nenhuma nota técnica complementar registrada.</small>
                               )}
+                            </div>
+                          </div>
+                        ) : item.server_link ? (
+                          <div className="mp-qcard-art-box has-art">
+                            <div className="mp-qcard-art-details" style={{ width: '100%' }}>
+                              <div className="mp-qcard-art-header">
+                                <span className="mp-art-badge-ok">
+                                  <Server size={12} /> Arquivo no Servidor MegaPrint
+                                </span>
+                                <div className="mp-art-action-btns">
+                                  <button
+                                    type="button"
+                                    className="mp-btn-art-zoom"
+                                    onClick={() => handleOpenOrCopyServerLink(item.server_link)}
+                                  >
+                                    <Copy size={12} /> Copiar Caminho
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mp-btn-art-edit"
+                                    onClick={() => handleOpenArtModal(item)}
+                                  >
+                                    <Edit size={12} /> Alterar Arte / Link
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="mp-qcard-server-bar">
+                                <Server size={13} className="text-orange" />
+                                <span className="mp-qcard-server-path" title={item.server_link}>
+                                  {item.server_link}
+                                </span>
+                              </div>
+                              {item.production_notes ? (
+                                <div className="mp-qcard-art-tech-notes">
+                                  <strong>Instruções Técnicas da Produção:</strong> {item.production_notes}
+                                </div>
+                              ) : null}
                             </div>
                           </div>
                         ) : (
@@ -5862,6 +5972,33 @@ export default function MegaPrintManager({
                     </span>
                   </div>
                 )}
+              </div>
+
+              {/* Campo para Link / Caminho do Servidor MegaPrint */}
+              <div className="mp-form-group" style={{ marginTop: '0.75rem' }}>
+                <label>
+                  <Server size={13} className="text-orange" />
+                  <span>Link do Servidor MegaPrint</span>
+                </label>
+                <div className="mp-server-link-input-row">
+                  <input
+                    type="text"
+                    className="mp-input-styled"
+                    placeholder="Ex: \\SERVIDOR-MEGAPRINT\Artes\2026\... ou Z:\Producao\... ou link do servidor"
+                    value={artModalData.server_link || ''}
+                    onChange={(e) => setArtModalData((prev) => ({ ...prev, server_link: e.target.value }))}
+                  />
+                  {artModalData.server_link && (
+                    <button
+                      type="button"
+                      className="mp-btn-copy-server-link"
+                      onClick={() => handleOpenOrCopyServerLink(artModalData.server_link)}
+                      title="Copiar caminho ou abrir link do Servidor MegaPrint"
+                    >
+                      <Copy size={13} /> Copiar
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Input Alternativo para Link do Google Drive, Canva ou Servidor */}

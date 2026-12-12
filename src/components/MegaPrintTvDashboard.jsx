@@ -681,8 +681,8 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
               {order.orderM2 > 0 && (
                 <span className="mptv-collapsed-m2">{order.orderM2.toFixed(2)} m²</span>
               )}
-              <span className={`mptv-art-dot-pill ${order.art_url ? 'has-art' : 'no-art'}`}>
-                {order.art_url ? 'Arte OK' : 'Sem Arte'}
+              <span className={`mptv-art-dot-pill ${order.art_url || order.server_link ? 'has-art' : 'no-art'}`}>
+                {order.art_url ? 'Arte OK' : order.server_link ? 'Servidor OK' : 'Sem Arte'}
               </span>
             </div>
           </div>
@@ -690,10 +690,14 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
           /* MODO EXPANDIDO: PRODUTOS, MEDIDAS, ACABAMENTOS E INSTRUÇÕES TÉCNICAS REAIS */
           <div className="mptv-card-details">
             <div className="mptv-submeta-strip">
-              <span className={`mptv-art-status-badge ${order.art_url ? 'has-art' : 'no-art'}`}>
+              <span className={`mptv-art-status-badge ${order.art_url || order.server_link ? 'has-art' : 'no-art'}`}>
                 {order.art_url ? (
                   <>
                     <CheckCircle size={11} /> Arte Anexada
+                  </>
+                ) : order.server_link ? (
+                  <>
+                    <CheckCircle size={11} /> No Servidor MegaPrint
                   </>
                 ) : (
                   <>

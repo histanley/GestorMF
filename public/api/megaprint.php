@@ -307,6 +307,13 @@ function ensureMegaPrintTables($db)
             $db->exec("ALTER TABLE megaprint_sales ADD COLUMN production_priority VARCHAR(24) NOT NULL DEFAULT 'normal' AFTER production_status");
         } catch (Exception $e) {}
     });
+
+    // Migração V10: Link / Caminho do Servidor MegaPrint nas Ordens de Serviço
+    runVersionedMigration($db, 'schema_megaprint_v10_server_link', function ($db) {
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN server_link TEXT NULL AFTER art_url");
+        } catch (Exception $e) {}
+    });
 }
 
 function computeMegaPrintStockMetrics($row)
@@ -1570,6 +1577,11 @@ if ($method === 'POST' && $action === 'update_sale_status') {
         $updates[] = "art_url = ?";
         $params[] = $data['art_url'];
     }
+    if (isset($data['server_link'])) {
+        $cleanSrv = trim((string)$data['server_link']);
+        $updates[] = "server_link = ?";
+        $params[] = $cleanSrv !== '' ? $cleanSrv : null;
+    }
     if (isset($data['notes'])) {
         $updates[] = "notes = ?";
         $params[] = $data['notes'];
@@ -1605,7 +1617,13 @@ if ($method === 'POST' && $action === 'update_sale_status') {
     $stageEvent = $data['stage_event'] ?? null;
     if (empty($stageEvent) && isset($data['production_status'])) {
         $stageEvent = ['stage' => $data['production_status']];
-    } elseif (empty($stageEvent) && isset($data['art_url']) && trim((string)$data['art_url']) !== '') {
+    } elseif (
+        empty($stageEvent) &&
+        (
+            (isset($data['art_url']) && trim((string)$data['art_url']) !== '') ||
+            (isset($data['server_link']) && trim((string)$data['server_link']) !== '')
+        )
+    ) {
         $stageEvent = ['stage' => 'Arte Anexada'];
     }
 
