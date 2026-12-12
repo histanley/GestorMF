@@ -248,12 +248,10 @@ export default function AdminCenter({
     });
   }, [missions, members]);
 
-  // Sub-aba inicial: Se houver pós-produção pendente abre nela; se houver hora extra pendente abre nela; senão, fechamento
+  // Sub-aba inicial: abre em "Resumo Geral" ('overview') por padrão, exceto quando direcionado por notificação/atalho
   const [adminTab, setAdminTab] = useState(() => {
     if (initialSubTab) return initialSubTab;
-    if (pendingEditions.length > 0) return 'approvals_pp';
-    if (pendingRequests.length > 0) return 'approvals_hours';
-    return 'payouts';
+    return 'overview';
   });
 
   useEffect(() => {
@@ -1188,10 +1186,20 @@ export default function AdminCenter({
   return (
     <div className="admin-center-container">
       {/* ============================================================== */}
-      {/* 1. MENU DE NAVEGAÇÃO SUPERIOR (ACIMA DO PAINEL DE GESTÃO)      */}
+      {/* 1. MENU DE NAVEGAÇÃO SUPERIOR                                  */}
       {/* ============================================================== */}
       <nav className="ac-top-nav-shell" aria-label="Menu da Central do Administrador">
         <div className="ac-top-nav-pills">
+          <button
+            type="button"
+            className={`ac-top-nav-btn is-overview ${adminTab === 'overview' ? 'is-active' : ''}`}
+            onClick={() => setAdminTab('overview')}
+            title="Visão consolidada 360° da Diretoria em página única"
+          >
+            <LayoutGrid size={15} />
+            <span>Resumo Geral</span>
+          </button>
+
           <button
             type="button"
             className={`ac-top-nav-btn ${adminTab === 'approvals_pp' ? 'is-active' : ''}`}
@@ -1266,277 +1274,384 @@ export default function AdminCenter({
       </nav>
 
       {/* ============================================================== */}
-      {/* 2. PAINEL DE GESTÃO & DECISÃO 360° (VISÃO CENTRALIZADA)        */}
-      {/* ============================================================== */}
-      <section className="ac-exec-hero">
-        <div className="ac-exec-hero-watermark" aria-hidden="true">
-          <Scale size={170} strokeWidth={1.3} />
-        </div>
-
-        <div className="ac-exec-hero-top">
-          <div>
-            <div className="ac-exec-hero-eyebrow">
-              <ShieldCheck size={13} /> CENTRAL EXECUTIVA 360° • DIRETORIA
-            </div>
-            <h1 className="ac-exec-hero-title">Painel de Gestão &amp; Decisão</h1>
-            <p className="ac-exec-hero-sub">
-              Visão integral de aprovações, missões em campo, comercial (Mega Print &amp; MegaFilmes), aluguéis, folha, vales e despesas.
-            </p>
-          </div>
-
-          <div className="ac-exec-quick-summary">
-            <div className="ac-exec-summary-chip" title="Receita somada (Vendas Mega Print + MegaFilmes + Aluguéis)">
-              <TrendingUp size={14} style={{ color: '#34d399' }} />
-              <span>Receita Grupo:</span>
-              <strong>{formatBRL(commercialStats.totalRevenue + rentalStats.totalRevenue)}</strong>
-            </div>
-            <div className="ac-exec-summary-chip" title="Total líquido pendente de quitação para a equipe">
-              <Wallet size={14} style={{ color: '#fbbf24' }} />
-              <span>Folha a Quitar:</span>
-              <strong style={{ color: payoutsStats.totalRemainingToPay > 0 ? '#fbbf24' : '#34d399' }}>
-                {formatBRL(payoutsStats.totalRemainingToPay)}
-              </strong>
-            </div>
-          </div>
-        </div>
-
-        {/* FAIXA 1: OPERAÇÃO, APROVAÇÕES, MISSÕES & ALUGUÉIS */}
-        <div className="ac-exec-band">
-          <div className="ac-exec-band-label">
-            <span>Operação, Missões &amp; Pendências de Decisão</span>
-          </div>
-          <div className="ac-exec-grid-4">
-            {/* 1. APROVAÇÕES PENDENTES */}
-            <div
-              className={`ac-exec-card accent-amber ${adminTab === 'approvals_pp' || adminTab === 'approvals_hours' ? 'is-active-tab' : ''}`}
-              onClick={handleGoToApprovals}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleGoToApprovals()}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#fbbf24' }}><Clock size={14} /></span>
-                  <span className="ac-exec-card-label">Aprovações Pendentes</span>
-                </div>
-                <span className={`ac-exec-card-pill ${totalPendingApprovals > 0 ? 'is-warning' : 'is-success'}`}>
-                  {totalPendingApprovals > 0 ? 'Decisão' : 'Em Dia'}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val">{totalPendingApprovals}</span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>{pendingEditions.length} Pós-Produção • {pendingRequests.length} Horas Extras</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-
-            {/* 2. PRAZOS DE EDIÇÃO */}
-            <div
-              className={`ac-exec-card ${editionDeadlinesStats.overdue > 0 ? 'accent-rose' : 'accent-emerald'}`}
-              onClick={handleGoToDeadlines}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleGoToDeadlines()}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: editionDeadlinesStats.overdue > 0 ? '#fb7185' : '#34d399' }}>
-                    {editionDeadlinesStats.overdue > 0 ? <AlertTriangle size={14} /> : <Film size={14} />}
-                  </span>
-                  <span className="ac-exec-card-label">Prazos de Pós-Produção</span>
-                </div>
-                <span className={`ac-exec-card-pill ${editionDeadlinesStats.overdue > 0 ? 'is-danger' : (editionDeadlinesStats.dueToday > 0 ? 'is-warning' : 'is-success')}`}>
-                  {editionDeadlinesStats.overdue > 0 ? 'Atraso' : (editionDeadlinesStats.dueToday > 0 ? 'Hoje' : 'No Prazo')}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val" style={{ color: editionDeadlinesStats.overdue > 0 ? '#fb7185' : undefined }}>
-                  {editionDeadlinesStats.overdue > 0 ? editionDeadlinesStats.overdue : editionDeadlinesStats.inProgress}
-                </span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>{editionDeadlinesStats.overdue} expirada(s) • {editionDeadlinesStats.inProgress} em edição</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-
-            {/* 3. MISSÕES & FROTA */}
-            <div
-              className={`ac-exec-card ${computedReserveVehicles.length > 0 ? 'accent-rose' : 'accent-cyan'}`}
-              onClick={handleGoToField}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleGoToField()}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#38bdf8' }}><Compass size={14} /></span>
-                  <span className="ac-exec-card-label">Missões &amp; Frota</span>
-                </div>
-                <span className={`ac-exec-card-pill ${computedReserveVehicles.length > 0 ? 'is-danger' : (activeFieldMissions.length > 0 ? 'is-info' : 'is-success')}`}>
-                  {computedReserveVehicles.length > 0 ? `${computedReserveVehicles.length} Reserva` : (activeFieldMissions.length > 0 ? 'Em Campo' : 'Base')}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val">{activeFieldMissions.length}</span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>{scheduledTodayMissionsCount} agendada(s) hoje • {vehicles.length} viaturas</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-
-            {/* 4. ALUGUÉIS & DEVOLUÇÕES */}
-            <div
-              className={`ac-exec-card ${rentalStats.overdue > 0 ? 'accent-rose' : 'accent-cyan'} ${adminTab === 'rentals' ? 'is-active-tab' : ''}`}
-              onClick={handleGoToRentals}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleGoToRentals()}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#22d3ee' }}><Camera size={14} /></span>
-                  <span className="ac-exec-card-label">Aluguéis &amp; Devoluções</span>
-                </div>
-                <span className={`ac-exec-card-pill ${rentalStats.overdue > 0 ? 'is-danger' : (rentalStats.dueToday > 0 ? 'is-warning' : (rentalStats.active > 0 ? 'is-info' : 'is-success'))}`}>
-                  {rentalStats.overdue > 0 ? 'Atraso' : (rentalStats.dueToday > 0 ? 'Vence Hoje' : (rentalStats.active > 0 ? 'Ativos' : 'Livre'))}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val">{rentalStats.active}</span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>{rentalStats.overdue} atraso • A receber: {formatBRL(rentalStats.totalReceivable)}</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* FAIXA 2: COMERCIAL (MEGA PRINT & MEGAFILMES) & FINANCEIRO */}
-        <div className="ac-exec-band">
-          <div className="ac-exec-band-label">
-            <span>Comercial (Mega Print &amp; MegaFilmes), Folha, Vales &amp; Despesas</span>
-          </div>
-          <div className="ac-exec-grid-4">
-            {/* 5. COMERCIAL MEGA PRINT */}
-            <div
-              className={`ac-exec-card accent-magenta ${adminTab === 'commercial' ? 'is-active-tab' : ''}`}
-              onClick={() => setAdminTab('commercial')}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && setAdminTab('commercial')}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#f472b6' }}><Building2 size={14} /></span>
-                  <span className="ac-exec-card-label">Comercial Mega Print</span>
-                </div>
-                <span className="ac-exec-card-pill is-magenta">
-                  {commercialStats.megaprint.activeOrdersCount} OS Ativa{commercialStats.megaprint.activeOrdersCount !== 1 ? 's' : ''}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val is-money">{formatBRL(commercialStats.megaprint.totalRevenue)}</span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>{commercialStats.megaprint.pendingQuotesCount} orç. pendente(s) • Rec.: {formatBRL(commercialStats.megaprint.totalReceivable)}</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-
-            {/* 6. COMERCIAL MEGAFILMES */}
-            <div
-              className={`ac-exec-card accent-gold ${adminTab === 'commercial' ? 'is-active-tab' : ''}`}
-              onClick={() => setAdminTab('commercial')}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && setAdminTab('commercial')}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#fbbf24' }}><Film size={14} /></span>
-                  <span className="ac-exec-card-label">Comercial MegaFilmes</span>
-                </div>
-                <span className="ac-exec-card-pill is-warning">
-                  {commercialStats.megafilmes.activeOrdersCount} OS Ativa{commercialStats.megafilmes.activeOrdersCount !== 1 ? 's' : ''}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val is-money">{formatBRL(commercialStats.megafilmes.totalRevenue)}</span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>{commercialStats.megafilmes.pendingQuotesCount} orç. pendente(s) • Rec.: {formatBRL(commercialStats.megafilmes.totalReceivable)}</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-
-            {/* 7. FOLHA & PAGAMENTOS */}
-            <div
-              className={`ac-exec-card ${payoutsStats.pendingCount > 0 ? 'accent-amber' : 'accent-emerald'} ${adminTab === 'payouts' ? 'is-active-tab' : ''}`}
-              onClick={handleGoToPayouts}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#34d399' }}><DollarSign size={14} /></span>
-                  <span className="ac-exec-card-label">Folha &amp; Pagamentos</span>
-                </div>
-                <span className={`ac-exec-card-pill ${payoutsStats.pendingCount > 0 ? 'is-warning' : 'is-success'}`}>
-                  {payoutsStats.pendingCount > 0 ? `${payoutsStats.pendingCount} A Quitar` : '100% Quitado'}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val is-money" style={{ color: payoutsStats.totalRemainingToPay > 0 ? '#fbbf24' : '#34d399' }}>
-                  {formatBRL(payoutsStats.totalRemainingToPay)}
-                </span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>Pago no mês: {formatBRL(payoutsStats.totalPaidMonth)} • {payoutsStats.paidCount} quitado(s)</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-
-            {/* 8. VALES & DESPESAS DE CAMPO */}
-            <div
-              className={`ac-exec-card accent-violet ${adminTab === 'payouts' ? 'is-active-tab' : ''}`}
-              onClick={handleGoToPayouts}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
-            >
-              <div className="ac-exec-card-head">
-                <div className="ac-exec-card-title-wrap">
-                  <span className="ac-exec-card-icon" style={{ color: '#a78bfa' }}><Receipt size={14} /></span>
-                  <span className="ac-exec-card-label">Vales &amp; Despesas Campo</span>
-                </div>
-                <span className={`ac-exec-card-pill ${payoutsStats.pendingExpensesCount > 0 ? 'is-warning' : 'is-info'}`}>
-                  {payoutsStats.pendingExpensesCount > 0 ? `${payoutsStats.pendingExpensesCount} Desp. Pend.` : `${payoutsStats.advancesCount} Vale(s)`}
-                </span>
-              </div>
-              <div className="ac-exec-card-main">
-                <span className="ac-exec-card-val is-money">
-                  {formatBRL(payoutsStats.totalAdvancesAmount + payoutsStats.totalExpensesAmount)}
-                </span>
-              </div>
-              <div className="ac-exec-card-sub">
-                <span>Vales: {formatBRL(payoutsStats.totalAdvancesAmount)} • Desp.: {formatBRL(payoutsStats.totalExpensesAmount)}</span>
-                <ArrowUpRight size={13} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================== */}
-      {/* 3. CONTEÚDO DAS SUB-ABAS                                       */}
+      {/* 2. CONTEÚDO DAS SUB-ABAS (CADA MÓDULO LIVRE EM TELA CHEIA)     */}
       {/* ============================================================== */}
       <div className="admin-center-content">
+        {/* ============================================================ */}
+        {/* SUB-ABA 0: RESUMO GERAL (PAINEL DE GESTÃO & DECISÃO EM PÁGINA ÚNICA) */}
+        {/* ============================================================ */}
+        {adminTab === 'overview' && (
+          <div className="ac-overview-single-page">
+            <section className="ac-exec-hero ac-exec-hero-standalone">
+              <div className="ac-exec-hero-watermark" aria-hidden="true">
+                <Scale size={140} strokeWidth={1.3} />
+              </div>
+
+              <div className="ac-exec-hero-top">
+                <div>
+                  <div className="ac-exec-hero-eyebrow">
+                    <ShieldCheck size={12} /> CENTRAL EXECUTIVA 360° • DIRETORIA
+                  </div>
+                  <h1 className="ac-exec-hero-title">Painel de Gestão &amp; Decisão</h1>
+                  <p className="ac-exec-hero-sub">
+                    Resumo geral em página única — clique em qualquer indicador para abrir o módulo correspondente em tela cheia.
+                  </p>
+                </div>
+
+                <div className="ac-exec-quick-summary">
+                  <div className="ac-exec-summary-chip" title="Receita somada (Vendas Mega Print + MegaFilmes + Aluguéis)">
+                    <TrendingUp size={14} style={{ color: '#34d399' }} />
+                    <span>Receita Grupo:</span>
+                    <strong>{formatBRL(commercialStats.totalRevenue + rentalStats.totalRevenue)}</strong>
+                  </div>
+                  <div className="ac-exec-summary-chip" title="Total líquido pendente de quitação para a equipe">
+                    <Wallet size={14} style={{ color: '#fbbf24' }} />
+                    <span>Folha a Quitar:</span>
+                    <strong style={{ color: payoutsStats.totalRemainingToPay > 0 ? '#fbbf24' : '#34d399' }}>
+                      {formatBRL(payoutsStats.totalRemainingToPay)}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* FAIXA 1: OPERAÇÃO, APROVAÇÕES, MISSÕES & ALUGUÉIS */}
+              <div className="ac-exec-band">
+                <div className="ac-exec-band-label">
+                  <span>Operação, Missões &amp; Pendências de Decisão</span>
+                </div>
+                <div className="ac-exec-grid-4">
+                  {/* 1. APROVAÇÕES PENDENTES */}
+                  <div
+                    className="ac-exec-card accent-amber"
+                    onClick={handleGoToApprovals}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && handleGoToApprovals()}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#fbbf24' }}><Clock size={14} /></span>
+                        <span className="ac-exec-card-label">Aprovações Pendentes</span>
+                      </div>
+                      <span className={`ac-exec-card-pill ${totalPendingApprovals > 0 ? 'is-warning' : 'is-success'}`}>
+                        {totalPendingApprovals > 0 ? 'Decisão' : 'Em Dia'}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val">{totalPendingApprovals}</span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>{pendingEditions.length} Pós-Produção • {pendingRequests.length} Horas Extras</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+
+                  {/* 2. PRAZOS DE EDIÇÃO */}
+                  <div
+                    className={`ac-exec-card ${editionDeadlinesStats.overdue > 0 ? 'accent-rose' : 'accent-emerald'}`}
+                    onClick={handleGoToDeadlines}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && handleGoToDeadlines()}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: editionDeadlinesStats.overdue > 0 ? '#fb7185' : '#34d399' }}>
+                          {editionDeadlinesStats.overdue > 0 ? <AlertTriangle size={14} /> : <Film size={14} />}
+                        </span>
+                        <span className="ac-exec-card-label">Prazos de Pós-Produção</span>
+                      </div>
+                      <span className={`ac-exec-card-pill ${editionDeadlinesStats.overdue > 0 ? 'is-danger' : (editionDeadlinesStats.dueToday > 0 ? 'is-warning' : 'is-success')}`}>
+                        {editionDeadlinesStats.overdue > 0 ? 'Atraso' : (editionDeadlinesStats.dueToday > 0 ? 'Hoje' : 'No Prazo')}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val" style={{ color: editionDeadlinesStats.overdue > 0 ? '#fb7185' : undefined }}>
+                        {editionDeadlinesStats.overdue > 0 ? editionDeadlinesStats.overdue : editionDeadlinesStats.inProgress}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>{editionDeadlinesStats.overdue} expirada(s) • {editionDeadlinesStats.inProgress} em edição</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+
+                  {/* 3. MISSÕES & FROTA */}
+                  <div
+                    className={`ac-exec-card ${computedReserveVehicles.length > 0 ? 'accent-rose' : 'accent-cyan'}`}
+                    onClick={handleGoToField}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && handleGoToField()}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#38bdf8' }}><Compass size={14} /></span>
+                        <span className="ac-exec-card-label">Missões &amp; Frota</span>
+                      </div>
+                      <span className={`ac-exec-card-pill ${computedReserveVehicles.length > 0 ? 'is-danger' : (activeFieldMissions.length > 0 ? 'is-info' : 'is-success')}`}>
+                        {computedReserveVehicles.length > 0 ? `${computedReserveVehicles.length} Reserva` : (activeFieldMissions.length > 0 ? 'Em Campo' : 'Base')}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val">{activeFieldMissions.length}</span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>{scheduledTodayMissionsCount} agendada(s) hoje • {vehicles.length} viaturas</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+
+                  {/* 4. ALUGUÉIS & DEVOLUÇÕES */}
+                  <div
+                    className={`ac-exec-card ${rentalStats.overdue > 0 ? 'accent-rose' : 'accent-cyan'}`}
+                    onClick={handleGoToRentals}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && handleGoToRentals()}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#22d3ee' }}><Camera size={14} /></span>
+                        <span className="ac-exec-card-label">Aluguéis &amp; Devoluções</span>
+                      </div>
+                      <span className={`ac-exec-card-pill ${rentalStats.overdue > 0 ? 'is-danger' : (rentalStats.dueToday > 0 ? 'is-warning' : (rentalStats.active > 0 ? 'is-info' : 'is-success'))}`}>
+                        {rentalStats.overdue > 0 ? 'Atraso' : (rentalStats.dueToday > 0 ? 'Vence Hoje' : (rentalStats.active > 0 ? 'Ativos' : 'Livre'))}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val">{rentalStats.active}</span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>{rentalStats.overdue} atraso • A receber: {formatBRL(rentalStats.totalReceivable)}</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* FAIXA 2: COMERCIAL (MEGA PRINT & MEGAFILMES) & FINANCEIRO */}
+              <div className="ac-exec-band">
+                <div className="ac-exec-band-label">
+                  <span>Comercial (Mega Print &amp; MegaFilmes), Folha, Vales &amp; Despesas</span>
+                </div>
+                <div className="ac-exec-grid-4">
+                  {/* 5. COMERCIAL MEGA PRINT */}
+                  <div
+                    className="ac-exec-card accent-magenta"
+                    onClick={() => setAdminTab('commercial')}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && setAdminTab('commercial')}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#f472b6' }}><Building2 size={14} /></span>
+                        <span className="ac-exec-card-label">Comercial Mega Print</span>
+                      </div>
+                      <span className="ac-exec-card-pill is-magenta">
+                        {commercialStats.megaprint.activeOrdersCount} OS Ativa{commercialStats.megaprint.activeOrdersCount !== 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val is-money">{formatBRL(commercialStats.megaprint.totalRevenue)}</span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>{commercialStats.megaprint.pendingQuotesCount} orç. pendente(s) • Rec.: {formatBRL(commercialStats.megaprint.totalReceivable)}</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+
+                  {/* 6. COMERCIAL MEGAFILMES */}
+                  <div
+                    className="ac-exec-card accent-gold"
+                    onClick={() => setAdminTab('commercial')}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && setAdminTab('commercial')}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#fbbf24' }}><Film size={14} /></span>
+                        <span className="ac-exec-card-label">Comercial MegaFilmes</span>
+                      </div>
+                      <span className="ac-exec-card-pill is-warning">
+                        {commercialStats.megafilmes.activeOrdersCount} OS Ativa{commercialStats.megafilmes.activeOrdersCount !== 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val is-money">{formatBRL(commercialStats.megafilmes.totalRevenue)}</span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>{commercialStats.megafilmes.pendingQuotesCount} orç. pendente(s) • Rec.: {formatBRL(commercialStats.megafilmes.totalReceivable)}</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+
+                  {/* 7. FOLHA & PAGAMENTOS */}
+                  <div
+                    className={`ac-exec-card ${payoutsStats.pendingCount > 0 ? 'accent-amber' : 'accent-emerald'}`}
+                    onClick={handleGoToPayouts}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#34d399' }}><DollarSign size={14} /></span>
+                        <span className="ac-exec-card-label">Folha &amp; Pagamentos</span>
+                      </div>
+                      <span className={`ac-exec-card-pill ${payoutsStats.pendingCount > 0 ? 'is-warning' : 'is-success'}`}>
+                        {payoutsStats.pendingCount > 0 ? `${payoutsStats.pendingCount} A Quitar` : '100% Quitado'}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val is-money" style={{ color: payoutsStats.totalRemainingToPay > 0 ? '#fbbf24' : '#34d399' }}>
+                        {formatBRL(payoutsStats.totalRemainingToPay)}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>Pago no mês: {formatBRL(payoutsStats.totalPaidMonth)} • {payoutsStats.paidCount} quitado(s)</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+
+                  {/* 8. VALES & DESPESAS DE CAMPO */}
+                  <div
+                    className="ac-exec-card accent-violet"
+                    onClick={handleGoToPayouts}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => e.key === 'Enter' && handleGoToPayouts()}
+                  >
+                    <div className="ac-exec-card-head">
+                      <div className="ac-exec-card-title-wrap">
+                        <span className="ac-exec-card-icon" style={{ color: '#a78bfa' }}><Receipt size={14} /></span>
+                        <span className="ac-exec-card-label">Vales &amp; Despesas Campo</span>
+                      </div>
+                      <span className={`ac-exec-card-pill ${payoutsStats.pendingExpensesCount > 0 ? 'is-warning' : 'is-info'}`}>
+                        {payoutsStats.pendingExpensesCount > 0 ? `${payoutsStats.pendingExpensesCount} Desp. Pend.` : `${payoutsStats.advancesCount} Vale(s)`}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-main">
+                      <span className="ac-exec-card-val is-money">
+                        {formatBRL(payoutsStats.totalAdvancesAmount + payoutsStats.totalExpensesAmount)}
+                      </span>
+                    </div>
+                    <div className="ac-exec-card-sub">
+                      <span>Vales: {formatBRL(payoutsStats.totalAdvancesAmount)} • Desp.: {formatBRL(payoutsStats.totalExpensesAmount)}</span>
+                      <ArrowUpRight size={13} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* RADAR COMPACTO DE PÁGINA ÚNICA: DECISÕES IMEDIATAS & ATALHOS DIRETOS */}
+            <div className="ac-overview-radar-grid">
+              <div className="ac-overview-radar-box">
+                <div className="ac-orb-head">
+                  <strong><Scale size={14} style={{ color: '#fbbf24' }} /> Radar de Decisões Imediatas</strong>
+                  <span>Prioridades aguardando ação da Diretoria</span>
+                </div>
+                <div className="ac-orb-list">
+                  {pendingEditions.length > 0 && (
+                    <button
+                      type="button"
+                      className="ac-orb-item is-amber"
+                      onClick={() => { setAdminTab('approvals_pp'); setPpSubView('pending'); }}
+                    >
+                      <span className="ac-orb-dot" />
+                      <span className="ac-orb-text">
+                        <strong>{pendingEditions.length} entrega(s) de Pós-Produção</strong> aguardando validação final
+                      </span>
+                      <span className="ac-orb-cta">Avaliar no Kanban →</span>
+                    </button>
+                  )}
+                  {pendingRequests.length > 0 && (
+                    <button
+                      type="button"
+                      className="ac-orb-item is-amber"
+                      onClick={() => { setAdminTab('approvals_hours'); setApprovalsSubView('pending'); }}
+                    >
+                      <span className="ac-orb-dot" />
+                      <span className="ac-orb-text">
+                        <strong>{pendingRequests.length} solicitação(ões) de Hora Extra</strong> pendentes de decisão
+                      </span>
+                      <span className="ac-orb-cta">Analisar →</span>
+                    </button>
+                  )}
+                  {rentalStats.overdue > 0 && (
+                    <button
+                      type="button"
+                      className="ac-orb-item is-rose"
+                      onClick={() => setAdminTab('rentals')}
+                    >
+                      <span className="ac-orb-dot" />
+                      <span className="ac-orb-text">
+                        <strong>{rentalStats.overdue} locação(ões) de equipamento</strong> com devolução em atraso
+                      </span>
+                      <span className="ac-orb-cta">Ver Aluguéis →</span>
+                    </button>
+                  )}
+                  {payoutsStats.pendingExpensesCount > 0 && (
+                    <button
+                      type="button"
+                      className="ac-orb-item is-violet"
+                      onClick={handleGoToPayouts}
+                    >
+                      <span className="ac-orb-dot" />
+                      <span className="ac-orb-text">
+                        <strong>{payoutsStats.pendingExpensesCount} despesa(s) de campo</strong> aguardando aprovação
+                      </span>
+                      <span className="ac-orb-cta">Conferir →</span>
+                    </button>
+                  )}
+                  {pendingEditions.length === 0 && pendingRequests.length === 0 && rentalStats.overdue === 0 && payoutsStats.pendingExpensesCount === 0 && (
+                    <div className="ac-orb-calm">
+                      <CheckCircle2 size={16} style={{ color: '#34d399' }} />
+                      <span>Nenhuma pendência crítica aguardando aprovação imediata no momento.</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="ac-overview-radar-box">
+                <div className="ac-orb-head">
+                  <strong><Compass size={14} style={{ color: '#38bdf8' }} /> Acesso Direto aos Módulos</strong>
+                  <span>Abra cada área em tela cheia sem o painel acima</span>
+                </div>
+                <div className="ac-orb-shortcuts">
+                  <button type="button" className="ac-orb-shortcut" onClick={() => setAdminTab('approvals_pp')}>
+                    <Film size={14} style={{ color: '#fbbf24' }} />
+                    <span>Kanban Pós-Produção</span>
+                  </button>
+                  <button type="button" className="ac-orb-shortcut" onClick={() => setAdminTab('commercial')}>
+                    <Briefcase size={14} style={{ color: '#38bdf8' }} />
+                    <span>Comercial Print &amp; Filmes</span>
+                  </button>
+                  <button type="button" className="ac-orb-shortcut" onClick={() => setAdminTab('payouts')}>
+                    <DollarSign size={14} style={{ color: '#34d399' }} />
+                    <span>Folha, Vales &amp; Diárias</span>
+                  </button>
+                  <button type="button" className="ac-orb-shortcut" onClick={() => setAdminTab('rentals')}>
+                    <Camera size={14} style={{ color: '#22d3ee' }} />
+                    <span>Aluguéis &amp; Acervo</span>
+                  </button>
+                  <button type="button" className="ac-orb-shortcut" onClick={() => setAdminTab('ranking')}>
+                    <Trophy size={14} style={{ color: '#f59e0b' }} />
+                    <span>Inteligência &amp; Ranking</span>
+                  </button>
+                  <button type="button" className="ac-orb-shortcut" onClick={handleGoToField}>
+                    <Compass size={14} style={{ color: '#a78bfa' }} />
+                    <span>Mapa &amp; Frotas ao Vivo</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ============================================================ */}
         {/* SUB-ABA 1: APROVAÇÕES DE PÓS-PRODUÇÃO (MATERIAIS E VÍDEOS)   */}
         {/* ============================================================ */}
