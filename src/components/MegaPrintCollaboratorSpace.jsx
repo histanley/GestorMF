@@ -1000,28 +1000,41 @@ export default function MegaPrintCollaboratorSpace({
         <div className="cs-upc-divider" />
 
         {/* SEÇÃO DE GAMIFICAÇÃO CMYK MEGA PRINT */}
-        <div className="cs-upc-gamification">
-          <div className="cs-upc-tier-row">
+        <div
+          className="cs-upc-gamification"
+          style={{ '--tier-accent': progression.color || '#00aeef' }}
+        >
+          <div className="cs-upc-tier-row cs-upc-tier-showcase">
+            {/* Medalhão de Emblema da Patente CMYK */}
+            <div className="cs-upc-tier-emblem" title={`Patente Nível ${progression.level}: ${progression.title}`}>
+              <span className="cs-upc-tier-emblem-icon">{progression.icon || '🎨'}</span>
+              <span className="cs-upc-tier-emblem-lvl">NV {progression.level}</span>
+            </div>
+
             <div className="cs-upc-tier-lead">
               <div className="cs-upc-tier-badge">
-                <span
-                  className="cs-upc-tier-pill"
-                  style={{ color: progression.color, borderColor: `${progression.color}55` }}
-                >
-                  NÍVEL {progression.level} • {progression.title.toUpperCase()}
+                <span className="cs-upc-tier-pill">
+                  NÍVEL {progression.level} DE 10
                 </span>
                 <span className="cs-upc-tier-sub">Patente Gráfica CMYK</span>
+                {progression.level < 10 && progression.nextTier?.title && (
+                  <span className="cs-upc-tier-next-hint">
+                    Próxima: <strong>{progression.nextTier.title}</strong>
+                  </span>
+                )}
               </div>
-              <h3 className="cs-upc-tier-heading" style={{ color: progression.color }}>
-                {progression.icon} {progression.title}
+              <h3 className="cs-upc-tier-heading">
+                {progression.title}
               </h3>
               <p className="cs-upc-tier-desc">{progression.description}</p>
             </div>
 
-            <div className="cs-upc-score-lead">
+            <div className="cs-upc-score-lead cs-upc-score-card">
               <div className="cs-upc-score-display">
-                <Sparkles size={20} className="text-amber" />
-                <span className="cs-upc-score-val">{progression.score}</span>
+                <Sparkles size={19} className="text-amber" />
+                <span className="cs-upc-score-val">
+                  {Number(progression.score || 0).toLocaleString('pt-BR')}
+                </span>
                 <span className="cs-upc-score-unit">XP CMYK</span>
               </div>
               <button

@@ -1214,17 +1214,31 @@ export default function CollaboratorSpace({
         <div className="cs-upc-divider" />
 
         {/* 2. SEÇÃO DE GAMIFICAÇÃO & PATENTE INTEGRADA NA MESMA JANELA */}
-        <div className="cs-upc-gamification">
-          <div className="cs-upc-tier-row">
-            {/* Bloco Esquerda: Patente & Descrição */}
+        <div
+          className="cs-upc-gamification"
+          style={{ '--tier-accent': userLevel.color || '#f59e0b' }}
+        >
+          <div className="cs-upc-tier-row cs-upc-tier-showcase">
+            {/* Medalhão de Emblema da Patente */}
+            <div className="cs-upc-tier-emblem" title={`Patente Nível ${userLevel.level}: ${userLevel.title}`}>
+              <span className="cs-upc-tier-emblem-icon">{userLevel.icon || '🎖️'}</span>
+              <span className="cs-upc-tier-emblem-lvl">NV {userLevel.level}</span>
+            </div>
+
+            {/* Bloco Central: Kicker sem repetição + Título Hero da Patente + Descrição */}
             <div className="cs-upc-tier-lead">
               <div className="cs-upc-tier-badge">
-                <span className="cs-upc-tier-pill" style={{ color: userLevel.color || '#f59e0b', borderColor: userLevel.color ? userLevel.color + '45' : 'rgba(245, 158, 11, 0.4)' }}>
-                  NÍVEL {userLevel.level} • {userLevel.title.toUpperCase()}
+                <span className="cs-upc-tier-pill">
+                  NÍVEL {userLevel.level} DE 10
                 </span>
                 <span className="cs-upc-tier-sub">Patente Operacional</span>
+                {userLevel.level < 10 && userLevel.nextTier?.title && (
+                  <span className="cs-upc-tier-next-hint">
+                    Próxima: <strong>{userLevel.nextTier.title}</strong>
+                  </span>
+                )}
               </div>
-              <h3 className="cs-upc-tier-heading" style={{ color: userLevel.color || '#f59e0b' }}>
+              <h3 className="cs-upc-tier-heading">
                 {userLevel.title}
               </h3>
               {userLevel.description && (
@@ -1232,11 +1246,13 @@ export default function CollaboratorSpace({
               )}
             </div>
 
-            {/* Bloco Direita: Contador de XP e Botão Ver Extrato */}
-            <div className="cs-upc-score-lead">
+            {/* Bloco Direita: Contador de XP Formatado e Botão Ver Extrato */}
+            <div className="cs-upc-score-lead cs-upc-score-card">
               <div className="cs-upc-score-display">
-                <Sparkles size={20} className="text-amber" />
-                <span className="cs-upc-score-val">{userLevel.score}</span>
+                <Sparkles size={19} className="text-amber" />
+                <span className="cs-upc-score-val">
+                  {Number(userLevel.score || 0).toLocaleString('pt-BR')}
+                </span>
                 <span className="cs-upc-score-unit">XP</span>
               </div>
               <button
