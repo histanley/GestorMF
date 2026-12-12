@@ -2017,3 +2017,520 @@ body.light-theme .ac-list-btn-audit,
   border-color: #cbd5e1;
   color: #334155;
 }
+
+/* ============================================================================
+   8. GATILHOS CLICÁVEIS DE DETALHES DA MISSÃO (#CÓDIGO & TÍTULO) +
+      CARDS MINIMALISTAS DE PÓS-PRODUÇÃO V3 (ENXUTOS, ELEGANTES E FUNCIONAIS)
+   ============================================================================ */
+.ac-mission-trigger-code {
+  cursor: pointer !important;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  transition: all 0.16s ease !important;
+}
+
+.ac-mission-trigger-code:hover {
+  transform: translateY(-1px);
+  border-color: rgba(251, 191, 36, 0.78) !important;
+  background: rgba(245, 158, 11, 0.24) !important;
+  color: #fef3c7 !important;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.22);
+}
+
+.ac-mission-trigger-title {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.ac-mission-trigger-title:hover {
+  color: #38bdf8 !important;
+  text-decoration: underline;
+  text-decoration-color: rgba(56, 189, 248, 0.45);
+  text-underline-offset: 3px;
+}
+
+/* Grid Minimalista de Cards de Pós-Produção */
+.ac-pp-minimal-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+}
+
+@media (max-width: 1240px) {
+  .ac-pp-minimal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 780px) {
+  .ac-pp-minimal-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.ac-pp-minimal-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(17, 25, 44, 0.94) 0%, rgba(11, 17, 32, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    0 10px 28px rgba(2, 6, 23, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ac-pp-minimal-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 55%, #38bdf8 100%);
+  opacity: 0.9;
+}
+
+.ac-pp-minimal-card.is-finalized::before {
+  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
+}
+
+.ac-pp-minimal-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 158, 11, 0.38);
+  box-shadow: 0 14px 34px rgba(2, 6, 23, 0.48);
+}
+
+.ac-pp-minimal-card.is-finalized:hover {
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+/* 1. Topo do Card */
+.ac-ppm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ac-ppm-top-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ac-ppm-code {
+  padding: 3px 9px !important;
+  border-radius: 7px !important;
+  font-size: 0.76rem !important;
+  font-weight: 800 !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  border: 1px solid rgba(56, 189, 248, 0.28) !important;
+  color: #7dd3fc !important;
+}
+
+.ac-ppm-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ac-ppm-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ac-ppm-status-pill.is-awaiting {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.36);
+  color: #fde68a;
+}
+
+.ac-ppm-status-pill.is-done {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  color: #6ee7b7;
+}
+
+.ac-ppm-audit-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.65);
+  color: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.ac-ppm-audit-btn:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.12);
+}
+
+/* 2. Título Clicável & Meta Enxuta */
+.ac-ppm-header-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ac-ppm-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+}
+
+.ac-ppm-title-arrow {
+  color: #64748b;
+  opacity: 0.55;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, opacity 0.16s ease, color 0.16s ease;
+}
+
+.ac-ppm-title:hover .ac-ppm-title-arrow {
+  transform: translate(2px, -2px);
+  opacity: 1;
+  color: #38bdf8;
+}
+
+.ac-ppm-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.75rem;
+  color: #94a3b8;
+  min-width: 0;
+}
+
+.ac-ppm-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ac-ppm-meta-item.is-loc {
+  flex: 1;
+  min-width: 0;
+}
+
+.ac-ppm-meta-item.is-loc span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-ppm-meta-sep {
+  opacity: 0.45;
+}
+
+/* 3. Faixa Enxuta de Prazo */
+.ac-ppm-deadline-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(9, 14, 27, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ac-ppm-deadline-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ac-ppm-deadline-label {
+  font-size: 0.63rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+}
+
+.ac-ppm-deadline-val {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4. Editores Enxutos */
+.ac-ppm-editors-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ac-ppm-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ac-ppm-editor-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ac-ppm-editor-name {
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-ppm-editor-time {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* 5. Pasta Única do Servidor & Observação Sem Duplicação */
+.ac-ppm-deliverables-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ac-ppm-server-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px 7px 11px;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.ac-ppm-server-icon {
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+.ac-ppm-server-code {
+  flex: 1;
+  min-width: 0;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #7dd3fc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-ppm-note-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid rgba(251, 191, 36, 0.24);
+  color: #fde68a;
+  font-size: 0.74rem;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.ac-ppm-note-row svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 6. Rodapé Minimalista */
+.ac-ppm-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.11);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ac-ppm-footer.is-finalized-footer {
+  justify-content: space-between;
+}
+
+.ac-ppm-btn-reject {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  background: rgba(239, 68, 68, 0.09);
+  color: #fca5a5;
+  font-size: 0.77rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.ac-ppm-btn-reject:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.62);
+  color: #ffffff;
+}
+
+.ac-ppm-btn-approve {
+  flex: 1;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 0.79rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: all 0.16s ease;
+}
+
+.ac-ppm-btn-approve:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.38);
+}
+
+/* --- TEMA CLARO PARA CARDS MINIMALISTAS V3 --- */
+body.light-theme .ac-pp-minimal-card,
+[data-theme="light"] .ac-pp-minimal-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+body.light-theme .ac-ppm-code,
+[data-theme="light"] .ac-ppm-code {
+  background: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #0369a1 !important;
+}
+
+body.light-theme .ac-ppm-status-pill.is-awaiting,
+[data-theme="light"] .ac-ppm-status-pill.is-awaiting {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+body.light-theme .ac-ppm-status-pill.is-done,
+[data-theme="light"] .ac-ppm-status-pill.is-done {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+body.light-theme .ac-ppm-audit-btn,
+[data-theme="light"] .ac-ppm-audit-btn {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+body.light-theme .ac-ppm-title,
+[data-theme="light"] .ac-ppm-title,
+body.light-theme .ac-ppm-deadline-val,
+[data-theme="light"] .ac-ppm-deadline-val,
+body.light-theme .ac-ppm-editor-name,
+[data-theme="light"] .ac-ppm-editor-name {
+  color: #0f172a;
+}
+
+body.light-theme .ac-mission-trigger-title:hover,
+[data-theme="light"] .ac-mission-trigger-title:hover {
+  color: #0284c7 !important;
+}
+
+body.light-theme .ac-ppm-deadline-strip,
+[data-theme="light"] .ac-ppm-deadline-strip,
+body.light-theme .ac-ppm-editor-row,
+[data-theme="light"] .ac-ppm-editor-row {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .ac-ppm-server-row,
+[data-theme="light"] .ac-ppm-server-row {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+body.light-theme .ac-ppm-server-code,
+[data-theme="light"] .ac-ppm-server-code {
+  color: #0369a1;
+}
+
+body.light-theme .ac-ppm-note-row,
+[data-theme="light"] .ac-ppm-note-row {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+body.light-theme .ac-ppm-footer,
+[data-theme="light"] .ac-ppm-footer {
+  border-top-color: #e2e8f0;
+}
+
+body.light-theme .ac-ppm-btn-reject,
+[data-theme="light"] .ac-ppm-btn-reject {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}

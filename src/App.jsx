@@ -4984,6 +4984,7 @@ export default function App() {
             onRespondExtraHours={handleRespondExtraHours}
             onSaveMission={handleSaveMission}
             onEditMission={handleEditMission}
+            onOpenMissionDetail={(m) => setDetailMissionId(m?.id || m)}
             reloadServerMissions={reloadServerMissions}
             onNavigateTab={(tab) => setActiveTab(tab)}
             onOpenCommercial={(companyKey, subTab) => {
