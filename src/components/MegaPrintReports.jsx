@@ -1738,7 +1738,10 @@ export default function MegaPrintReports({
                     className="mpr-btn-add-purchase"
                     onClick={() => handleOpenNewPurchase()}
                   >
-                    <Plus size={14} /> Registrar Compra de Material
+                    <span className="mpr-btn-add-purchase-icon">
+                      <Plus size={14} strokeWidth={2.6} />
+                    </span>
+                    <span>Registrar Compra de Material</span>
                   </button>
                 </div>
 
@@ -1754,7 +1757,7 @@ export default function MegaPrintReports({
                         <th>Gerou em Vendas</th>
                         <th>Saldo (Gerado − Compra)</th>
                         <th>Lucro Operac.</th>
-                        <th>Status / Ação</th>
+                        <th style={{ textAlign: 'right' }}>Status / Ação</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1798,8 +1801,8 @@ export default function MegaPrintReports({
                             <td className={mat.operationalProfit >= 0 ? 'text-emerald' : 'text-red'}>
                               <strong>{formatBRL(mat.operationalProfit)}</strong>
                             </td>
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <td style={{ textAlign: 'right' }}>
+                              <div className="mpr-status-action-cell">
                                 <span
                                   className={`mpr-badge ${
                                     mat.status === 'paid_back'
@@ -1808,9 +1811,10 @@ export default function MegaPrintReports({
                                       ? 'bg-red'
                                       : mat.status === 'no_sales_yet'
                                       ? 'bg-amber'
-                                      : 'bg-slate'
+                                      : 'bg-catalog'
                                   }`}
                                 >
+                                  <span className="mpr-badge-dot" />
                                   {mat.status === 'paid_back'
                                     ? 'Pago & Lucrando'
                                     : mat.status === 'recovering'
@@ -1823,11 +1827,12 @@ export default function MegaPrintReports({
                                 </span>
                                 <button
                                   type="button"
-                                  className="mpr-mini-btn"
+                                  className="mpr-mini-btn is-add-purchase"
                                   onClick={() => handleOpenNewPurchase(mat)}
-                                  title={`Lançar compra de ${mat.name}`}
+                                  title={`Lançar compra / entrada de estoque para ${mat.name}`}
                                 >
-                                  <Plus size={12} />
+                                  <Plus size={12} strokeWidth={2.6} />
+                                  <span>Compra</span>
                                 </button>
                               </div>
                             </td>

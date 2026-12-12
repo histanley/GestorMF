@@ -3242,3 +3242,266 @@ body.light-theme .mp-prio-select-inline option,
   color: #ffffff !important;
   transform: translateY(-1px);
 }
+
+/* ==========================================================================
+   RELATÓRIOS MEGA PRINT — BOTÕES DE COMPRA, AÇÕES E BADGES MODERNIZADOS
+   ========================================================================== */
+.mpr-btn-add-purchase {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 16px 8px 11px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  border: 1px solid rgba(253, 186, 116, 0.45);
+  color: #ffffff;
+  font-size: 0.81rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(249, 115, 22, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mpr-btn-add-purchase:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, #fb923c 0%, #f97316 100%);
+  border-color: rgba(254, 215, 170, 0.72);
+  box-shadow: 0 8px 22px rgba(249, 115, 22, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.mpr-btn-add-purchase:active {
+  transform: translateY(0);
+}
+
+.mpr-btn-add-purchase-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+/* Célula alinhada de Status + Ação na tabela de materiais */
+.mpr-status-action-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* Badges refinados com borda sutil e indicador luminoso */
+.mpr-badge {
+  gap: 6px;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+}
+
+.mpr-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.mpr-badge.bg-catalog {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.36);
+  color: #a5b4fc;
+}
+
+.mpr-badge.bg-slate {
+  background: rgba(148, 163, 184, 0.12) !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  color: #cbd5e1 !important;
+}
+
+.mpr-badge.bg-emerald {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(52, 211, 153, 0.36) !important;
+  color: #34d399 !important;
+}
+
+.mpr-badge.bg-amber {
+  background: rgba(245, 158, 11, 0.15) !important;
+  border-color: rgba(251, 191, 36, 0.38) !important;
+  color: #fbbf24 !important;
+}
+
+.mpr-badge.bg-red {
+  background: rgba(239, 68, 68, 0.15) !important;
+  border-color: rgba(248, 113, 113, 0.38) !important;
+  color: #f87171 !important;
+}
+
+/* Mini botões de ação da tabela (Lançar Compra / Editar / Excluir) */
+.mpr-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.mpr-mini-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.52);
+  color: #7dd3fc;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.18);
+}
+
+.mpr-mini-btn.is-add-purchase {
+  padding: 0 10px;
+  background: rgba(249, 115, 22, 0.14);
+  border-color: rgba(251, 146, 60, 0.42);
+  color: #fdba74;
+}
+
+.mpr-mini-btn.is-add-purchase:hover {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  border-color: #fdba74;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.32);
+}
+
+.mpr-mini-btn.is-danger {
+  background: rgba(239, 68, 68, 0.11);
+  border-color: rgba(248, 113, 113, 0.28);
+  color: #fca5a5;
+}
+
+.mpr-mini-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.24);
+}
+
+/* Alerta inline nos relatórios (ex: produtos com custo R$ 0,00) */
+.mpr-inline-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  font-size: 0.81rem;
+  line-height: 1.45;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+
+.mpr-inline-alert svg {
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+/* Suporte ao Tema Claro */
+body.light-theme .mpr-badge.bg-catalog,
+[data-theme="light"] .mpr-badge.bg-catalog {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+}
+
+body.light-theme .mpr-badge.bg-slate,
+[data-theme="light"] .mpr-badge.bg-slate {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+
+body.light-theme .mpr-badge.bg-emerald,
+[data-theme="light"] .mpr-badge.bg-emerald {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+  color: #047857 !important;
+}
+
+body.light-theme .mpr-badge.bg-amber,
+[data-theme="light"] .mpr-badge.bg-amber {
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #b45309 !important;
+}
+
+body.light-theme .mpr-badge.bg-red,
+[data-theme="light"] .mpr-badge.bg-red {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #b91c1c !important;
+}
+
+body.light-theme .mpr-mini-btn,
+[data-theme="light"] .mpr-mini-btn {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body.light-theme .mpr-mini-btn:hover,
+[data-theme="light"] .mpr-mini-btn:hover {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
+body.light-theme .mpr-mini-btn.is-add-purchase,
+[data-theme="light"] .mpr-mini-btn.is-add-purchase {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #c2410c;
+}
+
+body.light-theme .mpr-mini-btn.is-add-purchase:hover,
+[data-theme="light"] .mpr-mini-btn.is-add-purchase:hover {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
+body.light-theme .mpr-mini-btn.is-danger,
+[data-theme="light"] .mpr-mini-btn.is-danger {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+body.light-theme .mpr-mini-btn.is-danger:hover,
+[data-theme="light"] .mpr-mini-btn.is-danger:hover {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+body.light-theme .mpr-inline-alert,
+[data-theme="light"] .mpr-inline-alert {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
