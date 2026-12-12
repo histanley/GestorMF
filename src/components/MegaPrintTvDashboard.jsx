@@ -24,6 +24,13 @@ import {
   ZoomIn,
   FileText,
   User,
+  ChevronDown,
+  ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Clock,
+  Zap,
+  Layers,
 } from 'lucide-react';
 import { apiGetMegaPrintData } from '../utils/api';
 import './MegaPrintTvDashboard.css';
@@ -44,6 +51,42 @@ function formatDateBR(dateStr) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
   return dateStr;
+}
+
+function computeDaysDiffFromToday(isoDateStr, todayIsoStr) {
+  if (!isoDateStr || !todayIsoStr) return null;
+  const cleanTarget = String(isoDateStr).split('T')[0];
+  const [ty, tm, td] = cleanTarget.split('-').map(Number);
+  const [cy, cm, cd] = todayIsoStr.split('-').map(Number);
+  if (!ty || !tm || !td || !cy || !cm || !cd) return null;
+  const targetUtc = Date.UTC(ty, tm - 1, td);
+  const todayUtc = Date.UTC(cy, cm - 1, cd);
+  return Math.round((targetUtc - todayUtc) / 86400000);
+}
+
+/**
+ * Remove textos automáticos internos ("Gerado a partir do Orçamento #MP-...")
+ * para exibir na TV somente instruções técnicas reais de produção.
+ */
+function extractCleanProductionNotes(order) {
+  const cleanPart = (raw) => {
+    if (!raw) return '';
+    return String(raw)
+      .replace(/Gerado\s+a\s+partir\s+do\s+Or[çc]amento\s*#[A-Za-z0-9_-]+\.?\s*/gi, '')
+      .replace(/^[•\-–—\s.]+|[•\-–—\s]+$/g, '')
+      .trim();
+  };
+
+  const pNote = cleanPart(order?.production_notes);
+  const gNote = cleanPart(order?.notes);
+
+  if (pNote && gNote) {
+    if (pNote.toLowerCase() === gNote.toLowerCase()) return pNote;
+    if (pNote.toLowerCase().includes(gNote.toLowerCase())) return pNote;
+    if (gNote.toLowerCase().includes(pNote.toLowerCase())) return gNote;
+    return `${pNote} • ${gNote}`;
+  }
+  return pNote || gNote || '';
 }
 
 function isImageArtUrl(url) {
@@ -126,6 +169,16 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState(null);
 
+  // Estado de recolher/expandir detalhes por card + modo compacto global
+  const [collapsedMap, setCollapsedMap] = useState({});
+  const [allCollapsed, setAllCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('mptv_all_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
   // Preferências persistidas na TV do salão
   const [tvMode, setTvMode] = useState(() => {
     try {
@@ -187,6 +240,9 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
   useEffect(() => {
     try { localStorage.setItem('mptv_sound_enabled', soundEnabled ? '1' : '0'); } catch {}
   }, [soundEnabled]);
+  useEffect(() => {
+    try { localStorage.setItem('mptv_all_collapsed', allCollapsed ? '1' : '0'); } catch {}
+  }, [allCollapsed]);
 
   // Relógio digital ao vivo (1s)
   useEffect(() => {
@@ -209,6 +265,24 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
     } else {
       document.exitFullscreen?.().catch(() => {});
     }
+  };
+
+  // Alterna recolhimento individual de um card
+  const toggleCardCollapse = (orderId) => {
+    setCollapsedMap((prev) => {
+      const current = prev[orderId] !== undefined ? prev[orderId] : allCollapsed;
+      return {
+        ...prev,
+        [orderId]: !current,
+      };
+    });
+  };
+
+  // Alterna recolhimento global de todos os cards
+  const handleToggleAllCollapsed = () => {
+    const next = !allCollapsed;
+    setAllCollapsed(next);
+    setCollapsedMap({});
   };
 
   // Busca dados em tempo real da fila Mega Print a cada 15 segundos
@@ -284,8 +358,10 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
         String(sale.notes || '').toLowerCase().includes('urgente') ||
         String(sale.production_notes || '').toLowerCase().includes('urgente');
 
+      const daysDiff = computeDaysDiffFromToday(dDate, todayStr);
+
       let priorityLevel = 3;
-      let priorityShort = 'Fila Normal';
+      let priorityShort = 'Normal';
       let priorityClass = 'prio-normal';
 
       if (isDelivered) {
@@ -294,7 +370,7 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
         priorityClass = 'prio-delivered';
       } else if (isReady) {
         priorityLevel = 4;
-        priorityShort = 'Pronto';
+        priorityShort = 'Pronto p/ Retirada';
         priorityClass = 'prio-ready';
       } else if (explicitPrio === 'urgent' || isExpress || (dDate && dDate <= todayStr)) {
         priorityLevel = 1;
@@ -302,13 +378,39 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
           dDate && dDate < todayStr
             ? 'Atrasado!'
             : explicitPrio === 'urgent'
-              ? '🚨 Urgente!'
-              : 'Urgente / Hoje';
+              ? 'Urgente'
+              : 'Urgente • Hoje';
         priorityClass = 'prio-urgent';
       } else if (explicitPrio === 'high' || (dDate && (dDate === tomorrowStr || dDate <= afterTomorrowStr))) {
         priorityLevel = 2;
         priorityShort = 'Alta Prioridade';
         priorityClass = 'prio-high';
+      }
+
+      // Texto amigável de contagem regressiva do prazo
+      let slaCountdownText = '';
+      let slaToneClass = 'sla-normal';
+      if (isReady) {
+        slaCountdownText = 'Aguardando Retirada';
+        slaToneClass = 'sla-ready';
+      } else if (daysDiff !== null) {
+        if (daysDiff < 0) {
+          const absDays = Math.abs(daysDiff);
+          slaCountdownText = absDays === 1 ? 'Atrasado há 1 dia' : `Atrasado há ${absDays} dias`;
+          slaToneClass = 'sla-overdue';
+        } else if (daysDiff === 0) {
+          slaCountdownText = 'Entrega Hoje!';
+          slaToneClass = 'sla-today';
+        } else if (daysDiff === 1) {
+          slaCountdownText = 'Entrega Amanhã';
+          slaToneClass = 'sla-soon';
+        } else if (daysDiff <= 2) {
+          slaCountdownText = `Faltam ${daysDiff} dias`;
+          slaToneClass = 'sla-soon';
+        } else {
+          slaCountdownText = `Em ${daysDiff} dias`;
+          slaToneClass = 'sla-normal';
+        }
       }
 
       const parsedItems = Array.isArray(sale.items)
@@ -359,6 +461,10 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
         priorityLevel,
         priorityShort,
         priorityClass,
+        explicitPrio,
+        slaCountdownText,
+        slaToneClass,
+        cleanNotes: extractCleanProductionNotes(sale),
       };
     });
 
@@ -455,17 +561,35 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
     year: 'numeric',
   });
 
+  const renderPriorityIcon = (order) => {
+    if (order.priorityLevel === 1) return <Zap size={13} strokeWidth={2.5} />;
+    if (order.priorityLevel === 2) return <Flame size={13} strokeWidth={2.4} />;
+    if (order.priorityLevel === 4) return <PackageCheck size={13} strokeWidth={2.4} />;
+    return <Clock size={12} strokeWidth={2.3} />;
+  };
+
   const renderOrderCard = (order, showStageBadge = false) => {
     const stMeta = STAGE_META[order.production_status] || STAGE_META['Aguardando Arte'];
     const StIcon = stMeta.icon;
     const hasImageArt = isImageArtUrl(order.art_url);
-    const combinedNotes = [order.production_notes, order.notes].filter(Boolean).join(' • ');
+    const isCollapsed = collapsedMap[order.id] !== undefined ? collapsedMap[order.id] : allCollapsed;
+    const itemCount = order.parsedItems?.length || 1;
+    const firstItemName = order.parsedItems?.[0]?.name || 'Serviço Gráfico';
 
     return (
-      <div key={order.id} className={`mptv-order-card ${order.priorityClass}`}>
+      <article
+        key={order.id}
+        className={`mptv-order-card ${order.priorityClass} ${isCollapsed ? 'is-collapsed' : 'is-expanded'}`}
+      >
+        {/* TOPO DO CARD: STATUS DE PRIORIDADE EM DESTAQUE + CÓDIGO O.S. + BOTÃO EXPANDIR/RECOLHER */}
         <div className="mptv-card-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <span className="mptv-os-code">#{order.code}</span>
+          <div className="mptv-card-top-left">
+            <span className={`mptv-prio-pill ${order.priorityClass}`}>
+              <span className="mptv-prio-beacon" />
+              {renderPriorityIcon(order)}
+              <span>{order.priorityShort}</span>
+            </span>
+
             {showStageBadge && (
               <span className={`mptv-stage-pill ${stMeta.pillClass}`}>
                 <StIcon size={12} /> {stMeta.badgeLabel}
@@ -473,44 +597,50 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
             )}
           </div>
 
-          <span className={`mptv-prio-pill ${order.priorityClass}`}>
-            {order.priorityLevel === 1 && <Flame size={12} />}
-            {order.priorityLevel === 2 && <AlertTriangle size={12} />}
-            <span>{order.priorityShort}</span>
-          </span>
+          <div className="mptv-card-top-right">
+            <span className="mptv-os-code">#{order.code}</span>
+            <button
+              type="button"
+              className="mptv-expand-btn"
+              onClick={() => toggleCardCollapse(order.id)}
+              title={isCollapsed ? 'Expandir produtos, medidas e detalhes' : 'Recolher detalhes deste card'}
+              aria-expanded={!isCollapsed}
+            >
+              {isCollapsed ? <ChevronDown size={15} strokeWidth={2.5} /> : <ChevronUp size={15} strokeWidth={2.5} />}
+            </button>
+          </div>
         </div>
 
-        <div className="mptv-client-block">
-          <div className="mptv-client-info">
+        {/* BLOCO HERO: NOME DO CLIENTE + FAIXA DE PRAZO EM ALTO DESTAQUE */}
+        <div className="mptv-client-hero">
+          <div className="mptv-client-main">
             <strong className="mptv-client-name">{order.client_name || 'Cliente Balcão'}</strong>
-            <div className="mptv-meta-line">
-              <span className="mptv-deadline-tag">
-                <Calendar size={12} />
-                Entrega: {formatDateBR(order.delivery_date) || order.delivery_deadline || 'A combinar'}
-              </span>
-              {order.delivery_deadline && order.delivery_date && (
-                <span>({order.delivery_deadline})</span>
-              )}
-              {order.seller_name && (
-                <span>
-                  <User size={11} style={{ verticalAlign: '-1px' }} /> {order.seller_name}
+
+            {/* CÁPSULA DE PRAZO & CONTAGEM REGRESSIVA */}
+            <div className="mptv-deadline-bar">
+              <div className={`mptv-deadline-capsule ${order.slaToneClass}`}>
+                <Calendar size={13} />
+                <span className="mptv-deadline-label">Entrega:</span>
+                <strong className="mptv-deadline-date">
+                  {formatDateBR(order.delivery_date) || order.delivery_deadline || 'A combinar'}
+                </strong>
+              </div>
+
+              {order.slaCountdownText && (
+                <span className={`mptv-sla-badge ${order.slaToneClass}`}>
+                  {order.slaCountdownText}
                 </span>
               )}
-              <span className={`mptv-art-status-badge ${order.art_url ? 'has-art' : 'no-art'}`}>
-                {order.art_url ? (
-                  <>
-                    <CheckCircle size={11} /> Arte OK
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle size={11} /> Sem Arte
-                  </>
-                )}
-              </span>
+
+              {order.delivery_deadline && order.delivery_date && (
+                <span className="mptv-contract-deadline-chip">
+                  {order.delivery_deadline}
+                </span>
+              )}
             </div>
           </div>
 
-          {hasImageArt && (
+          {hasImageArt && !isCollapsed && (
             <div
               className="mptv-art-thumb"
               onClick={() => setLightboxUrl(order.art_url)}
@@ -521,85 +651,145 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
           )}
         </div>
 
-        {/* TODOS OS PRODUTOS, MEDIDAS E ACABAMENTOS DA ORDEM DE SERVIÇO */}
-        <div className="mptv-products-list">
-          {order.parsedItems && order.parsedItems.length > 0 ? (
-            order.parsedItems.map((prod, idx) => {
-              const qty = Number(prod.quantity) || 1;
-              const hasDimensions =
-                (prod.calc_type === 'm2' || (Number(prod.width) > 0 && Number(prod.height) > 0)) &&
-                prod.width &&
-                prod.height;
-              const itemM2 = hasDimensions
-                ? (Number(prod.m2) || Number(prod.width) * Number(prod.height) || 0) * qty
-                : 0;
+        {/* MODO RECOLHIDO: RESUMO COMPACTO ELEGANTE EM UMA LINHA */}
+        {isCollapsed ? (
+          <div
+            className="mptv-collapsed-summary"
+            onClick={() => toggleCardCollapse(order.id)}
+            title="Clique para expandir todos os itens e medidas"
+          >
+            <div className="mptv-collapsed-items-preview">
+              <Layers size={13} className="mptv-summary-icon" />
+              <span className="mptv-collapsed-lead">
+                {itemCount === 1
+                  ? `${order.orderPieces}x ${firstItemName}`
+                  : `${itemCount} itens (${order.orderPieces} unid.) • ${firstItemName}...`}
+              </span>
+            </div>
+            <div className="mptv-collapsed-metrics">
+              {order.orderM2 > 0 && (
+                <span className="mptv-collapsed-m2">{order.orderM2.toFixed(2)} m²</span>
+              )}
+              <span className={`mptv-art-dot-pill ${order.art_url ? 'has-art' : 'no-art'}`}>
+                {order.art_url ? 'Arte OK' : 'Sem Arte'}
+              </span>
+            </div>
+          </div>
+        ) : (
+          /* MODO EXPANDIDO: PRODUTOS, MEDIDAS, ACABAMENTOS E INSTRUÇÕES TÉCNICAS REAIS */
+          <div className="mptv-card-details">
+            <div className="mptv-submeta-strip">
+              <span className={`mptv-art-status-badge ${order.art_url ? 'has-art' : 'no-art'}`}>
+                {order.art_url ? (
+                  <>
+                    <CheckCircle size={11} /> Arte Anexada
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle size={11} /> Aguardando Arte
+                  </>
+                )}
+              </span>
 
-              return (
-                <div key={idx} className="mptv-product-item">
+              {order.seller_name && (
+                <span className="mptv-seller-tag">
+                  <User size={11} /> {order.seller_name}
+                </span>
+              )}
+
+              {order.orderM2 > 0 && (
+                <span className="mptv-total-m2-tag">
+                  <Ruler size={11} /> Total: {order.orderM2.toFixed(2)} m²
+                </span>
+              )}
+            </div>
+
+            <div className="mptv-products-list">
+              {order.parsedItems && order.parsedItems.length > 0 ? (
+                order.parsedItems.map((prod, idx) => {
+                  const qty = Number(prod.quantity) || 1;
+                  const hasDimensions =
+                    (prod.calc_type === 'm2' || (Number(prod.width) > 0 && Number(prod.height) > 0)) &&
+                    prod.width &&
+                    prod.height;
+                  const itemM2 = hasDimensions
+                    ? (Number(prod.m2) || Number(prod.width) * Number(prod.height) || 0) * qty
+                    : 0;
+
+                  return (
+                    <div key={idx} className="mptv-product-item">
+                      <div className="mptv-prod-main">
+                        <span className="mptv-prod-qty">{qty}x</span>
+                        <span className="mptv-prod-name">{prod.name || 'Produto / Serviço Gráfico'}</span>
+                      </div>
+
+                      <div className="mptv-prod-specs">
+                        {hasDimensions ? (
+                          <span className="mptv-spec-dim">
+                            <Ruler size={12} /> {prod.width}m × {prod.height}m • <strong>{itemM2.toFixed(2)} m²</strong>
+                          </span>
+                        ) : (
+                          <span className="mptv-spec-dim">
+                            <Package size={12} /> {qty} unid.
+                          </span>
+                        )}
+
+                        {prod.finishing && (
+                          <span className="mptv-spec-finish">
+                            <Scissors size={11} /> {prod.finishing}
+                          </span>
+                        )}
+
+                        {prod.category && <span className="mptv-spec-cat">{prod.category}</span>}
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="mptv-product-item">
                   <div className="mptv-prod-main">
-                    <span className="mptv-prod-qty">{qty}x</span>
-                    <span className="mptv-prod-name">{prod.name || 'Produto / Serviço Gráfico'}</span>
-                  </div>
-
-                  <div className="mptv-prod-specs">
-                    {hasDimensions ? (
-                      <span className="mptv-spec-dim">
-                        <Ruler size={12} /> {prod.width}m × {prod.height}m • {itemM2.toFixed(2)} m²
-                      </span>
-                    ) : (
-                      <span className="mptv-spec-dim">
-                        <Package size={12} /> {qty} unid.
-                      </span>
-                    )}
-
-                    {prod.finishing && (
-                      <span className="mptv-spec-finish">
-                        <Scissors size={11} /> {prod.finishing}
-                      </span>
-                    )}
-
-                    {prod.category && <span className="mptv-spec-cat">{prod.category}</span>}
+                    <span className="mptv-prod-qty">1x</span>
+                    <span className="mptv-prod-name">Serviço Gráfico — ver instruções da OS</span>
                   </div>
                 </div>
-              );
-            })
-          ) : (
-            <div className="mptv-product-item">
-              <div className="mptv-prod-main">
-                <span className="mptv-prod-qty">1x</span>
-                <span className="mptv-prod-name">Serviço Gráfico — ver instruções da OS</span>
-              </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {combinedNotes && (
-          <div className="mptv-notes-box">
-            <FileText size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-            <strong>Obs:</strong> {combinedNotes}
+            {order.cleanNotes && (
+              <div className="mptv-notes-box">
+                <FileText size={13} className="mptv-notes-icon" />
+                <div className="mptv-notes-content">
+                  <strong>Instrução:</strong> {order.cleanNotes}
+                </div>
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </article>
     );
   };
 
   return (
     <div className={`mptv-root ${tvTheme === 'light' ? 'is-light' : ''} ${largeScale ? 'is-large-scale' : ''}`}>
-      <div className="mptv-cmyk-topline" />
+      {/* ONDA DE LUZ CMYK SUPERIOR EM FLUXO CONTÍNUO */}
+      <div className="mptv-cmyk-wave-topline" />
 
-      {/* CABEÇALHO TV SALÃO DE PRODUÇÃO */}
+      {/* CABEÇALHO TV SALÃO DE PRODUÇÃO COM ONDA CMYK INTEGRADA */}
       <header className="mptv-header">
         <div className="mptv-brand">
-          <div className="mptv-logo-box">
-            <img
-              src={
-                tvTheme === 'light'
-                  ? '/assets/megaprint-logo-light.png?v=20261130_2'
-                  : '/assets/megaprint-logo-dark.png?v=20261130_2'
-              }
-              alt="Mega Print"
-            />
+          <div className="mptv-logo-showcase">
+            <div className="mptv-logo-inner">
+              <img
+                src={
+                  tvTheme === 'light'
+                    ? '/assets/megaprint-logo-light.png?v=20261130_2'
+                    : '/assets/megaprint-logo-dark.png?v=20261130_2'
+                }
+                alt="Mega Print"
+              />
+            </div>
           </div>
+
           <div className="mptv-brand-text">
             <div className="mptv-title-row">
               <h1>Fila de Produção • Salão &amp; Impressoras</h1>
@@ -608,9 +798,17 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
                 {syncError ? 'RECONECTANDO' : 'AO VIVO • 15s'}
               </span>
             </div>
-            <span className="mptv-subtitle">
-              Monitoramento operacional de produtos, medidas, metragens e acabamentos em tempo real
-            </span>
+            <div className="mptv-subtitle-row">
+              <div className="mptv-cmyk-mini-dots" aria-hidden="true">
+                <span className="dot-c" />
+                <span className="dot-m" />
+                <span className="dot-y" />
+                <span className="dot-k" />
+              </div>
+              <span className="mptv-subtitle">
+                Monitoramento operacional de clientes, prazos, prioridades e medidas em tempo real
+              </span>
+            </div>
           </div>
         </div>
 
@@ -644,6 +842,16 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
               <span>Grade TV</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            className={`mptv-ctrl-btn ${allCollapsed ? 'is-on' : ''}`}
+            onClick={handleToggleAllCollapsed}
+            title={allCollapsed ? 'Expandir detalhes de todos os cards' : 'Recolher detalhes de todos os cards (Visão Compacta)'}
+          >
+            {allCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
+            <span>{allCollapsed ? 'Expandir Tudo' : 'Recolher'}</span>
+          </button>
 
           <button
             type="button"
@@ -815,7 +1023,9 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
                 <section key={col.id} className={`mptv-col ${col.colClass}`}>
                   <div className="mptv-col-head">
                     <div className="mptv-col-title">
-                      <ColIcon size={17} />
+                      <span className="mptv-col-icon-box">
+                        <ColIcon size={16} />
+                      </span>
                       <span>{col.shortLabel}</span>
                     </div>
                     <span className="mptv-col-count">{col.orders.length}</span>
@@ -828,7 +1038,10 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
                     }}
                   >
                     {col.orders.length === 0 ? (
-                      <div className="mptv-col-empty">Nenhum produto nesta etapa</div>
+                      <div className="mptv-col-empty">
+                        <span className="mptv-col-empty-dot" />
+                        <span>Nenhum produto nesta etapa</span>
+                      </div>
                     ) : (
                       col.orders.map((order) => renderOrderCard(order, false))
                     )}
@@ -840,7 +1053,7 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
         )}
       </main>
 
-      {/* RODAPÉ COM FILA DE PRIORIDADES E STATUS DE SINCRONIZAÇÃO */}
+      {/* RODAPÉ COM ONDA CMYK E FILA DE PRIORIDADES */}
       <footer className="mptv-footer">
         <div className="mptv-ticker-area">
           <span className="mptv-ticker-label">
@@ -853,10 +1066,13 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
               urgentOrNextOrders.map((o) => {
                 const firstProd = o.parsedItems?.[0];
                 return (
-                  <span key={`tick-${o.id}`} className="mptv-ticker-chip">
-                    <strong>#{o.code}</strong> {o.client_name}
+                  <span key={`tick-${o.id}`} className={`mptv-ticker-chip ${o.priorityLevel === 1 ? 'is-urgent' : ''}`}>
+                    <strong>#{o.code}</strong>
+                    <span className="mptv-ticker-client">{o.client_name}</span>
                     {firstProd ? ` • ${firstProd.quantity || 1}x ${firstProd.name}` : ''}
-                    {o.delivery_date ? ` (${formatDateBR(o.delivery_date)})` : ''}
+                    {o.delivery_date ? (
+                      <span className="mptv-ticker-date">{formatDateBR(o.delivery_date)}</span>
+                    ) : null}
                   </span>
                 );
               })
@@ -865,10 +1081,10 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark' }) {
         </div>
 
         <div className="mptv-footer-meta">
-          <span>✅ Concluídos/Entregues: <strong>{deliveredCount}</strong></span>
+          <span>✅ Entregues: <strong>{deliveredCount}</strong></span>
           {lastSyncAt && (
             <span>
-              🟢 Atualizado às{' '}
+              🟢{' '}
               {lastSyncAt.toLocaleTimeString('pt-BR', {
                 hour: '2-digit',
                 minute: '2-digit',
