@@ -274,19 +274,19 @@ export default function AdminCenter({
   const [searchTerm, setSearchTerm] = useState('');
   const [isProcessingId, setIsProcessingId] = useState(null);
 
-  // Modo de visualização de Pós-Produção: 'cards' | 'list' | 'kanban'
+  // Modo de visualização de Pós-Produção: 'kanban' (padrão) | 'cards' | 'list'
   const [ppViewMode, setPpViewMode] = useState(() => {
     try {
-      return localStorage.getItem('gestormf_admin_pp_view_mode') || 'cards';
+      return localStorage.getItem('gestormf_admin_pp_view_mode_v2') || 'kanban';
     } catch {
-      return 'cards';
+      return 'kanban';
     }
   });
 
   const handleSetPpViewMode = (mode) => {
     setPpViewMode(mode);
     try {
-      localStorage.setItem('gestormf_admin_pp_view_mode', mode);
+      localStorage.setItem('gestormf_admin_pp_view_mode_v2', mode);
     } catch {}
   };
 
@@ -1563,8 +1563,17 @@ export default function AdminCenter({
                 </button>
               </div>
 
-              {/* Seletor de Modo de Visualização: Cards | Tabela / Lista | Kanban */}
+              {/* Seletor de Modo de Visualização: Kanban (Padrão) | Cards | Lista */}
               <div className="ac-view-mode-toggle" role="group" aria-label="Modo de visualização">
+                <button
+                  type="button"
+                  className={`ac-vm-btn ${ppViewMode === 'kanban' ? 'active' : ''}`}
+                  onClick={() => handleSetPpViewMode('kanban')}
+                  title="Visualização em Fluxo / Quadro Kanban (Padrão)"
+                >
+                  <Kanban size={14} />
+                  <span>Kanban</span>
+                </button>
                 <button
                   type="button"
                   className={`ac-vm-btn ${ppViewMode === 'cards' ? 'active' : ''}`}
@@ -1582,15 +1591,6 @@ export default function AdminCenter({
                 >
                   <List size={14} />
                   <span>Lista</span>
-                </button>
-                <button
-                  type="button"
-                  className={`ac-vm-btn ${ppViewMode === 'kanban' ? 'active' : ''}`}
-                  onClick={() => handleSetPpViewMode('kanban')}
-                  title="Visualização em Fluxo / Quadro Kanban"
-                >
-                  <Kanban size={14} />
-                  <span>Kanban</span>
                 </button>
               </div>
 
