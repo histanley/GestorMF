@@ -2081,7 +2081,7 @@ export default function MegaPrintManager({
       </div>
 
       {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI e Almoxarifado) */}
-      {activeSubTab === 'reports' || activeSubTab === 'warehouse' ? null : activeSubTab === 'queue' ? (
+      {activeSubTab === 'reports' || activeSubTab === 'stock' || activeSubTab === 'warehouse' ? null : activeSubTab === 'queue' ? (
         <div className="mp-kpi-grid mp-kpi-grid-5 mp-kpi-grid-hero">
           <div
             className={`mp-kpi-card mp-kpi-hero-card tone-cyan ${queueFilter === 'ACTIVE' ? 'is-active-filter' : ''}`}
