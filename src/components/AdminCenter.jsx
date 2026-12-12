@@ -962,27 +962,26 @@ export default function AdminCenter({
     const isDueToday = mission.deliveryDeadlineDate === todayStr;
 
     return (
-      <div key={mission.id} className="ac-pp-kcard">
+      <div key={mission.id} className={`ac-pp-kcard is-col-${colKey}`}>
         <div className="ac-pp-kcard-top">
-          <span className="ac-rc-code">#{mCode}</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <span className="ac-meta-chip" style={{ fontSize: '0.68rem', padding: '2px 6px' }}>
+          <span className="ac-rc-code ac-kcard-code-pill">#{mCode}</span>
+          <div className="ac-kcard-top-meta">
+            <span className="ac-kcard-date-chip">
               <Calendar size={11} className="text-amber" />
               <span>{formatDateBR(mission.date)}</span>
             </span>
             <button
               type="button"
-              className="ac-btn-history-sm"
+              className="ac-kcard-audit-btn"
               onClick={() => setSelectedHistoryMission(mission)}
-              title="Auditoria"
-              style={{ padding: '3px 6px' }}
+              title="Ver auditoria e histórico da missão"
             >
-              <History size={11} />
+              <History size={12} />
             </button>
           </div>
         </div>
 
-        <div>
+        <div className="ac-kcard-heading-block">
           <h5 className="ac-pp-kcard-title">{mission.description}</h5>
           <div className="ac-pp-kcard-loc">
             <MapPin size={11} className="text-amber" />
@@ -991,42 +990,56 @@ export default function AdminCenter({
         </div>
 
         {/* Editores e Entregas */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.72rem' }}>
-          {assignedEditors.map((ed) => {
-            const edDeliv = deliverySummary.deliveryMap[String(ed.id)];
-            const isDone = edDeliv && edDeliv.status === 'delivered';
-            return (
-              <div key={ed.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{ed.name}</span>
-                <span className={`ac-deliv-badge ${isDone ? 'done' : 'pending'}`}>
-                  {isDone ? '✅ Entregue' : '⏳ Pendente'}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        {assignedEditors.length > 0 && (
+          <div className="ac-kcard-editors-box">
+            {assignedEditors.map((ed) => {
+              const edDeliv = deliverySummary.deliveryMap[String(ed.id)];
+              const isDone = edDeliv && edDeliv.status === 'delivered';
+              const initials = String(ed.name || 'ED')
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p) => p[0])
+                .join('')
+                .toUpperCase();
+              return (
+                <div key={ed.id} className="ac-kcard-editor-row">
+                  <div className="ac-kcard-editor-info">
+                    <span className="ac-kcard-editor-avatar">{initials}</span>
+                    <span className="ac-kcard-editor-name">{ed.name}</span>
+                  </div>
+                  <span className={`ac-deliv-badge ${isDone ? 'done' : 'pending'}`}>
+                    {isDone ? '✓ Entregue' : '⏳ Pendente'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Prazo */}
         {mission.deliveryDeadlineDate && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.68rem', paddingTop: '4px' }}>
-            <span style={{ color: '#94a3b8' }}>Prazo: {formatDateBR(mission.deliveryDeadlineDate)} às {mission.deliveryDeadlineTime || '18:00'}</span>
+          <div className="ac-kcard-deadline-row">
+            <span className="ac-kcard-deadline-text">
+              Prazo: <strong>{formatDateBR(mission.deliveryDeadlineDate)}</strong> às {mission.deliveryDeadlineTime || '18:00'}
+            </span>
             <span className={`ac-deadline-chip ${isOverdue ? 'overdue' : (isDueToday ? 'today' : 'ontime')}`}>
-              {isOverdue ? '⚠️ Atrasado' : (isDueToday ? '⏰ Hoje' : '✅ No Prazo')}
+              {isOverdue ? '⚠️ Atrasado' : (isDueToday ? '⏰ Hoje' : '✓ No Prazo')}
             </span>
           </div>
         )}
 
         {/* Servidor */}
         {serverPath && (
-          <div className="aphl-server-box" style={{ marginTop: '2px' }}>
-            <code className="aphl-server-code" title={serverPath} style={{ fontSize: '0.68rem' }}>
+          <div className="aphl-server-box ac-kcard-server-box">
+            <code className="aphl-server-code" title={serverPath}>
               {serverPath}
             </code>
             <button
               type="button"
               className="ac-btn-copy-path"
               onClick={() => handleCopyServerPath(serverPath, `kb-${mission.id}`)}
-              title="Copiar caminho"
+              title="Copiar caminho da pasta no servidor"
             >
               {copiedPathId === `kb-${mission.id}` ? (
                 <Check size={11} className="text-emerald" />
@@ -1039,20 +1052,18 @@ export default function AdminCenter({
 
         {/* Ações por Coluna */}
         {colKey === 'awaiting_decision' && (
-          <div className="ac-pp-kcard-actions">
+          <div className="ac-pp-kcard-actions ac-kcard-decision-actions">
             <button
               type="button"
-              className="ac-btn-action-approve-sm"
-              style={{ flex: 1, justifyContent: 'center' }}
+              className="ac-kcard-btn-approve"
               onClick={() => handleApproveEdition(mission)}
             >
-              <Check size={12} />
+              <Check size={13} strokeWidth={2.6} />
               <span>Aprovar</span>
             </button>
             <button
               type="button"
-              className="ac-btn-action-reject-sm"
-              style={{ flex: 1, justifyContent: 'center' }}
+              className="ac-kcard-btn-reject"
               onClick={() => setReopenModal({
                 isOpen: true,
                 mission,
@@ -1069,14 +1080,13 @@ export default function AdminCenter({
         )}
 
         {colKey === 'reopened' && (
-          <div style={{ marginTop: '4px', paddingTop: '6px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-            <small style={{ color: '#fca5a5', display: 'block', fontSize: '0.68rem', marginBottom: '6px' }}>
+          <div className="ac-kcard-reopened-box">
+            <small className="ac-kcard-reopen-reason">
               ⚠️ {mission.reopenReason || 'Ajustes solicitados pela diretoria'}
             </small>
             <button
               type="button"
-              className="ac-btn-reject aphl-btn-reopen"
-              style={{ width: '100%', justifyContent: 'center', padding: '5px' }}
+              className="ac-kcard-btn-edit-reopen"
               onClick={() => setReopenModal({
                 isOpen: true,
                 mission,
@@ -1086,21 +1096,22 @@ export default function AdminCenter({
                 newDeadlineTime: mission.deliveryDeadlineTime || '18:00',
               })}
             >
-              <RotateCcw size={12} />
+              <RotateCcw size={11} />
               <span>Alterar Ajustes / Prazo</span>
             </button>
           </div>
         )}
 
         {colKey === 'approved' && (
-          <div className="ac-pp-kcard-actions">
-            <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <CheckCircle2 size={13} /> Finalizada
+          <div className="ac-pp-kcard-actions ac-kcard-approved-footer">
+            <span className="ac-kcard-finalized-tag">
+              <CheckCircle2 size={13} />
+              <span>Finalizada</span>
             </span>
             <button
               type="button"
-              className="ac-btn-reject aphl-btn-reopen"
-              style={{ marginLeft: 'auto', padding: '4px 8px', fontSize: '0.7rem' }}
+              className="ac-kcard-btn-reopen-discreet"
+              title="Reabrir pós-produção para solicitar revisão"
               onClick={() => setReopenModal({
                 isOpen: true,
                 mission,
@@ -1546,41 +1557,66 @@ export default function AdminCenter({
               </div>
             </div>
 
-            {/* Visualização em Quadro Kanban Completo */}
+            {/* Visualização em Quadro Kanban Completo (Com Destaque Executivo na Coluna 2) */}
             {ppViewMode === 'kanban' ? (
-              <div className="ac-pp-kanban-board">
+              <div className="ac-pp-kanban-board ac-pp-kanban-board-v2">
                 {/* 1. Em Edição */}
-                <div className="ac-pp-kanban-col">
+                <div className="ac-pp-kanban-col col-tone-cyan">
                   <div className="ac-pp-kanban-header">
-                    <span className="ac-pp-kanban-title">
-                      <Clock size={14} className="text-cyan" />
-                      <span>1. Em Edição</span>
-                    </span>
+                    <div className="ac-kcol-head-left">
+                      <span className="ac-kcol-icon-box">
+                        <Clock size={15} />
+                      </span>
+                      <div className="ac-kcol-titles">
+                        <span className="ac-pp-kanban-title">1. Em Edição</span>
+                        <span className="ac-kcol-subtitle">Produção audiovisual em curso</span>
+                      </div>
+                    </div>
                     <span className="ac-pp-kanban-badge">{kanbanColumns.inProduction.length}</span>
                   </div>
                   <div className="ac-pp-kanban-cards">
                     {kanbanColumns.inProduction.length === 0 ? (
-                      <div className="ac-empty-col">Nenhuma edição em andamento</div>
+                      <div className="ac-empty-col">
+                        <span className="ac-empty-col-icon">
+                          <Film size={20} />
+                        </span>
+                        <strong>Nenhuma edição em andamento</strong>
+                        <small>As novas pautas em pós-produção aparecerão aqui.</small>
+                      </div>
                     ) : (
                       kanbanColumns.inProduction.map((m) => renderKanbanCard(m, 'in_production'))
                     )}
                   </div>
                 </div>
 
-                {/* 2. Aguardando Decisão */}
-                <div className="ac-pp-kanban-col">
-                  <div className="ac-pp-kanban-header" style={{ borderLeftColor: '#f59e0b' }}>
-                    <span className="ac-pp-kanban-title">
-                      <AlertCircle size={14} className="text-amber" />
-                      <span>2. Aguardando Decisão</span>
-                    </span>
-                    <span className="ac-pp-kanban-badge" style={{ background: 'rgba(245, 158, 11, 0.25)', color: '#fde68a' }}>
+                {/* 2. Aguardando Decisão (COLUNA HERO DE MÁXIMA IMPORTÂNCIA PARA A DIRETORIA) */}
+                <div className={`ac-pp-kanban-col col-tone-decision-spotlight ${kanbanColumns.awaitingDecision.length > 0 ? 'has-pending-decisions' : ''}`}>
+                  <div className="ac-pp-kanban-header">
+                    <div className="ac-kcol-head-left">
+                      <span className="ac-kcol-icon-box is-spotlight">
+                        <Scale size={16} />
+                      </span>
+                      <div className="ac-kcol-titles">
+                        <div className="ac-kcol-title-row">
+                          <span className="ac-pp-kanban-title">2. Aguardando Decisão</span>
+                          <span className="ac-kcol-priority-tag">AÇÃO DIRETORIA</span>
+                        </div>
+                        <span className="ac-kcol-subtitle">Entregas prontas para aprovação final</span>
+                      </div>
+                    </div>
+                    <span className="ac-pp-kanban-badge is-spotlight-badge">
                       {kanbanColumns.awaitingDecision.length}
                     </span>
                   </div>
                   <div className="ac-pp-kanban-cards">
                     {kanbanColumns.awaitingDecision.length === 0 ? (
-                      <div className="ac-empty-col">Nenhuma aguardando decisão</div>
+                      <div className="ac-empty-col is-spotlight-empty">
+                        <span className="ac-empty-col-icon">
+                          <CheckCircle2 size={22} />
+                        </span>
+                        <strong>Tudo decidido pela Diretoria!</strong>
+                        <small>Nenhuma entrega aguardando aprovação neste momento.</small>
+                      </div>
                     ) : (
                       kanbanColumns.awaitingDecision.map((m) => renderKanbanCard(m, 'awaiting_decision'))
                     )}
@@ -1588,19 +1624,28 @@ export default function AdminCenter({
                 </div>
 
                 {/* 3. Ajustes / Reabertas */}
-                <div className="ac-pp-kanban-col">
-                  <div className="ac-pp-kanban-header" style={{ borderLeftColor: '#ef4444' }}>
-                    <span className="ac-pp-kanban-title">
-                      <RotateCcw size={14} className="text-red" />
-                      <span>3. Ajustes Solicitados</span>
-                    </span>
-                    <span className="ac-pp-kanban-badge" style={{ background: 'rgba(239, 68, 68, 0.25)', color: '#fca5a5' }}>
-                      {kanbanColumns.reopened.length}
-                    </span>
+                <div className="ac-pp-kanban-col col-tone-rose">
+                  <div className="ac-pp-kanban-header">
+                    <div className="ac-kcol-head-left">
+                      <span className="ac-kcol-icon-box">
+                        <RotateCcw size={15} />
+                      </span>
+                      <div className="ac-kcol-titles">
+                        <span className="ac-pp-kanban-title">3. Ajustes Solicitados</span>
+                        <span className="ac-kcol-subtitle">Revisões devolvidas aos editores</span>
+                      </div>
+                    </div>
+                    <span className="ac-pp-kanban-badge">{kanbanColumns.reopened.length}</span>
                   </div>
                   <div className="ac-pp-kanban-cards">
                     {kanbanColumns.reopened.length === 0 ? (
-                      <div className="ac-empty-col">Nenhum ajuste pendente</div>
+                      <div className="ac-empty-col">
+                        <span className="ac-empty-col-icon is-calm">
+                          <CheckCircle2 size={20} />
+                        </span>
+                        <strong>Nenhum ajuste pendente</strong>
+                        <small>Nenhuma missão devolvida para correção no momento.</small>
+                      </div>
                     ) : (
                       kanbanColumns.reopened.map((m) => renderKanbanCard(m, 'reopened'))
                     )}
@@ -1608,19 +1653,28 @@ export default function AdminCenter({
                 </div>
 
                 {/* 4. Aprovadas & Finalizadas */}
-                <div className="ac-pp-kanban-col">
-                  <div className="ac-pp-kanban-header" style={{ borderLeftColor: '#10b981' }}>
-                    <span className="ac-pp-kanban-title">
-                      <CheckCircle2 size={14} className="text-emerald" />
-                      <span>4. Aprovadas</span>
-                    </span>
-                    <span className="ac-pp-kanban-badge" style={{ background: 'rgba(16, 185, 129, 0.25)', color: '#a7f3d0' }}>
-                      {kanbanColumns.approved.length}
-                    </span>
+                <div className="ac-pp-kanban-col col-tone-emerald">
+                  <div className="ac-pp-kanban-header">
+                    <div className="ac-kcol-head-left">
+                      <span className="ac-kcol-icon-box">
+                        <CheckCircle2 size={15} />
+                      </span>
+                      <div className="ac-kcol-titles">
+                        <span className="ac-pp-kanban-title">4. Aprovadas</span>
+                        <span className="ac-kcol-subtitle">Concluídas e homologadas</span>
+                      </div>
+                    </div>
+                    <span className="ac-pp-kanban-badge">{kanbanColumns.approved.length}</span>
                   </div>
                   <div className="ac-pp-kanban-cards">
                     {kanbanColumns.approved.length === 0 ? (
-                      <div className="ac-empty-col">Nenhuma aprovada</div>
+                      <div className="ac-empty-col">
+                        <span className="ac-empty-col-icon">
+                          <CheckCircle2 size={20} />
+                        </span>
+                        <strong>Nenhuma aprovada no filtro</strong>
+                        <small>As pós-produções homologadas ficam arquivadas aqui.</small>
+                      </div>
                     ) : (
                       kanbanColumns.approved.map((m) => renderKanbanCard(m, 'approved'))
                     )}

@@ -4,7 +4,7 @@
    ============================================================================ */
 
 .admin-center-container {
-  max-width: 1560px !important;
+  max-width: 1840px !important;
   width: 100% !important;
   margin: 0 auto !important;
   padding: 16px 20px 28px !important;
@@ -805,4 +805,729 @@ body.light-theme .ac-comm-item-left strong,
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ============================================================================
+   6. KANBAN DE PÓS-PRODUÇÃO V2 — DESTAQUE EXECUTIVO NA COLUNA 2 (DECISÃO),
+      COLUNAS REFINADAS, EMPTY STATES E BOTÃO "REABRIR" DISCRETO
+   ============================================================================ */
+@keyframes acDecisionCrownFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes acDecisionBeaconPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(245, 158, 11, 0);
+  }
+}
+
+.ac-pp-kanban-board.ac-pp-kanban-board-v2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.96fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+  width: 100%;
+  padding-top: 4px;
+  padding-bottom: 14px;
+}
+
+@media (max-width: 1320px) {
+  .ac-pp-kanban-board.ac-pp-kanban-board-v2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .ac-pp-kanban-board.ac-pp-kanban-board-v2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Estrutura base modernizada das 4 colunas */
+.ac-pp-kanban-board-v2 .ac-pp-kanban-col {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.88) 0%, rgba(10, 16, 30, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.36);
+  min-height: 480px;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kanban-col::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  z-index: 3;
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kanban-header {
+  padding: 14px 15px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.13);
+}
+
+.ac-kcol-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ac-kcol-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ac-kcol-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ac-kcol-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kanban-title {
+  font-size: 0.82rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+}
+
+.ac-kcol-subtitle {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1.2;
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kanban-badge {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* --- PALETAS E DESTAQUE DAS 4 COLUNAS --- */
+
+/* Coluna 1: Em Edição (Ciano / Azul Executivo) */
+.ac-pp-kanban-col.col-tone-cyan {
+  border-color: rgba(56, 189, 248, 0.24);
+}
+.ac-pp-kanban-col.col-tone-cyan::before {
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+}
+.ac-pp-kanban-col.col-tone-cyan .ac-pp-kanban-header {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12) 0%, rgba(15, 23, 42, 0.3) 100%);
+}
+.ac-pp-kanban-col.col-tone-cyan .ac-kcol-icon-box {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+}
+.ac-pp-kanban-col.col-tone-cyan .ac-pp-kanban-title { color: #e0f2fe; }
+.ac-pp-kanban-col.col-tone-cyan .ac-pp-kanban-badge {
+  background: rgba(14, 165, 233, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #7dd3fc;
+}
+
+/* Coluna 2: AGUARDANDO DECISÃO — HERO SPOTLIGHT DE ALTA IMPORTÂNCIA */
+.ac-pp-kanban-col.col-tone-decision-spotlight {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.16) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(24, 28, 46, 0.96) 0%, rgba(12, 18, 34, 0.96) 100%);
+  border: 1.5px solid rgba(245, 158, 11, 0.52);
+  box-shadow:
+    0 16px 40px rgba(2, 6, 23, 0.5),
+    0 0 28px rgba(245, 158, 11, 0.14),
+    inset 0 1px 0 rgba(253, 224, 71, 0.18);
+  transform: translateY(-3px);
+}
+
+.ac-pp-kanban-col.col-tone-decision-spotlight::before {
+  height: 4.5px;
+  background: linear-gradient(
+    90deg,
+    #f59e0b 0%,
+    #fde047 25%,
+    #f97316 50%,
+    #fbbf24 75%,
+    #f59e0b 100%
+  );
+  background-size: 200% 100%;
+  animation: acDecisionCrownFlow 3.8s linear infinite;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.65);
+}
+
+.ac-pp-kanban-col.col-tone-decision-spotlight .ac-pp-kanban-header {
+  padding: 15px 16px 13px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.08) 100%);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+.ac-kcol-icon-box.is-spotlight {
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  border-color: #fde68a;
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.42);
+}
+
+.ac-pp-kanban-col.col-tone-decision-spotlight .ac-pp-kanban-title {
+  font-size: 0.86rem;
+  color: #fef3c7;
+  text-shadow: 0 1px 10px rgba(245, 158, 11, 0.3);
+}
+
+.ac-pp-kanban-col.col-tone-decision-spotlight .ac-kcol-subtitle {
+  color: #fde68a;
+  opacity: 0.86;
+}
+
+.ac-kcol-priority-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  background: rgba(245, 158, 11, 0.24);
+  border: 1px solid rgba(253, 224, 71, 0.55);
+  color: #fef08a;
+}
+
+.ac-pp-kanban-badge.is-spotlight-badge {
+  min-width: 32px;
+  height: 30px;
+  font-size: 0.88rem;
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%) !important;
+  border: 1px solid #fde68a !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.45);
+  animation: acDecisionBeaconPulse 2.4s infinite;
+}
+
+/* Coluna 3: Ajustes Solicitados (Coral / Rose) */
+.ac-pp-kanban-col.col-tone-rose {
+  border-color: rgba(244, 63, 94, 0.24);
+}
+.ac-pp-kanban-col.col-tone-rose::before {
+  background: linear-gradient(90deg, #ef4444 0%, #fb7185 100%);
+}
+.ac-pp-kanban-col.col-tone-rose .ac-pp-kanban-header {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12) 0%, rgba(15, 23, 42, 0.3) 100%);
+}
+.ac-pp-kanban-col.col-tone-rose .ac-kcol-icon-box {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #f87171;
+}
+.ac-pp-kanban-col.col-tone-rose .ac-pp-kanban-title { color: #ffe4e6; }
+.ac-pp-kanban-col.col-tone-rose .ac-pp-kanban-badge {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.36);
+  color: #fca5a5;
+}
+
+/* Coluna 4: Aprovadas (Esmeralda / Verde Homologação) */
+.ac-pp-kanban-col.col-tone-emerald {
+  border-color: rgba(16, 185, 129, 0.24);
+}
+.ac-pp-kanban-col.col-tone-emerald::before {
+  background: linear-gradient(90deg, #059669 0%, #34d399 100%);
+}
+.ac-pp-kanban-col.col-tone-emerald .ac-pp-kanban-header {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(15, 23, 42, 0.3) 100%);
+}
+.ac-pp-kanban-col.col-tone-emerald .ac-kcol-icon-box {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #34d399;
+}
+.ac-pp-kanban-col.col-tone-emerald .ac-pp-kanban-title { color: #d1fae5; }
+.ac-pp-kanban-col.col-tone-emerald .ac-pp-kanban-badge {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+}
+
+/* --- ESTADO VAZIO ELEGANTE NAS COLUNAS (ex: "Nenhum ajuste pendente") --- */
+.ac-pp-kanban-board-v2 .ac-empty-col {
+  margin: 14px 4px;
+  padding: 34px 18px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px dashed rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.ac-empty-col-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+
+.ac-empty-col-icon.is-calm,
+.ac-empty-col.is-spotlight-empty .ac-empty-col-icon {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #34d399;
+}
+
+.ac-pp-kanban-board-v2 .ac-empty-col strong {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #e2e8f0;
+}
+
+.ac-pp-kanban-board-v2 .ac-empty-col small {
+  font-size: 0.73rem;
+  color: #64748b;
+  line-height: 1.35;
+  max-width: 220px;
+}
+
+/* --- CARDS DO KANBAN MODERNIZADOS --- */
+.ac-pp-kanban-board-v2 .ac-pp-kcard {
+  position: relative;
+  border-radius: 13px;
+  padding: 13px 14px;
+  background: linear-gradient(155deg, rgba(25, 36, 61, 0.86) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.28);
+  gap: 9px;
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-in_production {
+  border-left: 3px solid rgba(56, 189, 248, 0.62);
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-awaiting_decision {
+  border-left: 4px solid #f59e0b;
+  border-color: rgba(251, 191, 36, 0.36);
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.1) 0%, rgba(22, 32, 56, 0.96) 48%);
+  box-shadow: 0 8px 22px rgba(2, 6, 23, 0.38), 0 0 14px rgba(245, 158, 11, 0.08);
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-awaiting_decision:hover {
+  border-color: rgba(251, 191, 36, 0.72);
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.18);
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-reopened {
+  border-left: 3.5px solid #ef4444;
+  border-color: rgba(248, 113, 113, 0.34);
+}
+
+.ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-approved {
+  border-left: 3px solid rgba(16, 185, 129, 0.55);
+}
+
+.ac-kcard-top-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ac-kcard-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.ac-kcard-audit-btn {
+  width: 25px;
+  height: 25px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ac-kcard-audit-btn:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.14);
+}
+
+.ac-kcard-heading-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Lista organizada de Editores no Card */
+.ac-kcard-editors-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(9, 14, 27, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ac-kcard-editor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.73rem;
+}
+
+.ac-kcard-editor-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ac-kcard-editor-avatar {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  color: #c7d2fe;
+  font-size: 0.58rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ac-kcard-editor-name {
+  color: #cbd5e1;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-kcard-deadline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.ac-kcard-deadline-text strong {
+  color: #e2e8f0;
+}
+
+/* Botões de Decisão na Coluna 2 (Aprovar / Rejeitar) */
+.ac-kcard-decision-actions {
+  display: grid !important;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 8px !important;
+  padding-top: 9px !important;
+}
+
+.ac-kcard-btn-approve {
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: all 0.16s ease;
+}
+
+.ac-kcard-btn-approve:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
+}
+
+.ac-kcard-btn-reject {
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(248, 113, 113, 0.36);
+  background: rgba(239, 68, 68, 0.11);
+  color: #fca5a5;
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ac-kcard-btn-reject:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #ffffff;
+}
+
+/* Rodapé da Coluna 3 (Reabertas) */
+.ac-kcard-reopened-box {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ac-kcard-reopen-reason {
+  color: #fca5a5;
+  font-size: 0.71rem;
+  line-height: 1.35;
+}
+
+.ac-kcard-btn-edit-reopen {
+  height: 29px;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.34);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.ac-kcard-btn-edit-reopen:hover {
+  background: rgba(239, 68, 68, 0.24);
+  color: #ffffff;
+}
+
+/* --- COLUNA 4: RODAPÉ COM BOTÃO "REABRIR" DISCRETO E ELEGANTE --- */
+.ac-kcard-approved-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding-top: 7px !important;
+}
+
+.ac-kcard-finalized-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: #34d399;
+}
+
+.ac-kcard-btn-reopen-discreet {
+  width: auto !important;
+  height: 25px !important;
+  min-height: 25px !important;
+  padding: 0 9px !important;
+  border-radius: 7px !important;
+  background: rgba(148, 163, 184, 0.08) !important;
+  border: 1px solid rgba(148, 163, 184, 0.18) !important;
+  color: #94a3b8 !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.ac-kcard-btn-reopen-discreet:hover {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.45) !important;
+  color: #fca5a5 !important;
+  transform: translateY(-1px);
+}
+
+/* Garante que o botão Reabrir na visão em Lista também seja compacto e discreto */
+.aphl-col-actions .aphl-btn-reopen {
+  width: auto !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 0.73rem !important;
+}
+
+/* --- SUPORTE COMPLETO AO TEMA CLARO --- */
+body.light-theme .ac-pp-kanban-board-v2 .ac-pp-kanban-col,
+[data-theme="light"] .ac-pp-kanban-board-v2 .ac-pp-kanban-col {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06) !important;
+}
+
+body.light-theme .ac-pp-kanban-board-v2 .ac-pp-kanban-col.col-tone-decision-spotlight,
+[data-theme="light"] .ac-pp-kanban-board-v2 .ac-pp-kanban-col.col-tone-decision-spotlight {
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 35%) !important;
+  border: 1.5px solid #f59e0b !important;
+  box-shadow: 0 12px 30px rgba(245, 158, 11, 0.15) !important;
+}
+
+body.light-theme .ac-pp-kanban-col.col-tone-decision-spotlight .ac-pp-kanban-header,
+[data-theme="light"] .ac-pp-kanban-col.col-tone-decision-spotlight .ac-pp-kanban-header {
+  background: linear-gradient(135deg, #fef3c7 0%, #fffbeb 100%) !important;
+  border-bottom-color: #fcd34d !important;
+}
+
+body.light-theme .ac-pp-kanban-col.col-tone-decision-spotlight .ac-pp-kanban-title,
+[data-theme="light"] .ac-pp-kanban-col.col-tone-decision-spotlight .ac-pp-kanban-title {
+  color: #92400e !important;
+  text-shadow: none;
+}
+
+body.light-theme .ac-pp-kanban-col.col-tone-decision-spotlight .ac-kcol-subtitle,
+[data-theme="light"] .ac-pp-kanban-col.col-tone-decision-spotlight .ac-kcol-subtitle {
+  color: #b45309 !important;
+}
+
+body.light-theme .ac-kcol-priority-tag,
+[data-theme="light"] .ac-kcol-priority-tag {
+  background: #fde68a;
+  border-color: #f59e0b;
+  color: #78350f;
+}
+
+body.light-theme .ac-kcol-subtitle,
+[data-theme="light"] .ac-kcol-subtitle {
+  color: #64748b;
+}
+
+body.light-theme .ac-pp-kanban-board-v2 .ac-empty-col,
+[data-theme="light"] .ac-pp-kanban-board-v2 .ac-empty-col {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+body.light-theme .ac-pp-kanban-board-v2 .ac-empty-col strong,
+[data-theme="light"] .ac-pp-kanban-board-v2 .ac-empty-col strong {
+  color: #0f172a;
+}
+
+body.light-theme .ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-awaiting_decision,
+[data-theme="light"] .ac-pp-kanban-board-v2 .ac-pp-kcard.is-col-awaiting_decision {
+  background: #fffdf5 !important;
+  border-color: #fcd34d !important;
+  border-left: 4px solid #f59e0b !important;
+}
+
+body.light-theme .ac-kcard-editors-box,
+[data-theme="light"] .ac-kcard-editors-box {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+body.light-theme .ac-kcard-editor-name,
+[data-theme="light"] .ac-kcard-editor-name {
+  color: #334155;
+}
+
+body.light-theme .ac-kcard-date-chip,
+[data-theme="light"] .ac-kcard-date-chip,
+body.light-theme .ac-kcard-audit-btn,
+[data-theme="light"] .ac-kcard-audit-btn {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+body.light-theme .ac-kcard-deadline-text strong,
+[data-theme="light"] .ac-kcard-deadline-text strong {
+  color: #0f172a;
+}
+
+body.light-theme .ac-kcard-btn-reject,
+[data-theme="light"] .ac-kcard-btn-reject {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+body.light-theme .ac-kcard-btn-reopen-discreet,
+[data-theme="light"] .ac-kcard-btn-reopen-discreet {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #64748b !important;
+}
+
+body.light-theme .ac-kcard-btn-reopen-discreet:hover,
+[data-theme="light"] .ac-kcard-btn-reopen-discreet:hover {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
 }
