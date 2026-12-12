@@ -31,9 +31,12 @@ import {
   Calendar,
   Receipt,
   ShieldCheck,
-  ExternalLink
+  ExternalLink,
+  AlertCircle,
+  Wallet
 } from 'lucide-react';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
+import PaymentHistoryModal from './PaymentHistoryModal';
 import { apiGetSalaryAdvances, apiGetPayouts } from '../utils/api';
 import {
   PAYROLL_CARRYOVER_START_MONTH,
@@ -42,7 +45,10 @@ import {
   formatFinancialMonthLabel,
   getNextMonthPaymentForecast,
   computeCollaboratorFinancialData,
-  getClosingPeriodLabel
+  getClosingPeriodLabel,
+  formatFinancialDateBR,
+  formatFinancialDateTimeBR,
+  getFinancialCycleStatus
 } from '../utils/collaboratorFinance';
 import {
   MP_MAX_CAREER_XP,
@@ -59,11 +65,11 @@ function formatBRL(val) {
 }
 
 function formatDateBR(dateStr) {
-  if (!dateStr) return '—';
-  const clean = String(dateStr).split('T')[0].split(' ')[0];
-  const parts = clean.split('-');
-  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  return dateStr;
+  return formatFinancialDateBR(dateStr);
+}
+
+function formatDateTimeBR(dateStr) {
+  return formatFinancialDateTimeBR(dateStr);
 }
 
 /**
@@ -660,6 +666,7 @@ export default function MegaPrintCollaboratorSpace({
   const [advancesByMonth, setAdvancesByMonth] = useState({});
   const [isFinancialModalOpen, setIsFinancialModalOpen] = useState(false);
   const [isOfficialStatementModalOpen, setIsOfficialStatementModalOpen] = useState(false);
+  const [isMyPaymentHistoryOpen, setIsMyPaymentHistoryOpen] = useState(false);
   const [financialTabFilter, setFinancialTabFilter] = useState('all'); // 'all' | 'credits' | 'debits'
   const [viewingReceipt, setViewingReceipt] = useState(null);
   const previewReceiptUrl = typeof viewingReceipt === 'string' ? viewingReceipt : viewingReceipt?.receiptUrl || viewingReceipt;
@@ -734,6 +741,7 @@ export default function MegaPrintCollaboratorSpace({
   const monthLabel = useMemo(() => formatFinancialMonthLabel(currentMonthKey), [currentMonthKey]);
   const nextMonthForecast = useMemo(() => getNextMonthPaymentForecast(currentMonthKey), [currentMonthKey]);
   const closingPeriodBadge = useMemo(() => getClosingPeriodLabel(currentMonthKey), [currentMonthKey]);
+  const currentCycleStatus = useMemo(() => getFinancialCycleStatus(currentMonthKey), [currentMonthKey]);
 
   const { summary: financialSummary, entries: financialEntries } = useMemo(
     () => computeCollaboratorFinancialData(myMember, missions, currentMonthKey, monthClosures, myAdvances, {
@@ -829,11 +837,11 @@ export default function MegaPrintCollaboratorSpace({
   const { progression } = profile;
 
   return (
-    <div className="mp-space-container">
+    <div className="collaborator-space-container mp-collab-space-parity">
       {/* ================================================================= */}
       {/* 1. CARD HERO UNIFICADO: IDENTIDADE, PIX, PATENTE CMYK & CONQUISTAS */}
       {/* ================================================================= */}
-      <div className="cs-unified-profile-card mp-space-hero-card">
+      <div className="cs-unified-profile-card">
         <div
           className="cs-upc-ambient-glow"
           style={{
@@ -873,9 +881,9 @@ export default function MegaPrintCollaboratorSpace({
           <div className="cs-upc-identity">
             <div className="cs-upc-name-row">
               <h2 className="cs-upc-name">{myMember.name}</h2>
-              <span className="mp-space-brand-pill">
-                <Printer size={11} />
-                Mega Print Comunicação Visual
+              <span className="cs-upc-company-pill">
+                <Printer size={11} className="text-cyan-bright" />
+                {myMember.company || 'Mega Print'}
               </span>
             </div>
 
@@ -1209,7 +1217,7 @@ export default function MegaPrintCollaboratorSpace({
       </div>
 
       {/* ================================================================= */}
-      {/* 2. RESUMO FINANCEIRO DO MÊS (HORAS EXTRAS, DIÁRIAS & VALES)       */}
+      {/* 2. RESUMO FINANCEIRO DO MÊS (MESMO PADRÃO OFICIAL DA MEGAFILMES)  */}
       {/* ================================================================= */}
       <div className="cs-section-block">
         <div className="cs-section-header-row">
@@ -1240,6 +1248,16 @@ export default function MegaPrintCollaboratorSpace({
             <button
               type="button"
               className="cs-btn-view-xp-extrato cs-btn-view-financial-extrato"
+              onClick={() => setIsMyPaymentHistoryOpen(true)}
+              title="Ver seu histórico pessoal de todos os pagamentos recebidos"
+            >
+              <DollarSign size={14} className="text-green" />
+              <span>Histórico de Pagamentos</span>
+            </button>
+
+            <button
+              type="button"
+              className="cs-btn-view-xp-extrato cs-btn-view-financial-extrato"
               onClick={() => {
                 setFinancialTabFilter('all');
                 setIsFinancialModalOpen(true);
@@ -1251,6 +1269,229 @@ export default function MegaPrintCollaboratorSpace({
             </button>
           </div>
         </div>
+
+        {/* PAINEL HERO DE CLAREZA TOTAL: QUANTO TENHO PARA RECEBER + CONTA PASSO A PASSO */}
+        {(() => {
+          const isPaid = Boolean(financialSummary.isPaid);
+          const isOpen = Boolean(financialSummary.isCycleOpen ?? currentCycleStatus.isCycleOpen);
+          const shortPeriod = currentCycleStatus.shortPeriodBR || closingPeriodBadge;
+          const closingDateBR = currentCycleStatus.closingDateBR || 'dia 05';
+          const closingDayShort = currentCycleStatus.closingDayShortBR || '05';
+          const remVal = isPaid
+            ? Number(financialSummary.total || 0)
+            : Number((financialSummary.remainingBalance ?? financialSummary.netTotal ?? 0).toFixed(2));
+          const isNeg = !isPaid && remVal < -0.01;
+          const prevLabel =
+            financialSummary.previousBalanceLabel ||
+            formatFinancialMonthLabel(shiftFinancialMonthKey(currentMonthKey, -1));
+          const prevKey = financialSummary.previousBalanceMonthKey || shiftFinancialMonthKey(currentMonthKey, -1);
+          const prevShortName = String(prevLabel || 'Mês anterior').split(' ')[0];
+
+          return (
+            <div
+              className={`cs-fin-clarity-hero ${
+                isPaid ? 'is-paid' : isNeg ? 'is-negative' : isOpen ? 'is-open' : 'is-pending'
+              }`}
+            >
+              <div className="cs-fch-main">
+                <div className="cs-fch-badges-row">
+                  {isOpen ? (
+                    <span className="cs-fch-cycle-pill is-open">
+                      <span className="cs-fch-live-dot" />
+                      Ciclo em Andamento • {shortPeriod} (fecha em {closingDayShort})
+                    </span>
+                  ) : isPaid ? (
+                    <span className="cs-fch-cycle-pill is-paid">
+                      <CheckCircle2 size={13} />
+                      Competência Encerrada em {closingDateBR} • Quitada
+                    </span>
+                  ) : (
+                    <span className="cs-fch-cycle-pill is-pending">
+                      <Clock size={13} />
+                      Competência Encerrada em {closingDateBR} • Aguardando Pagamento
+                    </span>
+                  )}
+
+                  {!isPaid && (
+                    <span className="cs-fch-forecast-tag">
+                      📅 Pagamento: a partir de {closingDateBR} (PIX)
+                    </span>
+                  )}
+                </div>
+
+                <span className="cs-fch-eyebrow">
+                  {isPaid
+                    ? `VALOR RECEBIDO EM ${monthLabel.toUpperCase()}`
+                    : isNeg
+                      ? 'ADIANTAMENTO / VALE A COMPENSAR'
+                      : isOpen
+                        ? 'QUANTO TENHO PARA RECEBER (ACUMULADO ATÉ HOJE)'
+                        : `VALOR LÍQUIDO A RECEBER (${monthLabel.toUpperCase()})`}
+                </span>
+
+                <div className="cs-fch-amount-row">
+                  <strong
+                    className={`cs-fch-big-amount ${
+                      isPaid ? 'is-paid' : isNeg ? 'is-negative' : remVal > 0 ? 'is-gold' : 'is-neutral'
+                    }`}
+                  >
+                    {formatBRL(isNeg ? remVal : Math.max(0, remVal))}
+                  </strong>
+                </div>
+
+                <p className="cs-fch-explain">
+                  {isPaid ? (
+                    <>
+                      ✅ Os valores desta competência ({shortPeriod}) já foram pagos e quitados
+                      {financialSummary.clearedAt ? (
+                        <>
+                          {' '}
+                          em <strong>{formatDateTimeBR(financialSummary.clearedAt)}</strong>
+                        </>
+                      ) : null}
+                      .
+                    </>
+                  ) : isOpen &&
+                    Math.abs(remVal) <= 0.01 &&
+                    financialSummary.currentMonthGross > 0 &&
+                    (financialSummary.totalAdvancesVal > 0 || financialSummary.paidAmount > 0) ? (
+                    <>
+                      Você acumulou <strong>{formatBRL(financialSummary.currentMonthGross)}</strong> neste ciclo de{' '}
+                      {monthLabel} até agora, valor já compensado por{' '}
+                      <strong>-{formatBRL(financialSummary.totalAdvancesVal + financialSummary.paidAmount)}</strong> em
+                      vale/adiantamento recebido. Novos lançamentos até <strong>{closingDateBR}</strong> somarão ao seu
+                      valor a receber!
+                    </>
+                  ) : isOpen && isNeg ? (
+                    <>
+                      Seus vales/adiantamentos neste ciclo (
+                      <strong>-{formatBRL(financialSummary.totalAdvancesVal)}</strong>) superam os ganhos acumulados até
+                      hoje (<strong>{formatBRL(financialSummary.currentMonthGross)}</strong>). Novos ganhos até{' '}
+                      <strong>{closingDateBR}</strong> abaterão essa diferença automaticamente.
+                    </>
+                  ) : isOpen && remVal > 0 ? (
+                    <>
+                      Este é o seu saldo líquido acumulado até hoje em <strong>{monthLabel}</strong> ({shortPeriod}). O
+                      fechamento do mês ocorre todo <strong>dia 05 ({closingDateBR})</strong>, podendo o pagamento ser
+                      feito no dia 05 ou posterior.
+                    </>
+                  ) : isOpen ? (
+                    <>
+                      O ciclo de <strong>{monthLabel}</strong> ({shortPeriod}) está acontecendo agora e encerra em{' '}
+                      <strong>{closingDateBR}</strong>. À medida que forem registrados horas extras, diárias, cachês ou
+                      vales, seu saldo aparecerá aqui automaticamente.
+                    </>
+                  ) : remVal > 0 ? (
+                    <>
+                      O ciclo de <strong>{monthLabel}</strong> ({shortPeriod}) encerrou em{' '}
+                      <strong>{closingDateBR}</strong>. Este é o valor líquido fechado que você tem para receber da
+                      empresa.
+                    </>
+                  ) : (
+                    <>Nenhum saldo pendente a receber nesta competência.</>
+                  )}
+                </p>
+
+                {isOpen &&
+                  prevKey >= PAYROLL_CARRYOVER_START_MONTH &&
+                  (financialSummary.previousBalanceAmount > 0 ? (
+                    <button
+                      type="button"
+                      className="cs-fch-prev-notice is-unpaid"
+                      onClick={() => setCurrentMonthKey(prevKey)}
+                      title={`Clique para abrir os detalhes de ${prevLabel}`}
+                    >
+                      <AlertCircle size={14} />
+                      <span>
+                        Inclui <strong>+{formatBRL(financialSummary.previousBalanceAmount)}</strong> pendentes da folha
+                        de <strong>{prevLabel}</strong> (encerrada dia 05) • Ver {prevShortName} →
+                      </span>
+                    </button>
+                  ) : financialSummary.prevMonthIsPaid ? (
+                    <button
+                      type="button"
+                      className="cs-fch-prev-notice is-settled"
+                      onClick={() => setCurrentMonthKey(prevKey)}
+                      title={`Clique para consultar o extrato quitado de ${prevLabel}`}
+                    >
+                      <CheckCircle2 size={14} />
+                      <span>
+                        Folha anterior de <strong>{prevLabel}</strong> (até dia 05):{' '}
+                        <strong>✅ Já paga ({formatBRL(financialSummary.prevMonthPaidAmount)}</strong>
+                        {financialSummary.prevMonthClearedAt
+                          ? ` em ${formatDateBR(financialSummary.prevMonthClearedAt)}`
+                          : ''}
+                        <strong>)</strong> • Ver {prevShortName} →
+                      </span>
+                    </button>
+                  ) : null)}
+              </div>
+
+              {/* COLUNA DIREITA: CONTA TRANSPARENTE PASSO A PASSO */}
+              <div className="cs-fin-clarity-ledger">
+                <div className="cs-fcl-title">
+                  <Receipt size={13} />
+                  <span>Como chegamos neste valor</span>
+                </div>
+
+                <div className="cs-fcl-row">
+                  <span>(+) Ganhos deste ciclo ({shortPeriod})</span>
+                  <strong className="is-credit">+{formatBRL(financialSummary.currentMonthGross)}</strong>
+                </div>
+
+                {prevKey >= PAYROLL_CARRYOVER_START_MONTH && currentMonthKey > PAYROLL_CARRYOVER_START_MONTH && (
+                  <div className="cs-fcl-row">
+                    <span>
+                      {financialSummary.previousBalanceAmount < 0
+                        ? `(−) Saldo a compensar (${prevShortName})`
+                        : `(+) Saldo pendente de ${prevShortName}`}
+                    </span>
+                    {financialSummary.previousBalanceAmount !== 0 ? (
+                      <strong className={financialSummary.previousBalanceAmount < 0 ? 'is-debit' : 'is-carry'}>
+                        {financialSummary.previousBalanceAmount > 0 ? '+' : ''}
+                        {formatBRL(financialSummary.previousBalanceAmount)}
+                      </strong>
+                    ) : (
+                      <strong className="is-settled-zero">
+                        R$ 0,00 {financialSummary.prevMonthIsPaid ? '(Já pago)' : ''}
+                      </strong>
+                    )}
+                  </div>
+                )}
+
+                <div className="cs-fcl-row">
+                  <span>
+                    (−) Vales &amp; Adiantamentos
+                    {financialSummary.advancesCount > 0 ? ` (${financialSummary.advancesCount})` : ''}
+                  </span>
+                  <strong className={financialSummary.totalAdvancesVal > 0 ? 'is-debit' : 'is-muted'}>
+                    {financialSummary.totalAdvancesVal > 0
+                      ? `-${formatBRL(financialSummary.totalAdvancesVal)}`
+                      : 'R$ 0,00'}
+                  </strong>
+                </div>
+
+                {!isPaid && financialSummary.paidAmount > 0 && (
+                  <div className="cs-fcl-row">
+                    <span>(−) Pagamentos já recebidos neste ciclo</span>
+                    <strong className="is-settled-zero">-{formatBRL(financialSummary.paidAmount)}</strong>
+                  </div>
+                )}
+
+                <div className="cs-fcl-divider" />
+
+                <div className="cs-fcl-total-row">
+                  <span>
+                    {isPaid ? '(=) Total Quitado' : isNeg ? '(=) Saldo a Compensar' : '(=) Valor a Receber'}
+                  </span>
+                  <strong className={isPaid ? 'is-paid' : isNeg ? 'is-debit' : 'is-gold'}>
+                    {formatBRL(remVal)}
+                  </strong>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="cs-summary-grid">
           {/* Card Horas Extras */}
@@ -1267,9 +1508,7 @@ export default function MegaPrintCollaboratorSpace({
               <span className="cs-card-lbl">Horas Extras ({financialSummary.totalHours}h)</span>
               <Clock size={18} className="text-amber" />
             </div>
-            <strong className="cs-card-val text-amber">
-              {formatBRL(financialSummary.totalHoursVal)}
-            </strong>
+            <strong className="cs-card-val text-amber">{formatBRL(financialSummary.totalHoursVal)}</strong>
             <span className="cs-card-sub" title="Taxa individual por hora extra">
               Taxa: {formatBRL(myMember.hourlyRate || 50)} / hora extra
             </span>
@@ -1289,12 +1528,8 @@ export default function MegaPrintCollaboratorSpace({
               <span className="cs-card-lbl">Diárias ({financialSummary.totalDays} dias)</span>
               <Compass size={18} className="text-cyan" />
             </div>
-            <strong className="cs-card-val text-cyan">
-              {formatBRL(financialSummary.totalDaysVal)}
-            </strong>
-            <span className="cs-card-sub">
-              Taxa diária: {formatBRL(myMember.dailyRate || 200)}/dia
-            </span>
+            <strong className="cs-card-val text-cyan">{formatBRL(financialSummary.totalDaysVal)}</strong>
+            <span className="cs-card-sub">Taxa diária: {formatBRL(myMember.dailyRate || 200)}/dia</span>
           </div>
 
           {/* Card Personalizadas (Cachês) */}
@@ -1312,12 +1547,28 @@ export default function MegaPrintCollaboratorSpace({
                 <span className="cs-card-lbl">Personalizadas ({financialSummary.totalCustomCount})</span>
                 <Sparkles size={18} className="text-purple" />
               </div>
-              <strong className="cs-card-val text-purple">
-                {formatBRL(financialSummary.totalCustomVal)}
-              </strong>
-              <span className="cs-card-sub">
-                Cachês e valores fixos acordados
-              </span>
+              <strong className="cs-card-val text-purple">{formatBRL(financialSummary.totalCustomVal)}</strong>
+              <span className="cs-card-sub">Cachês e valores fixos acordados</span>
+            </div>
+          )}
+
+          {/* Card Reembolsos */}
+          {financialSummary.totalReimbursementsVal > 0 && (
+            <div
+              className="cs-summary-card cs-card-reimb is-clickable"
+              onClick={() => {
+                setFinancialTabFilter('credits');
+                setIsFinancialModalOpen(true);
+              }}
+              title="Clique para ver os reembolsos aprovados"
+              style={{ borderLeft: '3px solid #10b981', background: 'rgba(16, 185, 129, 0.08)', cursor: 'pointer' }}
+            >
+              <div className="cs-card-header">
+                <span className="cs-card-lbl">Reembolsos ({financialSummary.totalReimbursementsCount})</span>
+                <Wallet size={18} className="text-green" />
+              </div>
+              <strong className="cs-card-val text-green">+{formatBRL(financialSummary.totalReimbursementsVal)}</strong>
+              <span className="cs-card-sub">Gastos pagos por você</span>
             </div>
           )}
 
@@ -1334,7 +1585,7 @@ export default function MegaPrintCollaboratorSpace({
             >
               <div className="cs-card-header">
                 <span className="cs-card-lbl">Saldo Mês Anterior</span>
-                <DollarSign size={18} className="text-orange" />
+                <AlertCircle size={18} className="text-orange" />
               </div>
               <strong className="cs-card-val text-orange">
                 +{formatBRL(financialSummary.previousBalanceAmount)}
@@ -1354,7 +1605,8 @@ export default function MegaPrintCollaboratorSpace({
             }}
             style={{
               borderLeft: '3px solid #f43f5e',
-              background: financialSummary.totalAdvancesVal > 0 ? 'rgba(244, 63, 94, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+              background:
+                financialSummary.totalAdvancesVal > 0 ? 'rgba(244, 63, 94, 0.08)' : 'rgba(255, 255, 255, 0.02)',
               cursor: 'pointer'
             }}
             title="Clique para ver o extrato detalhado dos seus vales e adiantamentos salariais"
@@ -1367,11 +1619,12 @@ export default function MegaPrintCollaboratorSpace({
               <Receipt size={18} className="text-rose" />
             </div>
             <strong className={`cs-card-val ${financialSummary.totalAdvancesVal > 0 ? 'text-rose' : 'text-muted'}`}>
-              {financialSummary.totalAdvancesVal > 0
-                ? `-${formatBRL(financialSummary.totalAdvancesVal)}`
-                : 'R$ 0,00'}
+              {financialSummary.totalAdvancesVal > 0 ? `-${formatBRL(financialSummary.totalAdvancesVal)}` : 'R$ 0,00'}
             </strong>
-            <span className="cs-card-sub" style={{ color: financialSummary.totalAdvancesVal > 0 ? '#fda4af' : '#94a3b8' }}>
+            <span
+              className="cs-card-sub"
+              style={{ color: financialSummary.totalAdvancesVal > 0 ? '#fda4af' : '#94a3b8' }}
+            >
               {financialSummary.totalAdvancesVal > 0
                 ? 'Deduzido do saldo bruto • Ver comprovantes ↗'
                 : 'Nenhum vale no mês • Ver extrato ↗'}
@@ -1392,25 +1645,39 @@ export default function MegaPrintCollaboratorSpace({
               <span className="cs-card-lbl">
                 {financialSummary.isPaid
                   ? 'Total Quitado'
-                  : financialSummary.totalAdvancesVal > 0
-                    ? 'Total Líquido a Receber'
-                    : 'Total Apurado (Pendente)'}
+                  : financialSummary.isPartial
+                    ? 'A Receber (Restante)'
+                    : financialSummary.remainingBalance < 0
+                      ? 'Vale a Compensar'
+                      : financialSummary.isCycleOpen
+                        ? 'A Receber (Até Agora)'
+                        : 'Valor Líquido a Receber'}
               </span>
-              {financialSummary.isPaid ? <CheckCircle2 size={18} className="text-green" /> : <DollarSign size={18} className="text-gold" />}
+              {financialSummary.isPaid ? (
+                <CheckCircle2 size={18} className="text-green" />
+              ) : (
+                <DollarSign size={18} className="text-gold" />
+              )}
             </div>
-            <strong className={`cs-card-val ${financialSummary.isPaid ? 'text-green' : 'text-gold'}`}>
+            <strong
+              className={`cs-card-val ${
+                financialSummary.isPaid
+                  ? 'text-green'
+                  : financialSummary.remainingBalance < 0
+                    ? 'text-rose'
+                    : 'text-gold'
+              }`}
+            >
               {formatBRL(financialSummary.total)}
             </strong>
             <span className="cs-card-sub">
               {financialSummary.isPaid
-                ? '✅ Saldo já quitado e zerado'
-                : financialSummary.totalAdvancesVal > 0 || financialSummary.previousBalanceAmount > 0
-                  ? [
-                      financialSummary.previousBalanceAmount > 0 ? `Saldo Ant.: +${formatBRL(financialSummary.previousBalanceAmount)}` : null,
-                      `Bruto: ${formatBRL(financialSummary.grossTotal)}`,
-                      financialSummary.totalAdvancesVal > 0 ? `Vales: -${formatBRL(financialSummary.totalAdvancesVal)}` : null,
-                    ].filter(Boolean).join(' • ')
-                  : '⏳ Previsão de quitação até dia 05'}
+                ? `✅ Folha quitada${financialSummary.clearedAt ? ` em ${formatDateBR(financialSummary.clearedAt)}` : ''}`
+                : financialSummary.isPartial
+                  ? `Já pago: ${formatBRL(financialSummary.paidAmount)} • Líquido: ${formatBRL(financialSummary.netTotal)}`
+                  : financialSummary.isCycleOpen
+                    ? `🟢 Ciclo aberto (${currentCycleStatus.shortPeriodBR} • fecha ${currentCycleStatus.closingDayShortBR})`
+                    : `⏳ Fechado em ${currentCycleStatus.closingDateBR} • Aguardando PIX`}
             </span>
           </div>
         </div>
@@ -1511,11 +1778,12 @@ export default function MegaPrintCollaboratorSpace({
             const count = mData.count || 0;
             const pts = mData.points || 0;
             const hasActivity = count > 0;
+            const isLinkedSpec = Array.isArray(profile.linkedSpecialtyIds) && profile.linkedSpecialtyIds.includes(spec.id);
 
             return (
               <div
                 key={spec.id}
-                className={`cs-role-item ${hasActivity ? 'has-count' : 'no-count'}`}
+                className={`cs-role-item ${hasActivity ? 'has-count' : 'no-count'} ${isLinkedSpec ? 'role-card-sec' : ''}`}
                 style={hasActivity ? { borderColor: `${spec.color}48` } : undefined}
               >
                 <div className="cs-role-item-left">
@@ -1525,7 +1793,7 @@ export default function MegaPrintCollaboratorSpace({
                       {spec.name}
                     </div>
                     <div className={`cs-role-status ${hasActivity ? 'is-done' : ''}`}>
-                      {hasActivity ? `✅ ${spec.rateLabel}` : 'Ainda não pontuada'}
+                      {hasActivity ? `✅ ${spec.rateLabel}` : isLinkedSpec ? '🎯 Especialidade Vinculada' : 'Ainda não exercida'}
                     </div>
                   </div>
                 </div>
@@ -1945,6 +2213,15 @@ export default function MegaPrintCollaboratorSpace({
           onClose={() => setIsOfficialStatementModalOpen(false)}
         />
       )}
+
+      {/* Modal de Histórico Pessoal de Pagamentos Recebidos */}
+      <PaymentHistoryModal
+        isOpen={isMyPaymentHistoryOpen}
+        mode="collaborator"
+        initialMonth="all"
+        collaboratorName={myMember?.name || currentUser?.name || ''}
+        onClose={() => setIsMyPaymentHistoryOpen(false)}
+      />
 
       {/* Modal de Pré-visualização de Comprovante de Vale */}
       {previewReceiptUrl && (

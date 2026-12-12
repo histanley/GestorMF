@@ -17,6 +17,7 @@ import {
   ChevronRight,
   TrendingUp,
   AlertCircle,
+  AlertTriangle,
   Sun,
   Moon,
   Menu,

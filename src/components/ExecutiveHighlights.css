@@ -5180,3 +5180,18 @@ body.light-theme .mp-restock-suggest-pill,
   border-color: #f59e0b;
   color: #92400e;
 }
+
+/* Paridade visual de "Meu Espaço" Mega Print com "Meu Espaço" MegaFilmes */
+.mp-collab-space-parity {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.mp-collab-space-parity > .cs-unified-profile-card {
+  margin-bottom: 0.5rem !important;
+}
+
+.mp-collab-space-parity .mp-space-panel::before {
+  display: none !important;
+}
