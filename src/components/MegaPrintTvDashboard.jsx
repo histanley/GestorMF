@@ -176,15 +176,9 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
   const [returnToServiceOrder, setReturnToServiceOrder] = useState(null);
   const [previewQuote, setPreviewQuote] = useState(null);
 
-  // Estado de recolher/expandir detalhes por card + modo compacto global
+  // Estado de recolher/expandir detalhes por card + modo compacto recolhido por padrão
   const [collapsedMap, setCollapsedMap] = useState({});
-  const [allCollapsed, setAllCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem('mptv_all_collapsed') === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [allCollapsed, setAllCollapsed] = useState(true);
 
   // Preferências persistidas na TV do salão
   const [tvMode, setTvMode] = useState(() => {
@@ -247,9 +241,6 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
   useEffect(() => {
     try { localStorage.setItem('mptv_sound_enabled', soundEnabled ? '1' : '0'); } catch {}
   }, [soundEnabled]);
-  useEffect(() => {
-    try { localStorage.setItem('mptv_all_collapsed', allCollapsed ? '1' : '0'); } catch {}
-  }, [allCollapsed]);
 
   // Relógio digital ao vivo (1s)
   useEffect(() => {
