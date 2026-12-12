@@ -219,6 +219,53 @@
   border-color: rgba(251, 191, 36, 0.7);
   color: var(--mf-gold);
 }
+.mftv-controls button.mftv-sound-btn {
+  width: auto;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.mftv-controls button.mftv-sound-btn.is-on {
+  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.6);
+  color: var(--mf-gold);
+}
+
+.mftv-novelty-toast {
+  position: fixed;
+  top: 82px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.96), rgba(236, 72, 153, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 24px rgba(251, 191, 36, 0.4);
+  animation: mftvToastPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+@keyframes mftvToastPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
 .mftv-controls .spin { animation: mftvSpin 0.9s linear infinite; }
 
 .mftv-sync {

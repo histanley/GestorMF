@@ -20,6 +20,8 @@ import {
   Hourglass,
   Briefcase,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { apiGetMissions, apiGetMembers, apiGetMegaPrintData } from '../utils/api';
 import { computeMissionAutoStatus, getMissionCode } from '../utils/geo';
@@ -32,6 +34,44 @@ import './MegaFilmesTvDashboard.css';
 
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const FIELD_STATUSES = ['Em Preparo', 'Em Deslocamento', 'Em Rota', 'Em Execução'];
+
+let sharedFilmesAudioCtx = null;
+
+function getFilmesAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedFilmesAudioCtx || sharedFilmesAudioCtx.state === 'closed') {
+    sharedFilmesAudioCtx = new AudioCtx();
+  }
+  if (sharedFilmesAudioCtx.state === 'suspended') {
+    sharedFilmesAudioCtx.resume().catch(() => {});
+  }
+  return sharedFilmesAudioCtx;
+}
+
+function playFilmesNoveltyChime(kind = 'new') {
+  try {
+    const ctx = getFilmesAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = kind === 'new' ? [587.33, 739.99, 880] : [659.25, 880];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.2, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.36);
+    });
+  } catch {
+    // Ignora bloqueio de autoplay do navegador
+  }
+}
 
 function isoDate(offsetDays = 0, base = new Date()) {
   const d = new Date(base);
@@ -159,6 +199,17 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       return false;
     }
   });
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mftv_sound_enabled');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [noveltyNotice, setNoveltyNotice] = useState(null);
+  const noveltyTimerRef = useRef(null);
+  const knownSnapshotRef = useRef(null);
 
   const bodyRefs = useRef({});
 
@@ -172,6 +223,25 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
   useEffect(() => {
     try { localStorage.setItem('mftv_large_scale', largeScale ? '1' : '0'); } catch {}
   }, [largeScale]);
+  useEffect(() => {
+    try { localStorage.setItem('mftv_sound_enabled', soundEnabled ? '1' : '0'); } catch {}
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    const unlock = () => {
+      if (soundEnabled) getFilmesAudioContext();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [soundEnabled]);
+
+  useEffect(() => () => {
+    if (noveltyTimerRef.current) clearTimeout(noveltyTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setClock(new Date()), 1000);
@@ -207,13 +277,82 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       if (mRes && mRes.success && Array.isArray(mRes.missions)) {
         const mems = memRes && memRes.success && Array.isArray(memRes.members) ? memRes.members : [];
         const now = new Date();
+        const normalizedMissions = mRes.missions.map((m) => {
+          const normalized = normalizeMissionMultiEditors(m, mems);
+          return { ...normalized, missionStatus: computeMissionAutoStatus(normalized, now) };
+        });
+
+        const nextSales = cRes && cRes.success && Array.isArray(cRes.sales) ? cRes.sales : [];
+        const nextQuotes = cRes && cRes.success && Array.isArray(cRes.quotes) ? cRes.quotes : [];
+
+        const nextMissionMap = new Map();
+        normalizedMissions.forEach((m) => {
+          const summary = getMissionEditionDeliverySummary(m, mems);
+          nextMissionMap.set(String(m.id), {
+            title: m.description || m.title || 'Missão',
+            status: m.missionStatus || 'Agendada',
+            editionStatus: m.editionStatus || '',
+            deliveredCount: summary.deliveredCount || 0,
+          });
+        });
+
+        const nextSalesSet = new Set(nextSales.map((s) => `${s.id}:${s.production_status || ''}`));
+        const nextQuotesSet = new Set(nextQuotes.map((q) => `${q.id}:${q.status || ''}`));
+
+        if (knownSnapshotRef.current !== null) {
+          let detectedKind = null;
+          let detectedMsg = null;
+          const prev = knownSnapshotRef.current;
+
+          nextMissionMap.forEach((curr, id) => {
+            const old = prev.missions.get(id);
+            if (!old) {
+              if (curr.status !== 'Cancelada') {
+                detectedKind = 'new';
+                detectedMsg = `Nova pauta agendada: ${curr.title}`;
+              }
+            } else if (old.status !== curr.status) {
+              if (!detectedKind) detectedKind = 'update';
+              detectedMsg = detectedMsg || `${curr.title} → ${curr.status}`;
+            } else if (old.deliveredCount !== curr.deliveredCount || old.editionStatus !== curr.editionStatus) {
+              if (!detectedKind) detectedKind = 'update';
+              detectedMsg = detectedMsg || `Atualização na pós-produção: ${curr.title}`;
+            }
+          });
+
+          if (!detectedKind) {
+            nextSalesSet.forEach((sig) => {
+              if (!prev.sales.has(sig)) {
+                detectedKind = 'update';
+                detectedMsg = 'Nova atualização comercial na MegaFilmes';
+              }
+            });
+            nextQuotesSet.forEach((sig) => {
+              if (!prev.quotes.has(sig)) {
+                detectedKind = 'update';
+                detectedMsg = detectedMsg || 'Novo orçamento comercial na MegaFilmes';
+              }
+            });
+          }
+
+          if (detectedKind) {
+            if (soundEnabled) playFilmesNoveltyChime(detectedKind);
+            if (detectedMsg) {
+              setNoveltyNotice(detectedMsg);
+              if (noveltyTimerRef.current) clearTimeout(noveltyTimerRef.current);
+              noveltyTimerRef.current = setTimeout(() => setNoveltyNotice(null), 6500);
+            }
+          }
+        }
+
+        knownSnapshotRef.current = {
+          missions: nextMissionMap,
+          sales: nextSalesSet,
+          quotes: nextQuotesSet,
+        };
+
         setMembers(mems);
-        setMissions(
-          mRes.missions.map((m) => {
-            const normalized = normalizeMissionMultiEditors(m, mems);
-            return { ...normalized, missionStatus: computeMissionAutoStatus(normalized, now) };
-          })
-        );
+        setMissions(normalizedMissions);
         setSyncError(false);
         setLastSyncAt(new Date());
       } else {
@@ -230,7 +369,7 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [soundEnabled]);
 
   useEffect(() => {
     fetchAll(true);
@@ -550,6 +689,23 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
                 ? `Atualizado ${lastSyncAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
                 : 'Sincronizando…'}
           </span>
+          <button
+            type="button"
+            className={`mftv-sound-btn ${soundEnabled ? 'is-on' : ''}`}
+            onClick={() => {
+              const next = !soundEnabled;
+              setSoundEnabled(next);
+              if (next) playFilmesNoveltyChime('new');
+            }}
+            title={
+              soundEnabled
+                ? 'Aviso sonoro ATIVO: emite som quando houver novas pautas ou atualizações'
+                : 'Aviso sonoro DESATIVADO: clique para ativar som de novidades'
+            }
+          >
+            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            <span>{soundEnabled ? 'Som Ativo' : 'Sem Som'}</span>
+          </button>
           <button type="button" onClick={() => fetchAll(true)} title="Atualizar agora">
             <RefreshCw size={16} className={isLoading ? 'spin' : ''} />
           </button>
@@ -565,6 +721,13 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
         </div>
         <div className="mftv-wave-bottom" />
       </header>
+
+      {noveltyNotice && (
+        <div className="mftv-novelty-toast" role="status" aria-live="polite">
+          <Volume2 size={16} />
+          <span>{noveltyNotice}</span>
+        </div>
+      )}
 
       <section className="mftv-kpis">
         {kpis.map((k) => (

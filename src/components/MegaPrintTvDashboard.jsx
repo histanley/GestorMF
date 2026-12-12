@@ -100,26 +100,38 @@ function isImageArtUrl(url) {
   return false;
 }
 
-function playNewOrderChime() {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
+let sharedPrintAudioCtx = null;
 
-    const notes = [587.33, 880]; // D5 -> A5
+function getPrintAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedPrintAudioCtx || sharedPrintAudioCtx.state === 'closed') {
+    sharedPrintAudioCtx = new AudioCtx();
+  }
+  if (sharedPrintAudioCtx.state === 'suspended') {
+    sharedPrintAudioCtx.resume().catch(() => {});
+  }
+  return sharedPrintAudioCtx;
+}
+
+function playNewOrderChime(kind = 'new') {
+  try {
+    const ctx = getPrintAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = kind === 'new' ? [587.33, 739.99, 880] : [659.25, 880];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
-      gain.gain.setValueAtTime(0.001, now + idx * 0.16);
-      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.16 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.34);
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.2, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.34);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + idx * 0.16);
-      osc.stop(now + idx * 0.16 + 0.36);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.36);
     });
   } catch {
     // Ignora bloqueio de autoplay do navegador
@@ -212,15 +224,34 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
   });
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try {
-      return localStorage.getItem('mptv_sound_enabled') === '1';
+      const saved = localStorage.getItem('mptv_sound_enabled');
+      return saved === null ? true : saved === '1';
     } catch {
-      return false;
+      return true;
     }
   });
+  const [noveltyNotice, setNoveltyNotice] = useState(null);
+  const noveltyTimerRef = useRef(null);
 
   const [gridPage, setGridPage] = useState(0);
-  const knownIdsRef = useRef(null);
+  const knownSnapshotRef = useRef(null);
   const colBodyRefs = useRef({});
+
+  useEffect(() => {
+    const unlock = () => {
+      if (soundEnabled) getPrintAudioContext();
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [soundEnabled]);
+
+  useEffect(() => () => {
+    if (noveltyTimerRef.current) clearTimeout(noveltyTimerRef.current);
+  }, []);
 
   useEffect(() => {
     document.title = 'Painel TV — Fila de Produção Mega Print';
@@ -291,20 +322,52 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
       if (res && res.success) {
         const nextSales = Array.isArray(res.sales) ? res.sales : [];
         const nextQuotes = Array.isArray(res.quotes) ? res.quotes : [];
-        const activeIds = new Set(
-          nextSales
-            .filter((s) => (s.production_status || 'Aguardando Arte') !== 'Entregue')
-            .map((s) => String(s.id))
-        );
-
-        if (knownIdsRef.current !== null && soundEnabled) {
-          let hasBrandNew = false;
-          activeIds.forEach((id) => {
-            if (!knownIdsRef.current.has(id)) hasBrandNew = true;
+        const nextSnapshot = new Map();
+        nextSales.forEach((s) => {
+          const id = String(s.id);
+          nextSnapshot.set(id, {
+            code: s.code || id,
+            client: s.client_name || 'Cliente',
+            status: s.production_status || 'Aguardando Arte',
+            priority: String(s.production_priority || 'normal').toLowerCase(),
+            hasArt: Boolean(s.art_url || s.server_link),
+            delivery: s.delivery_date || '',
           });
-          if (hasBrandNew) playNewOrderChime();
+        });
+
+        if (knownSnapshotRef.current !== null) {
+          let detectedKind = null;
+          let detectedMsg = null;
+
+          nextSnapshot.forEach((curr, id) => {
+            const prev = knownSnapshotRef.current.get(id);
+            if (!prev) {
+              if (curr.status !== 'Entregue') {
+                detectedKind = 'new';
+                detectedMsg = `Nova OS #${curr.code} na fila • ${curr.client}`;
+              }
+            } else if (prev.status !== curr.status) {
+              if (!detectedKind) detectedKind = 'update';
+              detectedMsg = detectedMsg || `OS #${curr.code} (${curr.client}) → ${curr.status}`;
+            } else if (prev.priority !== curr.priority && curr.priority === 'urgent') {
+              if (!detectedKind) detectedKind = 'new';
+              detectedMsg = detectedMsg || `OS #${curr.code} marcada como URGENTE!`;
+            } else if (!prev.hasArt && curr.hasArt) {
+              if (!detectedKind) detectedKind = 'update';
+              detectedMsg = detectedMsg || `Arte vinculada na OS #${curr.code} (${curr.client})`;
+            }
+          });
+
+          if (detectedKind) {
+            if (soundEnabled) playNewOrderChime(detectedKind);
+            if (detectedMsg) {
+              setNoveltyNotice(detectedMsg);
+              if (noveltyTimerRef.current) clearTimeout(noveltyTimerRef.current);
+              noveltyTimerRef.current = setTimeout(() => setNoveltyNotice(null), 6500);
+            }
+          }
         }
-        knownIdsRef.current = activeIds;
+        knownSnapshotRef.current = nextSnapshot;
 
         setSales(nextSales);
         setQuotes(nextQuotes);
@@ -884,12 +947,16 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
             onClick={() => {
               const next = !soundEnabled;
               setSoundEnabled(next);
-              if (next) playNewOrderChime();
+              if (next) playNewOrderChime('new');
             }}
-            title="Aviso sonoro ao entrar novo pedido na fila"
+            title={
+              soundEnabled
+                ? 'Aviso sonoro ATIVO: toca som quando entra nova OS ou há atualização de etapa/urgência/arte'
+                : 'Aviso sonoro DESATIVADO: clique para ativar som de novidades'
+            }
           >
             {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            <span>Som</span>
+            <span>{soundEnabled ? 'Som Ativo' : 'Sem Som'}</span>
           </button>
 
           <button
@@ -936,6 +1003,14 @@ export default function MegaPrintTvDashboard({ theme: appTheme = 'dark', current
           <span className="mptv-clock-date">{clockDateStr}</span>
         </div>
       </header>
+
+      {/* AVISO VISUAL + SONORO DE NOVIDADE EM TEMPO REAL */}
+      {noveltyNotice && (
+        <div className="mptv-novelty-toast" role="status" aria-live="polite">
+          <Volume2 size={16} />
+          <span>{noveltyNotice}</span>
+        </div>
+      )}
 
       {/* FAIXA DE INDICADORES DO CHÃO DE FÁBRICA */}
       <section className="mptv-kpi-strip" aria-label="Resumo da produção">
