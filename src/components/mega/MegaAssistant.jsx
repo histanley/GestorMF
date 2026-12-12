@@ -7,6 +7,45 @@ import systemIcon from '../../assets/favicon.png';
 import './MegaAssistant.css';
 
 const SLEEP_AFTER_MS = 3 * 60 * 1000; // 3 minutos sem atividade do mouse/teclado
+const HYDRATION_MIN_INTERVAL_MS = 45 * 60 * 1000; // 45 min (recomendação real: ~200-250ml a cada 45-55 min)
+const HYDRATION_JITTER_MS = 10 * 60 * 1000; // +0 a 10 min para parecer natural e orgânico
+const HYDRATION_ACTIVE_WINDOW_MS = 10 * 60 * 1000; // só lembra se o colaborador esteve ativo nos últimos 10 min
+
+function pickHydrationMessage(name) {
+  const who = name || 'amigo(a)';
+  const hour = new Date().getHours();
+
+  const pool = [
+    { expr: 'love', text: `💧 ${who}, pausa rápida para um copo d'água? Seu corpo e sua mente agradecem!` },
+    { expr: 'idea', text: `💧 Lembrete amigo da Mega: que tal tomar um gole d'água agora, ${who}?` },
+    { expr: 'cheer', text: `💧 Hidratação em dia rende mais! Aproveita 10 segundinhos pra beber água, ${who}!` },
+  ];
+
+  if (hour >= 6 && hour < 12) {
+    pool.push({
+      expr: 'hello',
+      text: `💧 Bom ritmo de manhã, ${who}! Já tomou sua água dessa hora?`,
+    });
+  } else if (hour >= 12 && hour < 18) {
+    pool.push(
+      {
+        expr: 'love',
+        text: `💧 Tarde quente pede hidratação, ${who}! Dá uma paradinha rápida pra beber água!`,
+      },
+      {
+        expr: 'idea',
+        text: `💧 ${who}, já faz um tempinho desde o último copo d'água. Bora hidratar?`,
+      }
+    );
+  } else {
+    pool.push({
+      expr: 'love',
+      text: `💧 Firme no turno, ${who}! Toma um gole d'água pra manter a disposição.`,
+    });
+  }
+
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 function firstName(user) {
   const n = String(user?.name || '').trim();
@@ -109,6 +148,7 @@ export default function MegaAssistant({
 
   const [expression, setExpression] = useState(standbyMode ? 'ok' : 'hello');
   const [bubble, setBubble] = useState('');
+  const [bubbleKind, setBubbleKind] = useState('default'); // 'default' | 'hydration' | 'hydration-ack'
   const [isCompactMobile, setIsCompactMobile] = useState(detectCompactMobile);
 
   const [internalMessages, setInternalMessages] = useState([]);
@@ -151,16 +191,18 @@ export default function MegaAssistant({
     timers.current = [];
   };
 
-  const showExpression = useCallback((id, ms = 4500, text = '') => {
+  const showExpression = useCallback((id, ms = 4500, text = '', kind = 'default') => {
     clearTimers();
     const safeId = MEGA_EXPRESSIONS[id] ? id : 'idle';
     setExpression(safeId);
     setBubble(text);
+    setBubbleKind(text ? kind : 'default');
     if (ms > 0) {
       timers.current.push(
         setTimeout(() => {
           setExpression('idle');
           setBubble('');
+          setBubbleKind('default');
         }, ms)
       );
     }
@@ -243,6 +285,72 @@ export default function MegaAssistant({
       window.removeEventListener('keydown', onActivity);
     };
   }, [open, isSending, shouldRender, status.online]);
+
+  // Lembrete periódico e realista de hidratação (a cada ~45 a 55 min de trabalho ativo)
+  const hydrationStorageKey = useMemo(
+    () => `gestormf_mega_hydration_${currentUser?.id || currentUser?.username || 'default'}`,
+    [currentUser?.id, currentUser?.username]
+  );
+
+  const nextHydrationIntervalRef = useRef(
+    HYDRATION_MIN_INTERVAL_MS + Math.floor(Math.random() * HYDRATION_JITTER_MS)
+  );
+  const mountedAtRef = useRef(Date.now());
+
+  const recordHydrationTimestamp = useCallback(() => {
+    const now = Date.now();
+    nextHydrationIntervalRef.current =
+      HYDRATION_MIN_INTERVAL_MS + Math.floor(Math.random() * HYDRATION_JITTER_MS);
+    try {
+      localStorage.setItem(hydrationStorageKey, String(now));
+    } catch {}
+  }, [hydrationStorageKey]);
+
+  const handleAcknowledgeHydration = useCallback(() => {
+    recordHydrationTimestamp();
+    const praise = userName
+      ? `Boa, ${userName}! Hidratação em dia! 💙`
+      : 'Boa! Hidratação em dia! 💙';
+    showExpression('cheer', 3800, praise, 'hydration-ack');
+  }, [recordHydrationTimestamp, showExpression, userName]);
+
+  useEffect(() => {
+    if (!shouldRender) return undefined;
+
+    // Se nunca teve registro salvo neste navegador, inicia a contagem a partir do início deste turno
+    try {
+      const existing = Number(localStorage.getItem(hydrationStorageKey) || 0);
+      if (!existing || Number.isNaN(existing)) {
+        localStorage.setItem(hydrationStorageKey, String(Date.now()));
+      }
+    } catch {}
+
+    const checkHydration = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (open || isSending) return;
+      // Evita sobrepor a saudação inicial logo nos primeiros 25 segundos após abrir o sistema
+      if (Date.now() - mountedAtRef.current < 25000) return;
+      // Só lembra se o colaborador esteve ativo recentemente na estação/celular
+      if (Date.now() - lastActivity.current > HYDRATION_ACTIVE_WINDOW_MS) return;
+      // Respeita horário humano (06h às 23h)
+      const hr = new Date().getHours();
+      if (hr < 6 || hr >= 23) return;
+
+      let lastAt = 0;
+      try {
+        lastAt = Number(localStorage.getItem(hydrationStorageKey) || 0);
+      } catch {}
+
+      if (Date.now() - lastAt >= nextHydrationIntervalRef.current) {
+        recordHydrationTimestamp();
+        const picked = pickHydrationMessage(userName);
+        showExpression(picked.expr, 15000, picked.text, 'hydration');
+      }
+    };
+
+    const interval = setInterval(checkHydration, 30000);
+    return () => clearInterval(interval);
+  }, [shouldRender, open, isSending, hydrationStorageKey, userName, recordHydrationTimestamp, showExpression]);
 
   // Volta ao normal depois de acordar
   useEffect(() => {
@@ -402,7 +510,35 @@ export default function MegaAssistant({
         <MegaRobot model={avatarModel} expression={expression} size={isHeader ? 88 : 138} />
       </button>
 
-      {!open && bubble && <div className={`mega-tooltip ${isHeader ? 'is-header' : ''}`}>{bubble}</div>}
+      {!open && bubble && (
+        <div
+          className={`mega-tooltip ${isHeader ? 'is-header' : ''} ${
+            bubbleKind === 'hydration' || bubbleKind === 'hydration-ack' ? 'is-hydration' : ''
+          }`}
+        >
+          <span className="mega-tooltip-text">{bubble}</span>
+          {bubbleKind === 'hydration' && (
+            <div className="mega-hydration-actions">
+              <button
+                type="button"
+                className="mega-hydration-ok-btn"
+                onClick={handleAcknowledgeHydration}
+              >
+                💧 Já bebi!
+              </button>
+              <button
+                type="button"
+                className="mega-hydration-close-btn"
+                onClick={() => showExpression('idle', 0, '')}
+                aria-label="Fechar lembrete"
+                title="Fechar"
+              >
+                ×
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {open && !standbyMode && (
         <section className={`mega-panel ${isHeader ? 'is-header' : ''}`} role="dialog" aria-label="Assistente Mega">

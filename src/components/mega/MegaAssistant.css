@@ -388,3 +388,66 @@ body.light-theme .mega-setup-banner,
   color: #92400e;
   border-color: #f59e0b;
 }
+
+/* Balão especial de Hidratação da Mega */
+.mega-tooltip.is-hydration {
+  max-width: 262px;
+  pointer-events: auto !important;
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 55%, #06b6d4 100%);
+  border: 1px solid rgba(186, 230, 253, 0.55);
+  box-shadow: 0 10px 26px rgba(14, 165, 233, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mega-tooltip-text {
+  display: block;
+}
+
+.mega-hydration-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mega-hydration-ok-btn {
+  flex: 1;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mega-hydration-ok-btn:hover {
+  background: #ffffff;
+  color: #0369a1;
+  transform: translateY(-1px);
+}
+
+.mega-hydration-close-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.22);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mega-hydration-close-btn:hover {
+  background: rgba(15, 23, 42, 0.42);
+}
