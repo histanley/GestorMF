@@ -23,6 +23,7 @@ import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
+import { apiRegisterIssuedDocument } from '../utils/api';
 import {
   formatDateBR,
   getMissionCode,
@@ -140,10 +141,12 @@ export default function ServiceBoardOfficialPrintModal({
     };
   }, [scheduleMissions]);
 
-  // Geração do QR Code oficial
+  // Geração do QR Code oficial + registro no acervo de validação pública
   useEffect(() => {
     if (!isOpen) return;
-    const validationUrl = `https://gestormf.shop/validar?doc=${scheduleCode}&auth=${scheduleHash}&data=${encodeURIComponent(emittedAtStr)}`;
+    const validationUrl = `https://gestormf.shop/validar.php?code=${encodeURIComponent(
+      scheduleCode
+    )}&type=schedule&auth=${encodeURIComponent(scheduleHash)}`;
     QRCode.toDataURL(validationUrl, {
       width: 140,
       margin: 1,
@@ -151,7 +154,42 @@ export default function ServiceBoardOfficialPrintModal({
     })
       .then((url) => setQrCodeDataUrl(url))
       .catch(() => {});
-  }, [isOpen, scheduleCode, scheduleHash, emittedAtStr]);
+
+    if (canPrintOfficialSchedule) {
+      apiRegisterIssuedDocument({
+        code: scheduleCode,
+        docType: 'service_schedule',
+        brand: 'megafilmes',
+        title: 'Tabela de Serviço & Escala Operacional',
+        holderName: 'MegaFilmes Produções Audiovisuais',
+        holderRole: filterStatusLabel || 'Escala Operacional Oficial',
+        referencePeriod: emittedAtStr,
+        statusLabel: 'Homologado & Emitido',
+        totalAmount: null,
+        authorizerName,
+        authorizerRole,
+        authSignature: scheduleHash,
+        issuedAtLabel: emittedAtStr,
+        summaryItems: [
+          { label: 'Missões na Escala', value: `${totals.totalMissions} pauta(s)` },
+          { label: 'Equipe Escalada', value: `${totals.totalMembers} colaborador(es)` },
+          { label: 'Viaturas Alocadas', value: `${totals.totalVehicles} veículo(s)` },
+        ],
+      }).catch(() => {});
+    }
+  }, [
+    isOpen,
+    canPrintOfficialSchedule,
+    scheduleCode,
+    scheduleHash,
+    emittedAtStr,
+    filterStatusLabel,
+    authorizerName,
+    authorizerRole,
+    totals.totalMissions,
+    totals.totalMembers,
+    totals.totalVehicles,
+  ]);
 
   if (!isOpen) return null;
 

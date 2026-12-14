@@ -39,7 +39,7 @@ function calculateMegaPrintHash($str)
     return 'AUTH-MP-' . strtoupper(str_pad(dechex($absHash), 8, '0', STR_PAD_LEFT));
 }
 
-$code = trim($_GET['code'] ?? $_GET['id'] ?? $_GET['auth'] ?? $_GET['hash'] ?? '');
+$code = trim($_GET['code'] ?? $_GET['doc'] ?? $_GET['id'] ?? $_GET['auth'] ?? $_GET['hash'] ?? '');
 $authParam = trim($_GET['auth'] ?? $_GET['sig'] ?? '');
 $type = trim($_GET['type'] ?? '');
 $db = getDB();
@@ -47,6 +47,7 @@ $db = getDB();
 $rental = null;
 $quote = null;
 $sale = null;
+$linkedQuote = null;
 $issuedDoc = null;
 $docCategory = 'rental'; // 'rental' | 'megaprint_quote' | 'megaprint_sale' | 'issued_document'
 $isValid = false;
@@ -54,25 +55,39 @@ $errorMessage = '';
 
 if (!empty($code)) {
     try {
-        // 1. Se for explicitamente quote/megaprint ou se o código começar com MP- ou AUTH-MP-
-        if ($type === 'quote' || stripos($code, 'MP-') !== false || stripos($code, 'AUTH-MP-') !== false) {
-            $stmt = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
-            $stmt->execute([$code, $code]);
-            $quote = $stmt->fetch();
-            if ($quote) {
-                $isValid = true;
-                $docCategory = 'megaprint_quote';
-            }
-        }
-
-        // 2. Se for sale da Mega Print
-        if (!$isValid && ($type === 'sale' || stripos($code, 'MP-') !== false)) {
+        // 1. Se for explicitamente Ordem de Serviço / Venda (service_order | sale) ou prefixo VND- / MFV- / OS-
+        if (
+            $type === 'service_order'
+            || $type === 'sale'
+            || stripos($code, 'VND-') !== false
+            || stripos($code, 'MFV-') !== false
+            || stripos($code, 'OS-') !== false
+        ) {
             $stmt = $db->prepare("SELECT * FROM megaprint_sales WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) OR UPPER(TRIM(quote_id)) = UPPER(TRIM(?)) LIMIT 1");
             $stmt->execute([$code, $code, $code]);
             $sale = $stmt->fetch();
             if ($sale) {
                 $isValid = true;
                 $docCategory = 'megaprint_sale';
+            }
+        }
+
+        // 2. Se for explicitamente quote/proposta ou se o código começar com MP- / MF- / AUTH-MP-
+        if (
+            !$isValid
+            && (
+                $type === 'quote'
+                || stripos($code, 'MP-') !== false
+                || stripos($code, 'MF-') !== false
+                || stripos($code, 'AUTH-MP-') !== false
+            )
+        ) {
+            $stmt = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
+            $stmt->execute([$code, $code]);
+            $quote = $stmt->fetch();
+            if ($quote) {
+                $isValid = true;
+                $docCategory = 'megaprint_quote';
             }
         }
 
@@ -87,17 +102,35 @@ if (!empty($code)) {
             }
         }
 
-        // 4. Fallback: se ainda não encontrou e não tinha verificado megaprint_quotes
+        // 4. Fallback geral: Ordens de Serviço / Vendas (megaprint_sales)
         if (!$isValid) {
-            $stmt = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
-            $stmt->execute([$code, $code]);
-            $quote = $stmt->fetch();
-            if ($quote) {
-                $isValid = true;
-                $docCategory = 'megaprint_quote';
+            try {
+                $stmt = $db->prepare("SELECT * FROM megaprint_sales WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) OR UPPER(TRIM(quote_id)) = UPPER(TRIM(?)) LIMIT 1");
+                $stmt->execute([$code, $code, $code]);
+                $sale = $stmt->fetch();
+                if ($sale) {
+                    $isValid = true;
+                    $docCategory = 'megaprint_sale';
+                }
+            } catch (Exception $e) {
             }
         }
 
+        // 5. Fallback geral: Orçamentos / Propostas (megaprint_quotes)
+        if (!$isValid) {
+            try {
+                $stmt = $db->prepare("SELECT * FROM megaprint_quotes WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) OR UPPER(TRIM(id)) = UPPER(TRIM(?)) LIMIT 1");
+                $stmt->execute([$code, $code]);
+                $quote = $stmt->fetch();
+                if ($quote) {
+                    $isValid = true;
+                    $docCategory = 'megaprint_quote';
+                }
+            } catch (Exception $e) {
+            }
+        }
+
+        // 6. Documentos oficiais emitidos (Extratos, Folha, Relatórios BI, Escalas)
         if (!$isValid) {
             $resolvedIssued = resolveIssuedDocumentForVerification($db, $code, $authParam);
             if ($resolvedIssued && empty($resolvedIssued['mismatch'])) {
@@ -108,7 +141,15 @@ if (!empty($code)) {
         }
 
         if (!$isValid) {
-            if (stripos($code, 'MP-') !== false || stripos($code, 'REL-') !== false || $type === 'quote' || $type === 'report') {
+            if (
+                stripos($code, 'MP-') !== false
+                || stripos($code, 'VND-') !== false
+                || stripos($code, 'REL-') !== false
+                || $type === 'quote'
+                || $type === 'service_order'
+                || $type === 'sale'
+                || $type === 'report'
+            ) {
                 $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da Mega Print.';
             } else {
                 $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da MegaFilmes.';
@@ -125,12 +166,14 @@ $items = [];
 $maskedDoc = '';
 $maskedPhone = '';
 $authorizer = 'Gestão Oficial';
+$authorizerRole = '';
 $authHash = 'AUTH-00000000';
 $docTitle = 'Documento Oficial';
 
 if ($isValid) {
     if ($docCategory === 'issued_document' && $issuedDoc) {
         $authorizer = $issuedDoc['authorizer_name'] ?: 'Gestão Oficial';
+        $authorizerRole = $issuedDoc['authorizer_role'] ?? '';
         $authHash = $issuedDoc['auth_signature'] ?: $authHash;
         $docTitle = $issuedDoc['title'] ?: 'Documento Oficial Emitido';
         $items = is_array($issuedDoc['summary'] ?? null) ? $issuedDoc['summary'] : [];
@@ -156,23 +199,55 @@ if ($isValid) {
             $maskedPhone = $rawPhone;
         }
 
-        $authorizer = !empty($quote['seller_name']) ? $quote['seller_name'] : 'Rodrigo Guedes (Diretor Comercial & Produção)';
-        $rawAmount = (float)$quote['total'];
-        $amtStr = ($rawAmount == (int)$rawAmount) ? (string)((int)$rawAmount) : number_format($rawAmount, 2, '.', '');
-        $strForHash = ($quote['code'] ?? 'MP') . '-' . number_format($rawAmount, 2, '.', '') . '-' . ($quote['issue_date'] ?? '') . '-' . $authorizer;
-        $authHash = calculateMegaPrintHash($strForHash);
+        $quoteMeta = resolveQuoteVerificationMeta($db, $quote, $authParam);
+        $authorizer = $quoteMeta['authorizer'];
+        $authHash = $quoteMeta['auth_hash'];
 
-        $docTitle = 'Proposta Comercial & Orçamento Gráfico';
+        $docTitle = 'Proposta Comercial & Orçamento';
     } elseif ($docCategory === 'megaprint_sale') {
         $rawItems = !empty($sale['items_json']) ? json_decode($sale['items_json'], true) : [];
         $items = is_array($rawItems) ? $rawItems : [];
 
-        $authorizer = !empty($sale['seller_name']) ? $sale['seller_name'] : 'Mega Print Produção';
-        $rawAmount = (float)$sale['total'];
-        $amtStr = ($rawAmount == (int)$rawAmount) ? (string)((int)$rawAmount) : number_format($rawAmount, 2, '.', '');
-        $authHash = calculateMegaPrintHash(($sale['code'] ?? 'MP') . '-' . $amtStr . '-' . ($sale['sale_date'] ?? '') . '-' . $authorizer);
+        if (!empty($sale['quote_id'])) {
+            try {
+                $stLq = $db->prepare("SELECT * FROM megaprint_quotes WHERE id = ? OR code = ? OR sale_id = ? LIMIT 1");
+                $stLq->execute([$sale['quote_id'], $sale['quote_id'], $sale['id']]);
+                $linkedQuote = $stLq->fetch() ?: null;
+            } catch (Exception $e) {
+            }
+        } elseif (!empty($sale['id'])) {
+            try {
+                $stLq = $db->prepare("SELECT * FROM megaprint_quotes WHERE sale_id = ? LIMIT 1");
+                $stLq->execute([$sale['id']]);
+                $linkedQuote = $stLq->fetch() ?: null;
+            } catch (Exception $e) {
+            }
+        }
 
-        $docTitle = 'Ordem de Venda & Produção Gráfica';
+        $rawDoc = $sale['client_document'] ?? ($linkedQuote['client_document'] ?? '');
+        $digits = preg_replace('/\D/', '', $rawDoc);
+        if (strlen($digits) === 11) {
+            $maskedDoc = '***.' . substr($digits, 3, 3) . '.' . substr($digits, 6, 3) . '-**';
+        } elseif (strlen($digits) === 14) {
+            $maskedDoc = substr($digits, 0, 2) . '.***.***/' . substr($digits, 8, 4) . '-**';
+        } else {
+            $maskedDoc = $rawDoc;
+        }
+
+        $rawPhone = $sale['client_phone'] ?? ($linkedQuote['client_phone'] ?? '');
+        $phoneDigits = preg_replace('/\D/', '', $rawPhone);
+        if (strlen($phoneDigits) >= 10) {
+            $maskedPhone = '(' . substr($phoneDigits, 0, 2) . ') *****-' . substr($phoneDigits, -4);
+        } else {
+            $maskedPhone = $rawPhone;
+        }
+
+        $osMeta = resolveServiceOrderVerificationMeta($db, $sale, $linkedQuote, $authParam);
+        $authorizer = $osMeta['authorizer'];
+        $authorizerRole = $osMeta['authorizer_role'] ?? '';
+        $authHash = $osMeta['auth_hash'];
+
+        $docTitle = 'Ordem de Serviço & Execução de Produção';
     } else {
         // Rental MegaFilmes
         $rawItems = !empty($rental['items_json']) ? json_decode($rental['items_json'], true) : [];
@@ -209,7 +284,7 @@ if ($isValid) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?= $isValid ? 'Autenticidade Confirmada • ' . htmlspecialchars($quote['code'] ?? $sale['code'] ?? $rental['code']) : 'Validação de Documento • GestorMF' ?></title>
+  <title><?= $isValid ? 'Autenticidade Confirmada • ' . htmlspecialchars($quote['code'] ?? $sale['code'] ?? $rental['code'] ?? $issuedDoc['code'] ?? $code) : 'Validação de Documento • GestorMF' ?></title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <meta name="theme-color" content="#0b1120">
   <style>
@@ -533,13 +608,25 @@ if ($isValid) {
     <!-- Cabeçalho com Logo Oficial do Sistema -->
     <header class="verifier-header">
       <?php
+        $isQuoteMegaFilmes = $docCategory === 'megaprint_quote' && (
+            strtolower(trim((string)($quote['company'] ?? ''))) === 'megafilmes'
+            || stripos((string)($quote['code'] ?? ''), 'MF-') === 0
+        );
+        $isSaleMegaFilmes = $docCategory === 'megaprint_sale' && (
+            strtolower(trim((string)($sale['company'] ?? ''))) === 'megafilmes'
+            || stripos((string)($sale['code'] ?? ''), 'MFV-') === 0
+        );
         $isMegaPrintBrand = (
-            $docCategory === 'megaprint_quote'
-            || $docCategory === 'megaprint_sale'
+            ($docCategory === 'megaprint_quote' && !$isQuoteMegaFilmes)
+            || ($docCategory === 'megaprint_sale' && !$isSaleMegaFilmes)
             || ($docCategory === 'issued_document' && (($issuedDoc['brand'] ?? '') === 'megaprint'))
-            || stripos($code, 'MP-') !== false
-            || stripos($code, 'REL-') !== false
-            || $type === 'report'
+            || (!$isValid && (
+                stripos($code, 'MP-') !== false
+                || stripos($code, 'VND-') !== false
+                || stripos($code, 'REL-') !== false
+                || $type === 'report'
+                || ($type === 'service_order' && stripos($code, 'MFV-') !== 0)
+            ))
         );
       ?>
       <?php if ($isMegaPrintBrand): ?>
@@ -800,6 +887,227 @@ if ($isValid) {
         </div>
       </main>
 
+    <?php elseif ($isValid && $docCategory === 'megaprint_sale' && $sale): ?>
+      <?php
+        $osStage = $sale['production_status'] ?? 'Aguardando Arte';
+        $osStageBadge = '🎨 1. Aguardando Arte';
+        if ($osStage === 'Em Produção' || $osStage === 'Na Máquina') $osStageBadge = '🖨️ 2. Em Produção / Na Máquina';
+        elseif ($osStage === 'Acabamento') $osStageBadge = '✂️ 3. Acabamento';
+        elseif ($osStage === 'Pronto para Retirada') $osStageBadge = '📦 4. Pronto para Retirada';
+        elseif ($osStage === 'Entregue') $osStageBadge = '✅ 5. Entregue & Concluída';
+
+        $osPriorityRaw = strtolower(trim((string)($sale['production_priority'] ?? 'normal')));
+        $osPriorityBadge = $osPriorityRaw === 'urgent'
+            ? '🚨 Urgente'
+            : ($osPriorityRaw === 'high' ? '🔥 Alta Prioridade' : '⏳ Normal');
+
+        $osTotal = (float)($sale['total'] ?? 0);
+        $osPaid = (float)($sale['paid_amount'] ?? 0);
+        $osRemaining = max(0, $osTotal - $osPaid);
+        $osStartDate = !empty($sale['production_start_date']) ? $sale['production_start_date'] : ($sale['sale_date'] ?? '');
+        $osDeadlineText = !empty($sale['delivery_deadline'])
+            ? $sale['delivery_deadline']
+            : (!empty($linkedQuote['delivery_deadline']) ? $linkedQuote['delivery_deadline'] : 'Conforme programação');
+        $osPaymentMethod = !empty($sale['payment_method'])
+            ? $sale['payment_method']
+            : (!empty($linkedQuote['payment_method']) ? $linkedQuote['payment_method'] : 'Conforme aprovado');
+        $osSeller = !empty($sale['seller_name'])
+            ? $sale['seller_name']
+            : (!empty($linkedQuote['seller_name']) ? $linkedQuote['seller_name'] : $authorizer);
+        $osAccent = $isMegaPrintBrand ? '#ff8533' : '#38bdf8';
+      ?>
+      <!-- Cartão quando é ORDEM DE SERVIÇO (MEGA PRINT OU MEGAFILMES) -->
+      <main class="cert-card">
+        <div class="cert-status-hero valid">
+          <div class="status-icon-bubble">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <span class="status-badge-pill" <?= $isMegaPrintBrand ? 'style="background: rgba(255, 102, 0, 0.2); color: #ff8533; border: 1px solid rgba(255, 102, 0, 0.4);"' : '' ?>>
+            Ordem de Serviço Autenticada • <?= $isMegaPrintBrand ? 'Mega Print' : 'MegaFilmes' ?>
+          </span>
+          <h1 class="cert-title">Ordem de Serviço Autêntica &amp; Válida</h1>
+          <p class="cert-subtitle">
+            Registro operacional e protocolo de execução confirmados na base oficial da
+            <?= $isMegaPrintBrand ? 'Mega Print Comunicação Visual &amp; Gráfica Rápida' : 'MegaFilmes Produções Audiovisuais' ?>.
+          </p>
+        </div>
+
+        <div class="cert-body">
+          <div class="cert-grid">
+            <div class="cert-field">
+              <span class="field-lbl">Tipo de Instrumento</span>
+              <span class="field-val"><?= htmlspecialchars($docTitle) ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Código da Ordem de Serviço</span>
+              <span class="field-val highlight" style="color: <?= $osAccent ?>;">
+                #<?= htmlspecialchars($sale['code']) ?>
+                <?php if (!empty($linkedQuote['code'])): ?>
+                  <small style="display: block; font-size: 0.72rem; color: #94a3b8; font-weight: 600;">
+                    Ref. Orçamento #<?= htmlspecialchars($linkedQuote['code']) ?>
+                  </small>
+                <?php endif; ?>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Cliente / Solicitante</span>
+              <span class="field-val">
+                <?= htmlspecialchars($sale['client_name']) ?>
+                <?php if (!empty($maskedPhone)): ?>
+                  <small style="display: block; font-size: 0.75rem; color: #94a3b8; font-weight: 500;">
+                    Contato: <?= htmlspecialchars($maskedPhone) ?>
+                  </small>
+                <?php endif; ?>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">CPF / CNPJ (Proteção LGPD)</span>
+              <span class="field-val code"><?= htmlspecialchars($maskedDoc ?: 'Não informado') ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Status Atual na Produção</span>
+              <span class="field-val"><?= $osStageBadge ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Prioridade Operacional</span>
+              <span class="field-val"><?= $osPriorityBadge ?></span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Aprovação / Início na Fila</span>
+              <span class="field-val">
+                <?= !empty($sale['sale_date']) ? date('d/m/Y', strtotime($sale['sale_date'])) : '—' ?>
+                <?php if (!empty($osStartDate) && $osStartDate !== ($sale['sale_date'] ?? '')): ?>
+                  <small style="display: block; font-size: 0.74rem; color: #94a3b8; font-weight: 500;">
+                    Fila: <?= date('d/m/Y', strtotime($osStartDate)) ?>
+                  </small>
+                <?php endif; ?>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Previsão / Prazo de Entrega</span>
+              <span class="field-val">
+                <?= !empty($sale['delivery_date']) ? date('d/m/Y', strtotime($sale['delivery_date'])) : 'A combinar' ?>
+                <small style="display: block; font-size: 0.74rem; color: #94a3b8; font-weight: 500;">
+                  Prazo: <?= htmlspecialchars($osDeadlineText) ?>
+                </small>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Condição de Pagamento</span>
+              <span class="field-val">
+                <?= htmlspecialchars($osPaymentMethod) ?>
+                <small style="display: block; font-size: 0.74rem; color: #94a3b8; font-weight: 500;">
+                  Situação: <?= htmlspecialchars($sale['payment_status'] ?: ($osRemaining <= 0.01 ? 'Pago' : 'Pendente')) ?>
+                </small>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Resumo Financeiro da O.S.</span>
+              <span class="field-val" style="color: #34d399; font-size: 1.12rem; font-weight: 900;">
+                R$ <?= number_format($osTotal, 2, ',', '.') ?>
+                <small style="display: block; font-size: 0.73rem; color: <?= $osRemaining > 0.01 ? '#fbbf24' : '#34d399' ?>; font-weight: 700;">
+                  Sinal/Pago: R$ <?= number_format($osPaid, 2, ',', '.') ?> • Saldo: R$ <?= number_format($osRemaining, 2, ',', '.') ?>
+                </small>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Consultor / Autenticação</span>
+              <span class="field-val">
+                <?= htmlspecialchars($authorizer) ?>
+                <?php if (!empty($osSeller) && strcasecmp($osSeller, $authorizer) !== 0): ?>
+                  <small style="display: block; font-size: 0.74rem; color: #94a3b8; font-weight: 500;">
+                    Consultor Comercial: <?= htmlspecialchars($osSeller) ?>
+                  </small>
+                <?php endif; ?>
+              </span>
+            </div>
+
+            <div class="cert-field">
+              <span class="field-lbl">Selo Criptográfico da O.S.</span>
+              <span class="field-val code" style="color: <?= $osAccent ?>;"><?= htmlspecialchars($authHash) ?></span>
+            </div>
+          </div>
+
+          <!-- Relação de Produtos, Medidas e Acabamentos da Ordem de Serviço -->
+          <?php if (!empty($items)): ?>
+            <div class="items-card">
+              <div class="items-card-title" style="color: <?= $osAccent ?>;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m7.5 4.27 9 5.15"/>
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                  <path d="m3.3 7 8.7 5 8.7-5"/>
+                  <path d="M12 22V12"/>
+                </svg>
+                Produtos, Medidas e Acabamentos da Ordem de Serviço (<?= count($items) ?> <?= count($items) === 1 ? 'item' : 'itens' ?>)
+              </div>
+              <?php foreach ($items as $it): ?>
+                <div class="item-row" style="flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 0;">
+                  <div style="display: flex; justify-content: space-between; width: 100%; align-items: center; flex-wrap: wrap; gap: 6px;">
+                    <span class="item-name" style="font-size: 0.95rem;"><?= htmlspecialchars($it['name'] ?? 'Produto / Serviço') ?></span>
+                    <span class="item-qty" style="background: rgba(56, 189, 248, 0.14); color: <?= $osAccent ?>; border-color: rgba(56, 189, 248, 0.3);">
+                      <?= (int)($it['quantity'] ?? 1) ?> <?= ($it['calc_type'] ?? '') === 'm2' ? 'peça(s)' : 'un.' ?>
+                    </span>
+                  </div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; width: 100%; align-items: center;">
+                    <?php if (($it['calc_type'] ?? '') === 'm2' && !empty($it['width']) && !empty($it['height'])): ?>
+                      <span style="color: #38bdf8; background: rgba(56, 189, 248, 0.12); padding: 2px 7px; border-radius: 4px; font-weight: 600;">
+                        📐 <?= htmlspecialchars($it['width']) ?>m × <?= htmlspecialchars($it['height']) ?>m (<?= htmlspecialchars($it['m2'] ?? '') ?> m²)
+                      </span>
+                    <?php endif; ?>
+                    <?php if (!empty($it['finishing'])): ?>
+                      <span style="color: #fbbf24; background: rgba(251, 191, 36, 0.12); padding: 2px 7px; border-radius: 4px; font-weight: 600;">
+                        ✂️ Acabamento: <?= htmlspecialchars($it['finishing']) ?>
+                      </span>
+                    <?php endif; ?>
+                    <?php if (!empty($it['total'])): ?>
+                      <span style="color: #34d399; margin-left: auto; font-weight: 800; font-size: 0.88rem;">
+                        R$ <?= number_format((float)$it['total'], 2, ',', '.') ?>
+                      </span>
+                    <?php endif; ?>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
+          <?php if (!empty($sale['notes']) || !empty($sale['production_notes'])): ?>
+            <div style="margin-bottom: 20px; padding: 12px 14px; background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.12); border-radius: 12px; font-size: 0.85rem; color: #cbd5e1;">
+              <strong style="color: <?= $osAccent ?>;">📝 Observações da Ordem de Serviço:</strong><br>
+              <?php if (!empty($sale['notes'])): ?>
+                <?= nl2br(htmlspecialchars($sale['notes'])) ?>
+              <?php endif; ?>
+              <?php if (!empty($sale['production_notes'])): ?>
+                <?= !empty($sale['notes']) ? '<br>' : '' ?>
+                <?= nl2br(htmlspecialchars($sale['production_notes'])) ?>
+              <?php endif; ?>
+            </div>
+          <?php endif; ?>
+
+          <div class="legal-seal">
+            <span class="seal-icon">⚖️</span>
+            <div class="seal-text">
+              <strong>Validade Jurídica &amp; Certificação Sistêmica:</strong><br>
+              Esta Ordem de Serviço e Protocolo de Execução possui plena eficácia probatória em todo o território nacional, fundamentada na
+              <strong>Lei Federal nº 10.406/2002 (Código Civil Brasileiro)</strong> e na
+              <strong>Lei Federal nº 14.063/2020</strong> (Padrões de Assinaturas Eletrônicas Avançadas).
+            </div>
+          </div>
+        </div>
+      </main>
+
     <?php elseif ($isValid && $rental): ?>
       <!-- Cartão quando o documento é AUTÊNTICO e VÁLIDO (MEGAFILMES) -->
       <main class="cert-card">
@@ -943,7 +1251,7 @@ if ($isValid) {
 
         <div class="cert-body" style="text-align: center;">
           <p style="font-size: 0.9rem; color: #94a3b8; margin-bottom: 16px;">
-            <?php if (stripos($code, 'MP-') !== false || $type === 'quote'): ?>
+            <?php if (!empty($isMegaPrintBrand)): ?>
               Se você está com um documento impresso ou digital da <strong>Mega Print</strong> em mãos, verifique se o QR Code foi lido corretamente ou entre em contato com a nossa administração para suporte.
             <?php else: ?>
               Se você está com um documento impresso ou digital da <strong>MegaFilmes</strong> em mãos, verifique se o QR Code foi lido corretamente ou entre em contato com a nossa administração para suporte.

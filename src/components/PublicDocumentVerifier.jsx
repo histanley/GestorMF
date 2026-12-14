@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, Package, Calendar, User, FileText, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { formatCurrency, formatDateBR } from '../utils/rentalsData';
 
-export default function PublicDocumentVerifier({ code = '' }) {
+export default function PublicDocumentVerifier({ code = '', auth = '' }) {
   const [loading, setLoading] = useState(true);
   const [docData, setDocData] = useState(null);
   const [error, setError] = useState('');
@@ -16,13 +16,14 @@ export default function PublicDocumentVerifier({ code = '' }) {
       }
 
       try {
-        const res = await fetch(`/api/rentals.php?action=verify&code=${encodeURIComponent(code)}`);
+        const authQuery = auth ? `&auth=${encodeURIComponent(auth)}` : '';
+        const res = await fetch(`/api/rentals.php?action=verify&code=${encodeURIComponent(code)}${authQuery}`);
         const json = await res.json();
 
         if (json.success && json.valid && json.document) {
           setDocData(json.document);
         } else {
-          setError(json.message || 'Documento não localizado na base de dados oficial da MegaFilmes.');
+          setError(json.message || 'Documento não localizado na base de dados oficial.');
         }
       } catch (err) {
         console.error('Erro ao verificar documento:', err);
@@ -33,24 +34,32 @@ export default function PublicDocumentVerifier({ code = '' }) {
     };
 
     fetchDoc();
-  }, [code]);
+  }, [code, auth]);
+
+  const isMegaPrintDoc =
+    String(docData?.brand || '').toLowerCase().includes('megaprint') ||
+    /^(MP-|VND-|REL-)/i.test(String(docData?.code || code || ''));
 
   return (
     <div className="public-verifier-page">
       <div className="pv-container">
         
-        {/* Cabeçalho com Logo Oficial do Sistema (Mega Gestão) */}
+        {/* Cabeçalho com Logo Oficial do Sistema */}
         <header className="pv-header">
           <img
-            src="/images/logo-megagestao.png"
-            alt="Mega Gestão"
+            src={isMegaPrintDoc ? '/assets/megaprint-logo-dark.png' : '/images/logo-megagestao.png'}
+            alt={isMegaPrintDoc ? 'Mega Print' : 'Mega Gestão'}
             className="pv-logo"
             onError={(e) => {
               e.currentTarget.onerror = null;
-              e.currentTarget.src = '/logo.png';
+              e.currentTarget.src = isMegaPrintDoc ? '/images/logo-megagestao.png' : '/logo.png';
             }}
           />
-          <span className="pv-brand-tag">Mega Gestão • Certificação Digital de Documentos</span>
+          <span className="pv-brand-tag">
+            {isMegaPrintDoc
+              ? 'Mega Print • Comunicação Visual & Gráfica Rápida'
+              : 'Mega Gestão • Certificação Digital de Documentos'}
+          </span>
         </header>
 
         {loading ? (
@@ -67,7 +76,9 @@ export default function PublicDocumentVerifier({ code = '' }) {
               <span className="pv-badge-pill valid">Verificação Concluída</span>
               <h1 className="pv-title">Documento Autêntico &amp; Válido</h1>
               <p className="pv-subtitle">
-                Registro eletrônico confirmado na base de dados oficial da MegaFilmes Produções Audiovisuais.
+                {isMegaPrintDoc
+                  ? 'Registro eletrônico confirmado na base de dados oficial da Mega Print Comunicação Visual & Gráfica Rápida.'
+                  : 'Registro eletrônico confirmado na base de dados oficial da MegaFilmes Produções Audiovisuais.'}
               </p>
             </div>
 
@@ -207,11 +218,19 @@ export default function PublicDocumentVerifier({ code = '' }) {
         )}
 
         {/* Rodapé */}
-        <footer className="pv-footer">
-          <strong>Mega Filmes e Fotografia (RG DA SILVA - ME)</strong><br />
-          CNPJ: 21.973.641/0001-00 • Alameda dos Tatus, 155 - Dr. Silvio Leite, Boa Vista - RR<br />
-          Sistema de Gestão &amp; Locações GestorMF
-        </footer>
+        {isMegaPrintDoc ? (
+          <footer className="pv-footer">
+            <strong>MEGA PRINT COMUNICAÇÃO VISUAL (S. O. DO NASCIMENTO)</strong><br />
+            CNPJ: 54.901.981/0001-77 • Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR<br />
+            Sistema Integrado de Gestão Empresarial GestorMF
+          </footer>
+        ) : (
+          <footer className="pv-footer">
+            <strong>Mega Filmes e Fotografia (RG DA SILVA - ME)</strong><br />
+            CNPJ: 21.973.641/0001-00 • Alameda dos Tatus, 155 - Dr. Silvio Leite, Boa Vista - RR<br />
+            Sistema de Gestão &amp; Locações GestorMF
+          </footer>
+        )}
 
       </div>
     </div>

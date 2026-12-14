@@ -24,6 +24,7 @@ import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
+import { apiRegisterIssuedDocument } from '../utils/api';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return 'A definir';
@@ -139,6 +140,46 @@ export default function MegaPrintServiceOrderModal({
       .then((url) => setQrCodeDataUrl(url))
       .catch(() => { });
   }, [sale, osHash]);
+
+  // Registra silenciosamente a O.S. emitida no acervo de validação pública (preserva autorizador e selo OS-AUTH-*)
+  useEffect(() => {
+    if (!sale?.code || !osHash) return;
+    apiRegisterIssuedDocument({
+      code: sale.code,
+      docType: 'service_order',
+      brand: isMegaFilmes ? 'megafilmes' : 'megaprint',
+      title: 'Ordem de Serviço & Execução de Produção',
+      holderName: sale.client_name || 'Cliente Comercial',
+      holderRole: sale.seller_name ? `Consultor: ${sale.seller_name}` : 'Ordem de Serviço Oficial',
+      referencePeriod: `Emissão: ${formatDateBR(sale.sale_date)}${
+        sale.delivery_date ? ` • Entrega: ${formatDateBR(sale.delivery_date)}` : ''
+      }`,
+      statusLabel: sale.production_status || 'Aguardando Arte',
+      totalAmount: Number(sale.total) || 0,
+      authorizerName,
+      authorizerRole: `${authorizerRole} • ${brandShort}`,
+      authSignature: osHash,
+      issuedAtLabel: formatDateBR(sale.sale_date),
+      summaryItems: parsedItems.slice(0, 10).map((it, idx) => ({
+        label: `Item ${idx + 1}: ${it.name || 'Item da O.S.'}`,
+        value: `${Number(it.quantity) || 1} un.${it.finishing ? ` • ${it.finishing}` : ''}`,
+      })),
+    }).catch(() => {});
+  }, [
+    sale?.code,
+    sale?.client_name,
+    sale?.seller_name,
+    sale?.sale_date,
+    sale?.delivery_date,
+    sale?.production_status,
+    sale?.total,
+    isMegaFilmes,
+    authorizerName,
+    authorizerRole,
+    brandShort,
+    osHash,
+    parsedItems,
+  ]);
 
   const currentStage = sale.production_status || 'Aguardando Arte';
   const currentStageIdx = Math.max(0, OS_STAGES.indexOf(currentStage));

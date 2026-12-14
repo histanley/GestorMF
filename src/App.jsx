@@ -3618,11 +3618,12 @@ export default function App() {
 
   // Verificação pública de documentos via QR Code (acessível sem necessidade de login)
   const urlParams = new URLSearchParams(window.location.search);
-  const verifyCode = urlParams.get('code') || urlParams.get('verify');
+  const verifyCode = urlParams.get('code') || urlParams.get('verify') || urlParams.get('doc');
+  const verifyAuth = urlParams.get('auth') || urlParams.get('sig') || '';
   const isVerifierRoute = window.location.pathname.includes('/validar') || !!verifyCode;
 
   if (isVerifierRoute && verifyCode) {
-    return <PublicDocumentVerifier code={verifyCode} />;
+    return <PublicDocumentVerifier code={verifyCode} auth={verifyAuth} />;
   }
 
   // Se nenhum usuário estiver logado, exibe a tela de login moderna com autenticação

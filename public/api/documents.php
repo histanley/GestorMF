@@ -62,6 +62,172 @@ function getPortugueseMonthName($monthNum) {
 }
 
 /**
+ * Emula exatamente o algoritmo de hash int32 do JavaScript:
+ *   hash = (hash << 5) - hash + str.charCodeAt(i); hash |= 0;
+ * inclusive para nomes com acentuação (unidades UTF-16).
+ */
+function calculateJs32BitHexHash($str, $prefix = 'OS-AUTH-') {
+    $raw = (string) $str;
+    if (function_exists('mb_convert_encoding')) {
+        $utf16 = mb_convert_encoding($raw, 'UTF-16BE', 'UTF-8');
+        $unpacked = unpack('n*', $utf16);
+        $units = is_array($unpacked) ? array_values($unpacked) : [];
+    } else {
+        $units = array_map('ord', str_split($raw));
+    }
+
+    $hash = 0;
+    foreach ($units as $codeUnit) {
+        $hash = ($hash * 31 + (int) $codeUnit);
+        $hash = ((($hash + 2147483648) % 4294967296) + 4294967296) % 4294967296 - 2147483648;
+    }
+    $absHash = abs((int) $hash);
+    return $prefix . strtoupper(str_pad(dechex($absHash), 8, '0', STR_PAD_LEFT));
+}
+
+/**
+ * Coleta candidatos reais de emissores/autorizadores (usuários e membros) para
+ * reconciliar selos OS-AUTH-* e AUTH-MP-* gerados pelo usuário logado no momento do PDF.
+ */
+function collectSystemAuthorizerCandidates($db, $extraNames = []) {
+    $seen = [];
+    $list = [];
+    $push = function ($name) use (&$seen, &$list) {
+        $clean = trim((string) $name);
+        if ($clean === '') return;
+        $key = mb_strtolower($clean, 'UTF-8');
+        if (isset($seen[$key])) return;
+        $seen[$key] = true;
+        $list[] = $clean;
+    };
+
+    foreach ($extraNames as $n) {
+        $push($n);
+    }
+
+    foreach (['users', 'members'] as $tbl) {
+        try {
+            $st = $db->query("SELECT name FROM {$tbl} WHERE name IS NOT NULL AND name != ''");
+            if ($st) {
+                while ($r = $st->fetch()) {
+                    $push($r['name'] ?? '');
+                }
+            }
+        } catch (Exception $e) {
+            // Tabela opcional
+        }
+    }
+
+    foreach (['Rodrigo Guedes', 'Gestão Mega Print', 'Diretoria MegaFilmes', 'Gestão Oficial'] as $fallback) {
+        $push($fallback);
+    }
+
+    return $list;
+}
+
+/**
+ * Resolve o autorizador e o selo criptográfico (OS-AUTH-XXXXXXXX) de uma Ordem de Serviço.
+ */
+function resolveServiceOrderVerificationMeta($db, $sale, $linkedQuote = null, $authParam = '') {
+    $saleCode = trim((string) ($sale['code'] ?? 'OS'));
+    $totalFixed = number_format((float) ($sale['total'] ?? 0), 2, '.', '');
+    $saleDate = trim((string) ($sale['sale_date'] ?? ''));
+    $cleanAuth = strtoupper(trim((string) $authParam));
+
+    $isMf = strtolower(trim((string) ($sale['company'] ?? ''))) === 'megafilmes'
+        || stripos($saleCode, 'MFV-') === 0
+        || stripos($saleCode, 'MF-') === 0;
+    $defaultAuthorizer = trim((string) ($sale['seller_name'] ?? ''))
+        ?: trim((string) ($linkedQuote['seller_name'] ?? ''))
+        ?: ($isMf ? 'Diretoria MegaFilmes' : 'Gestão Mega Print');
+
+    // 1. Verifica se há registro explícito em issued_documents para esta O.S.
+    try {
+        ensureIssuedDocumentsTable($db);
+        $stIssued = $db->prepare("SELECT authorizer_name, authorizer_role, auth_signature FROM issued_documents WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) LIMIT 1");
+        $stIssued->execute([$saleCode]);
+        $issRow = $stIssued->fetch();
+        if ($issRow && !empty($issRow['auth_signature'])) {
+            $storedSig = strtoupper(trim((string) $issRow['auth_signature']));
+            if ($cleanAuth === '' || $cleanAuth === $storedSig) {
+                return [
+                    'authorizer' => !empty($issRow['authorizer_name']) ? $issRow['authorizer_name'] : $defaultAuthorizer,
+                    'authorizer_role' => $issRow['authorizer_role'] ?? '',
+                    'auth_hash' => $storedSig,
+                ];
+            }
+        }
+    } catch (Exception $e) {
+    }
+
+    // 2. Reconciliação criptográfica determinística com o selo impresso no QR Code (OS-AUTH-XXXXXXXX)
+    if ($cleanAuth !== '' && preg_match('/^OS-AUTH-[0-9A-F]{8}$/', $cleanAuth)) {
+        $candidates = collectSystemAuthorizerCandidates($db, [
+            $sale['seller_name'] ?? '',
+            $linkedQuote['seller_name'] ?? '',
+            $defaultAuthorizer,
+        ]);
+        foreach ($candidates as $cand) {
+            $computed = calculateJs32BitHexHash("OS-{$saleCode}-{$totalFixed}-{$saleDate}-{$cand}", 'OS-AUTH-');
+            if ($computed === $cleanAuth) {
+                return [
+                    'authorizer' => $cand,
+                    'authorizer_role' => '',
+                    'auth_hash' => $cleanAuth,
+                ];
+            }
+        }
+        return [
+            'authorizer' => $defaultAuthorizer,
+            'authorizer_role' => '',
+            'auth_hash' => $cleanAuth,
+        ];
+    }
+
+    return [
+        'authorizer' => $defaultAuthorizer,
+        'authorizer_role' => '',
+        'auth_hash' => calculateJs32BitHexHash("OS-{$saleCode}-{$totalFixed}-{$saleDate}-{$defaultAuthorizer}", 'OS-AUTH-'),
+    ];
+}
+
+/**
+ * Resolve o autorizador e o selo criptográfico (AUTH-MP-XXXXXXXX) de um Orçamento / Proposta Comercial.
+ */
+function resolveQuoteVerificationMeta($db, $quote, $authParam = '') {
+    $quoteCode = trim((string) ($quote['code'] ?? 'MP'));
+    $totalFixed = number_format((float) ($quote['total'] ?? 0), 2, '.', '');
+    $issueDate = trim((string) ($quote['issue_date'] ?? ''));
+    $cleanAuth = strtoupper(trim((string) $authParam));
+    $defaultAuthorizer = trim((string) ($quote['seller_name'] ?? '')) ?: 'Rodrigo Guedes';
+
+    if ($cleanAuth !== '' && preg_match('/^AUTH-MP-[0-9A-F]{8}$/', $cleanAuth)) {
+        $candidates = collectSystemAuthorizerCandidates($db, [
+            $quote['seller_name'] ?? '',
+            'Rodrigo Guedes',
+        ]);
+        foreach ($candidates as $cand) {
+            $computed = calculateJs32BitHexHash("{$quoteCode}-{$totalFixed}-{$issueDate}-{$cand}", 'AUTH-MP-');
+            if ($computed === $cleanAuth) {
+                return [
+                    'authorizer' => $cand,
+                    'auth_hash' => $cleanAuth,
+                ];
+            }
+        }
+        return [
+            'authorizer' => $defaultAuthorizer,
+            'auth_hash' => $cleanAuth,
+        ];
+    }
+
+    return [
+        'authorizer' => $defaultAuthorizer,
+        'auth_hash' => calculateJs32BitHexHash("{$quoteCode}-{$totalFixed}-{$issueDate}-{$defaultAuthorizer}", 'AUTH-MP-'),
+    ];
+}
+
+/**
  * Registra ou atualiza (idempotente por `code`) um documento oficial emitido pelo sistema.
  */
 function registerIssuedDocumentRecord($db, $user, $input) {
@@ -377,6 +543,90 @@ function resolveIssuedDocumentForVerification($db, $code, $authParam = '') {
         ];
     }
 
+    // 4. Fallback inteligente: Ordem de Serviço / Venda em Produção (megaprint_sales: VND-*, MFV-*)
+    try {
+        $stmtSale = $db->prepare("
+            SELECT *
+            FROM megaprint_sales
+            WHERE UPPER(TRIM(code)) = ?
+               OR UPPER(TRIM(id)) = ?
+               OR UPPER(TRIM(quote_id)) = ?
+            LIMIT 1
+        ");
+        $stmtSale->execute([$cleanCode, $cleanCode, $cleanCode]);
+        $saleRow = $stmtSale->fetch();
+
+        if ($saleRow) {
+            $linkedQuote = null;
+            if (!empty($saleRow['quote_id'])) {
+                try {
+                    $stLq = $db->prepare("SELECT * FROM megaprint_quotes WHERE id = ? OR code = ? LIMIT 1");
+                    $stLq->execute([$saleRow['quote_id'], $saleRow['quote_id']]);
+                    $linkedQuote = $stLq->fetch() ?: null;
+                } catch (Exception $e) {
+                }
+            }
+
+            $saleCode = $saleRow['code'] ?: $cleanCode;
+            $isMfSale = strtolower(trim((string) ($saleRow['company'] ?? ''))) === 'megafilmes'
+                || stripos($saleCode, 'MFV-') === 0;
+            $meta = resolveServiceOrderVerificationMeta($db, $saleRow, $linkedQuote, $cleanAuth);
+
+            $rawItems = !empty($saleRow['items_json']) ? json_decode($saleRow['items_json'], true) : [];
+            $parsedItems = is_array($rawItems) ? $rawItems : [];
+
+            $prodStatus = $saleRow['production_status'] ?: 'Aguardando Arte';
+            $prioRaw = strtolower(trim((string) ($saleRow['production_priority'] ?? 'normal')));
+            $prioLabel = $prioRaw === 'urgent' ? 'Urgente' : ($prioRaw === 'high' ? 'Alta Prioridade' : 'Normal');
+
+            $summary = [
+                ['label' => 'Cliente / Solicitante', 'value' => $saleRow['client_name'] ?: 'Cliente Comercial'],
+                ['label' => 'Estágio na Produção', 'value' => $prodStatus . ' (' . $prioLabel . ')'],
+            ];
+            if (!empty($linkedQuote['code'])) {
+                $summary[] = ['label' => 'Orçamento de Origem', 'value' => '#' . $linkedQuote['code']];
+            }
+            if (!empty($saleRow['delivery_date'])) {
+                $summary[] = ['label' => 'Previsão de Entrega', 'value' => date('d/m/Y', strtotime($saleRow['delivery_date']))];
+            }
+            foreach (array_slice($parsedItems, 0, 10) as $idx => $it) {
+                $itName = trim((string) ($it['name'] ?? 'Item da O.S.'));
+                $itQty = (int) ($it['quantity'] ?? 1);
+                $itFin = !empty($it['finishing']) ? (' • ' . $it['finishing']) : '';
+                $summary[] = [
+                    'label' => 'Item ' . ($idx + 1) . ': ' . $itName,
+                    'value' => $itQty . ' un.' . $itFin,
+                ];
+            }
+
+            $saleDateFormatted = !empty($saleRow['sale_date'])
+                ? date('d/m/Y', strtotime($saleRow['sale_date']))
+                : date('d/m/Y');
+
+            return [
+                'id' => 'sale-' . $saleRow['id'],
+                'code' => $saleCode,
+                'doc_type' => 'service_order',
+                'brand' => $isMfSale ? 'megafilmes' : 'megaprint',
+                'title' => 'Ordem de Serviço & Execução de Produção',
+                'holder_name' => $saleRow['client_name'] ?: 'Cliente Comercial',
+                'holder_role' => !empty($saleRow['seller_name']) ? ('Consultor: ' . $saleRow['seller_name']) : 'Ordem de Serviço Oficial',
+                'reference_period' => 'Emissão: ' . $saleDateFormatted . (!empty($saleRow['delivery_date']) ? (' • Entrega: ' . date('d/m/Y', strtotime($saleRow['delivery_date']))) : ''),
+                'status_label' => $prodStatus,
+                'total_amount' => isset($saleRow['total']) ? (float) $saleRow['total'] : null,
+                'authorizer_name' => $meta['authorizer'],
+                'authorizer_role' => $meta['authorizer_role'] ?: ($isMfSale ? 'Direção Comercial • MegaFilmes' : 'Direção Comercial & Produção • Mega Print'),
+                'auth_signature' => $meta['auth_hash'],
+                'issued_at_label' => $saleDateFormatted,
+                'created_at' => $saleRow['created_at'] ?? null,
+                'summary' => $summary,
+                'is_legacy_verified' => false,
+            ];
+        }
+    } catch (Exception $e) {
+        // Tabela megaprint_sales pode ainda não estar inicializada
+    }
+
     return null;
 }
 
@@ -396,7 +646,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === 'documents.php') {
     }
 
     if ($method === 'GET' && $action === 'verify') {
-        $code = trim($_GET['code'] ?? $_GET['auth'] ?? '');
+        $code = trim($_GET['code'] ?? $_GET['doc'] ?? $_GET['auth'] ?? '');
         $authParam = trim($_GET['auth'] ?? $_GET['sig'] ?? '');
         $doc = resolveIssuedDocumentForVerification($db, $code, $authParam);
 
