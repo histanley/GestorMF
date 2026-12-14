@@ -2611,13 +2611,13 @@ export default function MissionModal({
                         </p>
                       </div>
                     </div>
-                    <label className="mm-toggle-switch" title="Ativar / Desativar Totem Fotográfico nesta missão">
+                    <label className="mm-rec-switch-wrapper" title="Ativar / Desativar Totem Fotográfico nesta missão">
                       <input
                         type="checkbox"
                         checked={includeTotemInMission}
                         onChange={(e) => handleToggleIncludeTotemInMission(e.target.checked)}
                       />
-                      <span className="mm-toggle-slider" />
+                      <span className="mm-rec-switch-slider"></span>
                     </label>
                   </div>
 
