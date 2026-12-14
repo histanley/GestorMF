@@ -389,9 +389,9 @@ body.light-theme .mega-setup-banner,
   border-color: #f59e0b;
 }
 
-/* Balão especial de Hidratação da Mega */
+/* Balão especial de Pausa Ativa (Alongar + Água / Café) da Mega */
 .mega-tooltip.is-hydration {
-  max-width: 262px;
+  max-width: 288px;
   pointer-events: auto !important;
   background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 55%, #06b6d4 100%);
   border: 1px solid rgba(186, 230, 253, 0.55);

@@ -16,31 +16,40 @@ function pickHydrationMessage(name) {
   const hour = new Date().getHours();
 
   const pool = [
-    { expr: 'love', text: `💧 ${who}, pausa rápida para um copo d'água? Seu corpo e sua mente agradecem!` },
-    { expr: 'idea', text: `💧 Lembrete amigo da Mega: que tal tomar um gole d'água agora, ${who}?` },
-    { expr: 'cheer', text: `💧 Hidratação em dia rende mais! Aproveita 10 segundinhos pra beber água, ${who}!` },
+    {
+      expr: 'love',
+      text: `☕💧 ${who}, que tal levantar-se um pouco, esticar o corpo e beber um pouco de água ou café?`,
+    },
+    {
+      expr: 'idea',
+      text: `💧☕ Lembrete amigo da Mega: levante-se um pouquinho e aproveite para beber um pouco de água ou café, ${who}!`,
+    },
+    {
+      expr: 'cheer',
+      text: `☕💧 Pausa saudável, ${who}! Levante-se um instante para movimentar as pernas e tomar uma água ou um cafezinho!`,
+    },
   ];
 
   if (hour >= 6 && hour < 12) {
     pool.push({
       expr: 'hello',
-      text: `💧 Bom ritmo de manhã, ${who}! Já tomou sua água dessa hora?`,
+      text: `☕💧 Bom ritmo de manhã, ${who}! Levante-se um pouco para alongar e beber um pouco de água ou um café fresquinho!`,
     });
   } else if (hour >= 12 && hour < 18) {
     pool.push(
       {
         expr: 'love',
-        text: `💧 Tarde quente pede hidratação, ${who}! Dá uma paradinha rápida pra beber água!`,
+        text: `💧☕ ${who}, hora de renovar o foco! Levante-se um pouco, respire e beba um pouco de água ou café!`,
       },
       {
         expr: 'idea',
-        text: `💧 ${who}, já faz um tempinho desde o último copo d'água. Bora hidratar?`,
+        text: `☕💧 Pausa rápida da tarde, ${who}: levante-se um pouquinho da cadeira e tome uma água gelada ou um cafezinho!`,
       }
     );
   } else {
     pool.push({
       expr: 'love',
-      text: `💧 Firme no turno, ${who}! Toma um gole d'água pra manter a disposição.`,
+      text: `💧☕ Firme no turno, ${who}! Levante-se um pouquinho para aliviar a postura e beber um pouco de água ou café.`,
     });
   }
 
@@ -309,8 +318,8 @@ export default function MegaAssistant({
   const handleAcknowledgeHydration = useCallback(() => {
     recordHydrationTimestamp();
     const praise = userName
-      ? `Boa, ${userName}! Hidratação em dia! 💙`
-      : 'Boa! Hidratação em dia! 💙';
+      ? `Boa, ${userName}! Pausa feita e energia renovada! 💙`
+      : 'Boa! Pausa feita e energia renovada! 💙';
     showExpression('cheer', 3800, praise, 'hydration-ack');
   }, [recordHydrationTimestamp, showExpression, userName]);
 
@@ -524,7 +533,7 @@ export default function MegaAssistant({
                 className="mega-hydration-ok-btn"
                 onClick={handleAcknowledgeHydration}
               >
-                💧 Já bebi!
+                ☕💧 Pausa feita!
               </button>
               <button
                 type="button"

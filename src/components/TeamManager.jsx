@@ -1423,41 +1423,42 @@ export default function TeamManager({
                   </div>
                 </div>
 
-                {/* Banner de Missão Ativa / Em Preparo */}
-                {isOccupied && (
-                  <div
-                    className={`active-mission-banner ${
-                      isPreparo ? 'prep-mission-banner' : 'exec-mission-banner'
-                    }`}
-                  >
-                    <div className="amb-top-row">
-                      <span className="amb-phase-chip">
-                        <Route size={12} />
-                        <span>{isPreparo ? 'Em Preparo · 1h antes' : 'Em Execução'}</span>
-                      </span>
-                      {activeMission.departureTime && (
-                        <span className="amb-time-chip">Saída {activeMission.departureTime}</span>
-                      )}
-                    </div>
-                    <div className="amb-title" title={activeMission.description}>
-                      {activeMission.description}
-                    </div>
-                    <div className="amb-meta">
-                      <span>{activeMission.locationName || activeMission.address || 'Local definido'}</span>
-                      {(activeMission.driverId === m.id ||
-                        activeMission.driverName?.toLowerCase() === m.name.toLowerCase()) && (
-                        <span className="amb-driver-chip">🛞 Motorista</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Contato */}
-                <div className="member-body">
+                {/* Área Inferior do Card: Contato + Missão Ativa Centralizada na Parte de Baixo */}
+                <div className="team-card-lower-slot">
                   {m.phone && (
-                    <div className="member-contact-item">
-                      <Phone size={13} />
-                      <span>{m.phone}</span>
+                    <div className="member-body">
+                      <div className="member-contact-item">
+                        <Phone size={13} />
+                        <span>{m.phone}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {isOccupied && (
+                    <div
+                      className={`active-mission-banner is-bottom-centered ${
+                        isPreparo ? 'prep-mission-banner' : 'exec-mission-banner'
+                      }`}
+                    >
+                      <div className="amb-top-row">
+                        <span className="amb-phase-chip">
+                          <Route size={12} />
+                          <span>{isPreparo ? 'Em Preparo · 1h antes' : 'Em Execução'}</span>
+                        </span>
+                        {activeMission.departureTime && (
+                          <span className="amb-time-chip">Saída {activeMission.departureTime}</span>
+                        )}
+                      </div>
+                      <div className="amb-title" title={activeMission.description}>
+                        {activeMission.description}
+                      </div>
+                      <div className="amb-meta">
+                        <span>{activeMission.locationName || activeMission.address || 'Local definido'}</span>
+                        {(activeMission.driverId === m.id ||
+                          activeMission.driverName?.toLowerCase() === m.name.toLowerCase()) && (
+                          <span className="amb-driver-chip">🛞 Motorista</span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

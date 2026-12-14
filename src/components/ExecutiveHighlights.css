@@ -5411,3 +5411,61 @@ body.light-theme .cs-upc-gamification .cs-upc-timeline-current-chip,
   color: color-mix(in srgb, var(--tier-accent) 85%, #0f172a) !important;
   background: color-mix(in srgb, var(--tier-accent) 14%, #ffffff) !important;
 }
+
+/* ============================================================================
+ * CARDS DE EQUIPE: MISSÃO ATIVA CENTRALIZADA NA PARTE INFERIOR DO CARD
+ * ============================================================================ */
+.team-cards-grid .team-card .team-card-lower-slot {
+  margin-top: auto !important;
+  padding-top: 12px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.team-cards-grid .team-card .team-card-lower-slot .member-body {
+  margin-top: 0 !important;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.team-card .active-mission-banner.is-bottom-centered {
+  margin-top: 0 !important;
+  margin-bottom: 2px !important;
+  align-items: center !important;
+  text-align: center !important;
+}
+
+.team-card .active-mission-banner.is-bottom-centered .amb-top-row {
+  justify-content: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap;
+}
+
+.team-card .active-mission-banner.is-bottom-centered .amb-title {
+  text-align: center !important;
+}
+
+.team-card .active-mission-banner.is-bottom-centered .amb-meta {
+  justify-content: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap;
+}
+
+/* ============================================================================
+ * MENU DA CENTRAL COMERCIAL ACIMA DOS CARDS KPI
+ * ============================================================================ */
+.mp-nav-toolbar.mp-nav-toolbar-above-kpis {
+  position: relative;
+  z-index: 40;
+  margin-top: -2px;
+  padding-bottom: 10px;
+}
+
+.mp-nav-toolbar.mp-nav-toolbar-above-kpis .mp-products-submenu {
+  z-index: 60;
+}

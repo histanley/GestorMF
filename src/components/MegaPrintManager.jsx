@@ -2154,6 +2154,247 @@ export default function MegaPrintManager({
         </div>
       </div>
 
+      {/* NAVEGAÇÃO ENTRE SUB-ABAS ACIMA DOS CARDS KPI (VISÍVEL QUANDO NÃO ESTÁ INTEGRADA AO TOPO DO COLABORADOR) */}
+      {!hideSubNavTabs && (
+        <div className="mp-nav-toolbar mp-nav-toolbar-above-kpis">
+          <div className="mp-nav-tabs">
+            <button
+              type="button"
+              className={`mp-nav-tab ${activeSubTab === 'queue' ? 'is-active' : ''}`}
+              onClick={() => setActiveSubTab('queue')}
+            >
+              <Flame size={15} className="text-orange" />
+              <span>Fila de Produção</span>
+              <span className={`mp-tab-pill ${queueStats.urgentCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
+                {queueStats.activeInQueue}
+              </span>
+            </button>
+
+            {isManagerOrAdmin && (
+              <>
+                <button
+                  type="button"
+                  className={`mp-nav-tab ${activeSubTab === 'quotes' ? 'is-active' : ''}`}
+                  onClick={() => setActiveSubTab('quotes')}
+                >
+                  <FileText size={15} />
+                  <span>Orçamentos</span>
+                  <span className="mp-tab-pill">{quotes.length}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`mp-nav-tab ${activeSubTab === 'sales' ? 'is-active' : ''}`}
+                  onClick={() => setActiveSubTab('sales')}
+                >
+                  <ShoppingBag size={15} />
+                  <span>Vendas &amp; Produção</span>
+                  <span className="mp-tab-pill">{sales.length}</span>
+                </button>
+              </>
+            )}
+
+            <div className="mp-products-dropdown-wrap" style={{ position: 'relative' }} ref={productsMenuRef}>
+              <button
+                type="button"
+                className={`mp-nav-tab ${activeSubTab === 'items' || activeSubTab === 'stock' || activeSubTab === 'restock' ? 'is-active' : ''}`}
+                onClick={() => setIsProductsMenuOpen((v) => !v)}
+              >
+                <Layers size={15} />
+                <span>
+                  {activeSubTab === 'stock'
+                    ? 'Produtos • Almoxarifado'
+                    : activeSubTab === 'restock'
+                      ? 'Produtos • Reposição'
+                      : 'Produtos & Serviços'}
+                </span>
+                <span className={`mp-tab-pill ${lowStockCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
+                  {lowStockCount > 0 ? `🚨 ${lowStockCount}` : items.length}
+                </span>
+                <ChevronDown size={13} style={{ marginLeft: 2, opacity: 0.75 }} />
+              </button>
+
+              {isProductsMenuOpen && (
+                <div className="mp-products-submenu">
+                  <button
+                    type="button"
+                    className={`mp-psub-item ${activeSubTab === 'items' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveSubTab('items');
+                      setIsProductsMenuOpen(false);
+                    }}
+                  >
+                    <Layers size={15} className="text-blue" />
+                    <div>
+                      <strong>Catálogo de Produtos &amp; Serviços</strong>
+                      <small>Tabela comercial, preços m²/un e vínculos ({items.length})</small>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mp-psub-item ${activeSubTab === 'stock' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveSubTab('stock');
+                      setIsProductsMenuOpen(false);
+                    }}
+                  >
+                    <Package size={15} className="text-orange" />
+                    <div>
+                      <strong>Almoxarifado &amp; Estoque</strong>
+                      <small>Insumos, canecas, lonas, entradas e estoque mínimo ({stock.length})</small>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mp-psub-item ${activeSubTab === 'restock' ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveSubTab('restock');
+                      setIsProductsMenuOpen(false);
+                    }}
+                  >
+                    <AlertTriangle size={15} style={{ color: lowStockCount > 0 ? '#f87171' : '#34d399', flexShrink: 0 }} />
+                    <div>
+                      <strong>Alertas &amp; Lista de Reposição</strong>
+                      <small>
+                        {lowStockCount > 0
+                          ? `${lowStockCount} insumo(s) abaixo do mínimo p/ comprar`
+                          : 'Lista de compras, prevenção e estoque 100% em dia'}
+                      </small>
+                    </div>
+                    {lowStockCount > 0 ? (
+                      <span className="mp-psub-alert-badge">🚨 {lowStockCount}</span>
+                    ) : (
+                      <span className="mp-psub-ok-badge">Em dia</span>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {isManagerOrAdmin && (
+              <>
+                <button
+                  type="button"
+                  className={`mp-nav-tab ${activeSubTab === 'clients' ? 'is-active' : ''}`}
+                  onClick={() => setActiveSubTab('clients')}
+                >
+                  <User size={15} />
+                  <span>Clientes</span>
+                  <span className="mp-tab-pill">{clients.length}</span>
+                </button>
+
+                {canViewReports && (
+                  <button
+                    type="button"
+                    className={`mp-nav-tab mp-nav-tab-reports ${activeSubTab === 'reports' ? 'is-active' : ''}`}
+                    onClick={() => setActiveSubTab('reports')}
+                    title="Relatórios Gerenciais, Gráficos, Fluxo de Caixa, Conciliação e DRE"
+                  >
+                    <BarChart3 size={15} />
+                    <span>Relatórios</span>
+                    <span className="mp-tab-pill mp-tab-pill-bi">BI</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
+          {activeSubTab === 'queue' && (
+            <div className="mp-view-toggles">
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'kanban' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('kanban')}
+                title="Quadro Kanban por Estágios"
+              >
+                <Kanban size={13} />
+                <span>Kanban</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('cards')}
+                title="Fila Detalhada em Cards com Barra"
+              >
+                <LayoutGrid size={13} />
+                <span>Cards</span>
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${queueViewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setQueueViewMode('table')}
+                title="Tabela Operacional Compacta"
+              >
+                <List size={13} />
+                <span>Tabela</span>
+              </button>
+              {queueViewMode !== 'table' && (
+                <button
+                  type="button"
+                  className={`mp-view-btn mp-view-btn-collapse ${areAllVisibleQueueCardsCollapsed ? 'is-collapsed-active' : ''}`}
+                  onClick={handleToggleAllQueueCollapsed}
+                  title={
+                    areAllVisibleQueueCardsCollapsed
+                      ? 'Expandir os detalhes de todos os cards da Fila de Produção'
+                      : 'Recolher os detalhes de todos os cards da Fila de Produção'
+                  }
+                >
+                  {areAllVisibleQueueCardsCollapsed ? <ChevronsUpDown size={13} /> : <ChevronsDownUp size={13} />}
+                  <span>{areAllVisibleQueueCardsCollapsed ? 'Expandir Todos' : 'Recolher Todos'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="mp-view-btn mp-view-btn-tv"
+                onClick={handleOpenTvDashboard}
+                title={
+                  isMegaFilmes
+                    ? 'Abrir Painel TV de Serviços da MegaFilmes em nova aba do navegador'
+                    : 'Abrir Painel TV da Fila de Produção em nova aba do navegador'
+                }
+              >
+                <Tv size={13} />
+                <span>Abrir Modo TV</span>
+                <ExternalLink size={11} />
+              </button>
+            </div>
+          )}
+
+          {/* CONTROLES DE VISUALIZAÇÃO (TABELA, CARDS, LISTA) - APENAS NA ABA ORÇAMENTOS */}
+          {activeSubTab === 'quotes' && isManagerOrAdmin && (
+            <div className="mp-view-toggles">
+              <button
+                type="button"
+                className={`mp-view-btn ${viewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setViewMode('table')}
+                title="Visualização em Tabela"
+              >
+                Tabela
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => setViewMode('cards')}
+                title="Visualização em Cards"
+              >
+                Card
+              </button>
+              <button
+                type="button"
+                className={`mp-view-btn ${viewMode === 'list' ? 'active' : ''}`}
+                onClick={() => setViewMode('list')}
+                title="Visualização em Lista Agrupada"
+              >
+                Lista
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* KPI STATS CARDS (Dinâmicos: Fila de Produção ou Gestão Comercial; ocultos em Relatórios BI, Catálogo, Almoxarifado e Reposição para manter o submenu sempre fixo no topo) */}
       {activeSubTab === 'reports' || activeSubTab === 'items' || activeSubTab === 'stock' || activeSubTab === 'restock' || activeSubTab === 'warehouse' ? null : activeSubTab === 'queue' ? (
         <div className="mp-kpi-grid mp-kpi-grid-5 mp-kpi-grid-hero">
@@ -2312,156 +2553,9 @@ export default function MegaPrintManager({
         </div>
       )}
 
-      {/* NAVEGAÇÃO ENTRE SUB-ABAS (OCULTA QUANDO JÁ INTEGRADA AO MENU PRINCIPAL DO COLABORADOR) */}
-      {(!hideSubNavTabs || activeSubTab === 'queue' || (activeSubTab === 'quotes' && isManagerOrAdmin)) && (
-        <div className={`mp-nav-toolbar ${hideSubNavTabs ? 'mp-nav-toolbar-toggles-only' : ''}`}>
-          {!hideSubNavTabs && (
-            <div className="mp-nav-tabs">
-              <button
-                type="button"
-                className={`mp-nav-tab ${activeSubTab === 'queue' ? 'is-active' : ''}`}
-                onClick={() => setActiveSubTab('queue')}
-              >
-                <Flame size={15} className="text-orange" />
-                <span>Fila de Produção</span>
-                <span className={`mp-tab-pill ${queueStats.urgentCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
-                  {queueStats.activeInQueue}
-                </span>
-              </button>
-
-              {isManagerOrAdmin && (
-                <>
-                  <button
-                    type="button"
-                    className={`mp-nav-tab ${activeSubTab === 'quotes' ? 'is-active' : ''}`}
-                    onClick={() => setActiveSubTab('quotes')}
-                  >
-                    <FileText size={15} />
-                    <span>Orçamentos</span>
-                    <span className="mp-tab-pill">{quotes.length}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`mp-nav-tab ${activeSubTab === 'sales' ? 'is-active' : ''}`}
-                    onClick={() => setActiveSubTab('sales')}
-                  >
-                    <ShoppingBag size={15} />
-                    <span>Vendas &amp; Produção</span>
-                    <span className="mp-tab-pill">{sales.length}</span>
-                  </button>
-                </>
-              )}
-
-              <div className="mp-products-dropdown-wrap" style={{ position: 'relative' }} ref={productsMenuRef}>
-                <button
-                  type="button"
-                  className={`mp-nav-tab ${activeSubTab === 'items' || activeSubTab === 'stock' || activeSubTab === 'restock' ? 'is-active' : ''}`}
-                  onClick={() => setIsProductsMenuOpen((v) => !v)}
-                >
-                  <Layers size={15} />
-                  <span>
-                    {activeSubTab === 'stock'
-                      ? 'Produtos • Almoxarifado'
-                      : activeSubTab === 'restock'
-                        ? 'Produtos • Reposição'
-                        : 'Produtos & Serviços'}
-                  </span>
-                  <span className={`mp-tab-pill ${lowStockCount > 0 ? 'mp-tab-pill-urgent' : ''}`}>
-                    {lowStockCount > 0 ? `🚨 ${lowStockCount}` : items.length}
-                  </span>
-                  <ChevronDown size={13} style={{ marginLeft: 2, opacity: 0.75 }} />
-                </button>
-
-                {isProductsMenuOpen && (
-                  <div className="mp-products-submenu">
-                    <button
-                      type="button"
-                      className={`mp-psub-item ${activeSubTab === 'items' ? 'active' : ''}`}
-                      onClick={() => {
-                        setActiveSubTab('items');
-                        setIsProductsMenuOpen(false);
-                      }}
-                    >
-                      <Layers size={15} className="text-blue" />
-                      <div>
-                        <strong>Catálogo de Produtos &amp; Serviços</strong>
-                        <small>Tabela comercial, preços m²/un e vínculos ({items.length})</small>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`mp-psub-item ${activeSubTab === 'stock' ? 'active' : ''}`}
-                      onClick={() => {
-                        setActiveSubTab('stock');
-                        setIsProductsMenuOpen(false);
-                      }}
-                    >
-                      <Package size={15} className="text-orange" />
-                      <div>
-                        <strong>Almoxarifado &amp; Estoque</strong>
-                        <small>Insumos, canecas, lonas, entradas e estoque mínimo ({stock.length})</small>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`mp-psub-item ${activeSubTab === 'restock' ? 'active' : ''}`}
-                      onClick={() => {
-                        setActiveSubTab('restock');
-                        setIsProductsMenuOpen(false);
-                      }}
-                    >
-                      <AlertTriangle size={15} style={{ color: lowStockCount > 0 ? '#f87171' : '#34d399', flexShrink: 0 }} />
-                      <div>
-                        <strong>Alertas &amp; Lista de Reposição</strong>
-                        <small>
-                          {lowStockCount > 0
-                            ? `${lowStockCount} insumo(s) abaixo do mínimo p/ comprar`
-                            : 'Lista de compras, prevenção e estoque 100% em dia'}
-                        </small>
-                      </div>
-                      {lowStockCount > 0 ? (
-                        <span className="mp-psub-alert-badge">🚨 {lowStockCount}</span>
-                      ) : (
-                        <span className="mp-psub-ok-badge">Em dia</span>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {isManagerOrAdmin && (
-                <>
-                  <button
-                    type="button"
-                    className={`mp-nav-tab ${activeSubTab === 'clients' ? 'is-active' : ''}`}
-                    onClick={() => setActiveSubTab('clients')}
-                  >
-                    <User size={15} />
-                    <span>Clientes</span>
-                    <span className="mp-tab-pill">{clients.length}</span>
-                  </button>
-
-                  {canViewReports && (
-                    <button
-                      type="button"
-                      className={`mp-nav-tab mp-nav-tab-reports ${activeSubTab === 'reports' ? 'is-active' : ''}`}
-                      onClick={() => setActiveSubTab('reports')}
-                      title="Relatórios Gerenciais, Gráficos, Fluxo de Caixa, Conciliação e DRE"
-                    >
-                      <BarChart3 size={15} />
-                      <span>Relatórios</span>
-                      <span className="mp-tab-pill mp-tab-pill-bi">BI</span>
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-
-          {/* CONTROLES DE VISUALIZAÇÃO DA FILA DE PRODUÇÃO */}
+      {/* CONTROLES DE VISUALIZAÇÃO QUANDO O MENU DE SUB-ABAS JÁ ESTÁ NO TOPO (COLABORADOR MEGA PRINT) */}
+      {hideSubNavTabs && (activeSubTab === 'queue' || (activeSubTab === 'quotes' && isManagerOrAdmin)) && (
+        <div className="mp-nav-toolbar mp-nav-toolbar-toggles-only">
           {activeSubTab === 'queue' && (
             <div className="mp-view-toggles">
               <button
@@ -2523,7 +2617,6 @@ export default function MegaPrintManager({
             </div>
           )}
 
-          {/* CONTROLES DE VISUALIZAÇÃO (TABELA, CARDS, LISTA) - APENAS NA ABA ORÇAMENTOS */}
           {activeSubTab === 'quotes' && isManagerOrAdmin && (
             <div className="mp-view-toggles">
               <button
