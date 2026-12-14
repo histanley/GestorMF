@@ -8,6 +8,7 @@ import { Preferences } from '@capacitor/preferences';
 import { App } from '@capacitor/app';
 
 let bgTrackingActive = false;
+let bgNativeDeliveryConfigured = false;
 
 const OFFLINE_GPS_QUEUE_KEY = 'gestormf_native_offline_gps_v1';
 const MAX_QUEUE_SIZE = 500; // Proteção contra consumo excessivo de armazenamento
@@ -56,19 +57,40 @@ export function initNativeLifecycleListeners(onResumeCallback) {
 }
 
 /**
- * Solicita permissões de localização (com suporte nativo no Android e iOS)
+ * Solicita permissões de localização (com suporte nativo no Android e iOS,
+ * incluindo permissão de segundo plano "Permitir o tempo todo" e notificação do serviço)
  */
-export async function requestLocationPermissions() {
+export async function requestLocationPermissions({ includeBackground = false } = {}) {
   if (isNativeApp()) {
+    let grantedForeground = false;
     try {
-      const status = await Geolocation.requestPermissions({
-        permissions: ['location']
-      });
-      return status.location === 'granted';
+      const current = await Geolocation.checkPermissions();
+      if (current?.location === 'granted' || current?.coarseLocation === 'granted') {
+        grantedForeground = true;
+      } else {
+        const status = await Geolocation.requestPermissions({
+          permissions: ['location']
+        });
+        grantedForeground = status?.location === 'granted' || status?.coarseLocation === 'granted';
+      }
     } catch (e) {
       console.warn('[NativeBridge] Erro ao solicitar permissões nativas:', e);
-      return false;
     }
+
+    if (includeBackground) {
+      try {
+        const bgStatus = await BackgroundGeolocation.requestPermissions({
+          permissions: ['location', 'backgroundLocation', 'notification']
+        });
+        if (bgStatus?.location === 'granted') {
+          grantedForeground = true;
+        }
+      } catch (e) {
+        // Alguns aparelhos ou versões tratam backgroundLocation apenas na tela do sistema
+      }
+    }
+
+    return grantedForeground;
   }
 
   // Fallback para Web / PC
@@ -82,62 +104,82 @@ export async function requestLocationPermissions() {
 }
 
 /**
- * Obtém a posição atual do sensor de satélite GPS com alta precisão
+ * Obtém a posição atual do sensor GPS com alta precisão e fallback automático
+ * para triangulação Wi-Fi / Torres Celulares em ambientes internos (galpão, igreja, auditório, estúdio).
  */
 export async function getNativePosition(options = {}) {
   const capturedAt = new Date().toISOString();
-  const maxAge = options?.fresh ? 0 : (options?.maximumAge ?? 3000);
+  const maxAge = options?.fresh ? 0 : (options?.maximumAge ?? 5000);
   const timeoutMs = options?.timeout ?? 12000;
+  const highAccTimeout = Math.min(timeoutMs, 7500);
+
+  const mapCoords = (pos, isNative) => ({
+    lat: pos.coords.latitude,
+    lon: pos.coords.longitude,
+    speed:
+      pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0
+        ? Math.round(pos.coords.speed * 3.6 * 10) / 10
+        : 0, // km/h
+    speedMs:
+      pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0
+        ? pos.coords.speed
+        : 0, // m/s
+    heading: pos.coords.heading || 0,
+    accuracy: Math.round(pos.coords.accuracy || 0),
+    capturedAt: pos.timestamp ? new Date(pos.timestamp).toISOString() : capturedAt,
+    isNative,
+    platform: isNative ? getAppPlatform() : 'web',
+  });
 
   if (isNativeApp()) {
     try {
       const pos = await Geolocation.getCurrentPosition({
         enableHighAccuracy: true,
-        timeout: timeoutMs,
-        maximumAge: maxAge
+        timeout: highAccTimeout,
+        maximumAge: maxAge,
       });
-
-      return {
-        lat: pos.coords.latitude,
-        lon: pos.coords.longitude,
-        speed: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? Math.round(pos.coords.speed * 3.6 * 10) / 10 : 0, // km/h
-        speedMs: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? pos.coords.speed : 0, // m/s
-        heading: pos.coords.heading || 0,
-        accuracy: Math.round(pos.coords.accuracy || 0),
-        capturedAt,
-        isNative: true,
-        platform: getAppPlatform()
-      };
-    } catch (err) {
-      console.warn('[NativeBridge] Erro ao capturar posição nativa:', err);
+      return mapCoords(pos, true);
+    } catch (errHigh) {
+      // Fallback indoor/rede no plugin nativo (Wi-Fi / Torres Celulares) quando sem visada de satélite
+      try {
+        const posNet = await Geolocation.getCurrentPosition({
+          enableHighAccuracy: false,
+          timeout: 8000,
+          maximumAge: Math.max(maxAge, 30000),
+        });
+        return mapCoords(posNet, true);
+      } catch (errLow) {
+        console.warn('[NativeBridge] Erro ao capturar posição nativa (alta/rede):', errLow || errHigh);
+      }
     }
   }
 
-  // Fallback padrão Web
+  // Fallback padrão Web (com segunda tentativa via rede se o GPS puro der timeout)
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
       return reject(new Error('Geolocalização não suportada neste dispositivo.'));
     }
 
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        resolve({
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          speed: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? Math.round(pos.coords.speed * 3.6 * 10) / 10 : 0,
-          speedMs: pos.coords.speed !== null && pos.coords.speed !== undefined && pos.coords.speed >= 0 ? pos.coords.speed : 0,
-          heading: pos.coords.heading || 0,
-          accuracy: Math.round(pos.coords.accuracy || 0),
-          capturedAt,
-          isNative: false,
-          platform: 'web'
-        });
+      (pos) => resolve(mapCoords(pos, false)),
+      (err) => {
+        if (err && err.code === 1) {
+          return reject(err); // Permissão negada explicitamente
+        }
+        navigator.geolocation.getCurrentPosition(
+          (posFallback) => resolve(mapCoords(posFallback, false)),
+          (errFallback) => reject(errFallback || err),
+          {
+            enableHighAccuracy: false,
+            timeout: 8000,
+            maximumAge: Math.max(maxAge, 30000),
+          }
+        );
       },
-      (err) => reject(err),
       {
         enableHighAccuracy: true,
-        timeout: timeoutMs,
-        maximumAge: maxAge
+        timeout: highAccTimeout,
+        maximumAge: maxAge,
       }
     );
   });
@@ -299,37 +341,53 @@ export async function startNativeBackgroundMissionTracking({
 } = {}) {
   if (!isNativeApp()) return false;
 
-  const headers = authToken
+  const hasValidToken = Boolean(authToken && String(authToken).trim().length >= 16);
+  const headers = hasValidToken
     ? {
         Authorization: `Bearer ${authToken}`,
         'X-GPS-Token': authToken,
+        'X-Requested-With': 'GestorMF-App',
         ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
         'Content-Type': 'application/json',
       }
-    : undefined;
+    : {
+        'X-Requested-With': 'GestorMF-App',
+        'Content-Type': 'application/json',
+      };
 
   try {
+    // Se já estava ativo mas sem URL nativa configurada e agora temos authToken, reinicia para ativar entrega nativa com tela apagada
+    if (bgTrackingActive && hasValidToken && !bgNativeDeliveryConfigured) {
+      try {
+        await BackgroundGeolocation.stop();
+      } catch (e) {}
+      bgTrackingActive = false;
+    }
+
     if (bgTrackingActive) {
-      if (headers) {
+      if (hasValidToken) {
         await BackgroundGeolocation.updateHeaders({ headers }).catch(() => {});
       }
       return true;
     }
 
+    // Garante solicitação de permissão de localização em segundo plano + notificação do serviço
+    await requestLocationPermissions({ includeBackground: true }).catch(() => {});
+
     const subtitle = missionTitle
-      ? `Missão ativa: ${missionTitle} • Auditoria GPS`
-      : 'Rastreamento GPS ativo para auditoria de presença da missão.';
+      ? `Missão ativa: ${missionTitle} • Conectado à Central`
+      : 'Conectado à Central MegaGestão • GPS Operacional Ativo';
 
     await BackgroundGeolocation.start(
       {
-        backgroundTitle: 'MegaGestão • Missão em Andamento',
+        backgroundTitle: 'MegaGestão • GPS Operacional',
         backgroundMessage: subtitle,
         requestPermissions: true,
-        stale: false,
+        stale: true,
         distanceFilter: 0,
-        minIntervalMs: 25000,
+        minIntervalMs: 20000,
         networkFallback: true,
-        url: authToken ? apiUrl : undefined,
+        url: hasValidToken ? apiUrl : undefined,
         headers,
       },
       (location, error) => {
@@ -354,8 +412,18 @@ export async function startNativeBackgroundMissionTracking({
     );
 
     bgTrackingActive = true;
+    bgNativeDeliveryConfigured = hasValidToken;
     return true;
   } catch (err) {
+    // Se o serviço sticky do Android já estava rodando após recarregar a WebView, sincroniza os cabeçalhos
+    if (err && (err.code === 'ALREADY_STARTED' || String(err.message || '').includes('already started'))) {
+      bgTrackingActive = true;
+      if (hasValidToken) {
+        bgNativeDeliveryConfigured = true;
+        await BackgroundGeolocation.updateHeaders({ headers }).catch(() => {});
+      }
+      return true;
+    }
     console.warn('[NativeBridge] Falha ao iniciar BackgroundGeolocation nativo:', err);
     if (typeof onError === 'function') onError(err);
     return false;
@@ -363,16 +431,19 @@ export async function startNativeBackgroundMissionTracking({
 }
 
 /**
- * Encerra o serviço nativo de rastreamento em segundo plano quando não há missão ativa.
+ * Encerra o serviço nativo de rastreamento em segundo plano quando o usuário sai da conta.
  */
 export async function stopNativeBackgroundMissionTracking() {
-  if (!isNativeApp() || !bgTrackingActive) return;
+  if (!isNativeApp()) return;
   try {
     await BackgroundGeolocation.stop();
   } catch (err) {
-    console.warn('[NativeBridge] Erro ao encerrar BackgroundGeolocation:', err);
+    if (bgTrackingActive) {
+      console.warn('[NativeBridge] Erro ao encerrar BackgroundGeolocation:', err);
+    }
   } finally {
     bgTrackingActive = false;
+    bgNativeDeliveryConfigured = false;
   }
 }
 

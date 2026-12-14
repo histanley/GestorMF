@@ -15,11 +15,26 @@ import { apiLogin } from '../utils/api';
 import { SYSTEM_NAME, SYSTEM_TAGLINE, SYSTEM_VERSION, getSystemVersionString } from '../utils/version';
 
 export default function LoginScreen({ theme, toggleTheme, onLoginSuccess }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem('gestormf_last_login_email') || '';
+    } catch (_) {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState(() => {
+    try {
+      const expired = sessionStorage.getItem('gestormf_session_expired_notice');
+      if (expired) {
+        sessionStorage.removeItem('gestormf_session_expired_notice');
+        return 'Sua sessão anterior expirou. Confirme sua senha uma vez para reativar a conexão permanente e o GPS.';
+      }
+    } catch (_) {}
+    return '';
+  });
   const [isLoading, setIsLoading] = useState(false);
 
   const handleFormSubmit = async (e) => {

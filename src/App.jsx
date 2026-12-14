@@ -127,7 +127,9 @@ import {
   apiUpdatePixKey,
   apiUpdateExtraHoursAvailability,
   apiGetMegaPrintData,
+  apiGetCurrentUser,
   getAuthToken,
+  setAuthToken,
 } from './utils/api';
 import {
   sendPushNotification,
@@ -1901,6 +1903,49 @@ export default function App() {
     };
   }, [currentUser, isMegaPrintOnlyUser]);
 
+  // Validação real da sessão no servidor ao abrir o app (elimina "sessão fantasma" quando o token antigo de 12h expirou)
+  const isCheckingExpiredRef = useRef(false);
+  const handleConfirmedSessionExpired = useCallback((staleUser) => {
+    if (isCheckingExpiredRef.current) return;
+    isCheckingExpiredRef.current = true;
+    try {
+      if (staleUser?.email) {
+        localStorage.setItem('gestormf_last_login_email', staleUser.email);
+      }
+      sessionStorage.setItem('gestormf_session_expired_notice', '1');
+      sessionStorage.removeItem('gestormf_staff_gps_visible');
+    } catch (_) {}
+    stopNativeBackgroundMissionTracking();
+    setAuthToken(null);
+    logoutUser();
+    setCurrentUser(null);
+    setTimeout(() => {
+      isCheckingExpiredRef.current = false;
+    }, 1500);
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let cancelled = false;
+    apiGetCurrentUser()
+      .then((meRes) => {
+        if (cancelled || !meRes) return;
+        if (meRes.status === 401) {
+          handleConfirmedSessionExpired(currentUser);
+        } else if (meRes.success && meRes.user) {
+          try {
+            if (meRes.user.email) {
+              localStorage.setItem('gestormf_last_login_email', meRes.user.email);
+            }
+          } catch (_) {}
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id, handleConfirmedSessionExpired]);
+
   // Garante a sincronização automática de usuários e credenciais locais para o banco MySQL na HostGator
   useEffect(() => {
     if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER')) {
@@ -2020,6 +2065,13 @@ export default function App() {
           if (res && res.success) {
             setGpsPermissionState('granted');
             flushQueuedPoints();
+          } else if (res && res.status === 401) {
+            // Verifica se a sessão realmente expirou no servidor para destravar novo login imediato
+            apiGetCurrentUser().then((meRes) => {
+              if (!isCancelled && meRes && meRes.status === 401) {
+                handleConfirmedSessionExpired(currentUser);
+              }
+            }).catch(() => {});
           } else if (res && ![400, 401, 403, 422].includes(res.status)) {
             enqueueOfflineGpsPoint(packet);
           }
@@ -2060,7 +2112,7 @@ export default function App() {
       if (!isCancelled && granted) setGpsPermissionState('granted');
     }).catch(() => { });
 
-    // 1. DISPARO IMEDIATO NA INICIALIZAÇÃO / LOGIN (Automático, sem necessidade de clique)
+    // 1. DISPARO IMEDIATO NA INICIALIZAÇÃO / LOGIN (Automático, com fallback via rede em ambientes fechados)
     if (isNativeApp()) {
       getNativePosition()
         .then((natPos) => {
@@ -2074,11 +2126,35 @@ export default function App() {
         })
         .catch(() => {
           if (!isCancelled) {
-            navigator.geolocation?.getCurrentPosition(handlePosSuccess, handlePosError, geoOptions);
+            navigator.geolocation?.getCurrentPosition(
+              handlePosSuccess,
+              () => {
+                navigator.geolocation?.getCurrentPosition(
+                  handlePosSuccess,
+                  handlePosError,
+                  { enableHighAccuracy: false, maximumAge: 30000, timeout: 10000 }
+                );
+              },
+              geoOptions
+            );
           }
         });
     } else {
-      navigator.geolocation.getCurrentPosition(handlePosSuccess, handlePosError, geoOptions);
+      navigator.geolocation.getCurrentPosition(
+        handlePosSuccess,
+        (err) => {
+          if (err && err.code === 1) {
+            handlePosError(err);
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(
+            handlePosSuccess,
+            handlePosError,
+            { enableHighAccuracy: false, maximumAge: 30000, timeout: 10000 }
+          );
+        },
+        geoOptions
+      );
     }
 
     // 2. MONITORAMENTO CONTÍNUO DE MOVIMENTO (watchNativePosition - Nativo no iOS/Android, sem popups da webview)
@@ -2223,11 +2299,15 @@ export default function App() {
       ? `${window.location.origin}/api/gps.php`
       : 'https://gestormf.shop/api/gps.php';
 
-    (async () => {
+    const syncAndStartBgGps = async () => {
       let bgToken = getAuthToken() || '';
       let bgCsrf = '';
       try {
         const credRes = await apiGetBackgroundGpsCredentials();
+        if (credRes && credRes.status === 401) {
+          handleConfirmedSessionExpired(currentUser);
+          return;
+        }
         if (credRes && credRes.success && credRes.token) {
           bgToken = credRes.token;
           bgCsrf = credRes.csrfToken || '';
@@ -2252,8 +2332,8 @@ export default function App() {
           gpsAccuracyRef.current = accuracy;
           setGpsPermissionState('granted');
 
-          // Fallback JS caso a WebView esteja acordada e o último envio tenha passado de 20s
-          if (Date.now() - lastGpsSentTimeRef.current >= 20000) {
+          // Fallback JS caso a WebView esteja acordada e o último envio tenha passado de 18s
+          if (Date.now() - lastGpsSentTimeRef.current >= 18000) {
             lastGpsSentTimeRef.current = Date.now();
             apiSendGpsLocation({
               memberId: currentUser.memberId || currentUser.id,
@@ -2278,12 +2358,19 @@ export default function App() {
           }
         },
       });
-    })();
+    };
+
+    syncAndStartBgGps();
+    // Revalida e sincroniza os cabeçalhos nativos a cada 10 minutos
+    const refreshBgHeadersInterval = setInterval(() => {
+      if (!cancelled) syncAndStartBgGps();
+    }, 10 * 60 * 1000);
 
     return () => {
       cancelled = true;
+      clearInterval(refreshBgHeadersInterval);
     };
-  }, [shouldRunNativeBgGps, activeBgMission?.id, activeBgMission?.description, currentUser?.id]);
+  }, [shouldRunNativeBgGps, activeBgMission?.id, activeBgMission?.description, currentUser, handleConfirmedSessionExpired]);
 
   // Garante parada limpa ao sair da conta
   useEffect(() => {

@@ -100,10 +100,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 $requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if (in_array($requestMethod, ['POST', 'PUT', 'DELETE'])) {
     $allHeaders = getallheaders();
-    $requestedWith = $allHeaders['X-Requested-With'] ?? $allHeaders['x-requested-with'] ?? '';
+    $requestedWith = $allHeaders['X-Requested-With'] ?? $allHeaders['x-requested-with'] ?? ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '');
+    $nativeGpsTokenHeader = $allHeaders['X-GPS-Token'] ?? $allHeaders['x-gps-token'] ?? ($_SERVER['HTTP_X_GPS_TOKEN'] ?? '');
+    $hasValidNativeGpsHeader = !empty($nativeGpsTokenHeader) && preg_match('/^[a-f0-9]{16,128}$/i', trim((string)$nativeGpsTokenHeader));
 
-    // Permite chamadas internas da aplicação (fetch com X-Requested-With)
-    if (empty($requestedWith) || !in_array($requestedWith, ['XMLHttpRequest', 'GestorMF-App'])) {
+    // Permite chamadas internas da aplicação (fetch com X-Requested-With) e POSTs nativos autenticados do serviço BackgroundGeolocation (X-GPS-Token)
+    if ((empty($requestedWith) || !in_array($requestedWith, ['XMLHttpRequest', 'GestorMF-App'])) && !$hasValidNativeGpsHeader) {
         // Se a chamada vier de um formulário externo sem o cabeçalho customizado, rejeita
         http_response_code(403);
         echo json_encode(['success' => false, 'error' => 'Acesso negado: proteção CSRF ativa.'], JSON_UNESCAPED_UNICODE);
@@ -284,10 +286,10 @@ function getJsonInput() {
 
 // ==============================================================================
 // SISTEMA DE SESSÕES REVOGÁVEIS NO SERVIDOR & PROTEÇÃO CSRF
-// Regra acordada: 12 horas de inatividade / 7 dias de validade máxima
+// Sessão persistente para smartphones de campo e estações: 90 dias inatividade / 180 dias renováveis
 // ==============================================================================
-const SESSION_INACTIVITY_LIMIT = 43200; // 12 horas em segundos
-const SESSION_MAX_LIFETIME = 604800;    // 7 dias em segundos
+const SESSION_INACTIVITY_LIMIT = 7776000; // 90 dias em segundos (evita queda noturna/fim de semana nos celulares)
+const SESSION_MAX_LIFETIME = 15552000;    // 180 dias em segundos (com renovação deslizante automática)
 
 function generateCsrfToken($sessionToken) {
     $sec = loadAppSecrets();
@@ -466,7 +468,11 @@ function requireAuth($allowedRoles = []) {
     if (in_array($reqMethod, ['POST', 'PUT', 'DELETE'])) {
         $hdrs = getallheaders();
         $csrfCandidate = $hdrs['X-CSRF-Token'] ?? $hdrs['x-csrf-token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-        if (!validateCsrfToken($token, $csrfCandidate)) {
+        $gpsHeaderToken = trim((string)($hdrs['X-GPS-Token'] ?? $hdrs['x-gps-token'] ?? ($_SERVER['HTTP_X_GPS_TOKEN'] ?? '')));
+        // POSTs autenticados via cabeçalho explícito X-GPS-Token (não enviado automaticamente pelo navegador, imune a CSRF de cookies)
+        $isExplicitTokenAuth = ($gpsHeaderToken !== '' && hash_equals((string)$token, $gpsHeaderToken));
+
+        if (!$isExplicitTokenAuth && !validateCsrfToken($token, $csrfCandidate)) {
             $cookieCsrf = $_COOKIE['gestormf_csrf'] ?? '';
             if (empty($cookieCsrf) || !validateCsrfToken($token, $cookieCsrf)) {
                 jsonResponse(['success' => false, 'error' => 'Acesso negado: validação de token CSRF falhou.'], 403);
@@ -474,8 +480,15 @@ function requireAuth($allowedRoles = []) {
         }
     }
 
-    // Atualiza last_activity
-    $db->prepare("UPDATE user_sessions SET last_activity = NOW() WHERE id = ?")->execute([$session['session_id']]);
+    // Atualiza last_activity e aplica renovação deslizante (sliding expiration) quando restarem menos de 150 dias
+    if (($expiresAtTs - $now) < (SESSION_MAX_LIFETIME - 2592000)) {
+        $newExpiresAt = date('Y-m-d H:i:s', $now + SESSION_MAX_LIFETIME);
+        $db->prepare("UPDATE user_sessions SET last_activity = NOW(), expires_at = ? WHERE id = ?")
+           ->execute([$newExpiresAt, $session['session_id']]);
+    } else {
+        $db->prepare("UPDATE user_sessions SET last_activity = NOW() WHERE id = ?")
+           ->execute([$session['session_id']]);
+    }
 
     // Checagem de permissão de cargo (RBAC)
     if (!empty($allowedRoles)) {
@@ -617,15 +630,55 @@ function hasLinkedCollaboratorRecord($db, $userId, $userName = '') {
         }
         $cleanName = trim((string)$userName);
         if ($cleanName !== '') {
+            // 1. Nome completo exato (mesmo se user_id estiver vazio ou apontando para ID órfão antigo)
             $stmtName = $db->prepare("
-                SELECT id FROM members
-                WHERE (user_id IS NULL OR user_id = '')
-                  AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+                SELECT m.id, m.user_id, u.id AS existing_uid
+                FROM members m
+                LEFT JOIN users u ON u.id = m.user_id
+                WHERE LOWER(TRIM(m.name)) = LOWER(TRIM(?))
                 LIMIT 1
             ");
             $stmtName->execute([$cleanName]);
-            if ($stmtName->fetch()) {
+            $foundExact = $stmtName->fetch();
+            if ($foundExact && (empty($foundExact['user_id']) || empty($foundExact['existing_uid']))) {
+                try {
+                    $db->prepare("UPDATE members SET user_id = ? WHERE id = ?")->execute([$userId, $foundExact['id']]);
+                } catch (Exception $eUp) {}
                 return true;
+            }
+            if ($foundExact) {
+                return true;
+            }
+
+            // 2. Caso especial HGama / Histanley e correspondência unívoca pelo primeiro nome (sem vínculo a outro usuário ativo)
+            $lowerName = mb_strtolower($cleanName, 'UTF-8');
+            if (strpos($lowerName, 'hgama') !== false || strpos($lowerName, 'histanley') !== false) {
+                $stHg = $db->query("SELECT id FROM members WHERE LOWER(TRIM(name)) = 'hgama' OR LOWER(TRIM(name)) LIKE '%histanley%' LIMIT 1");
+                if ($stHg && $stHg->fetch()) {
+                    return true;
+                }
+            }
+
+            $firstWord = explode(' ', $lowerName)[0] ?? '';
+            if (mb_strlen($firstWord, 'UTF-8') >= 3) {
+                $stFirst = $db->prepare("
+                    SELECT m.id, m.user_id, u.id AS existing_uid
+                    FROM members m
+                    LEFT JOIN users u ON u.id = m.user_id
+                    WHERE m.active = 1
+                      AND (LOWER(TRIM(m.name)) = ? OR LOWER(TRIM(m.name)) LIKE ?)
+                ");
+                $stFirst->execute([$firstWord, $firstWord . ' %']);
+                $candidates = $stFirst->fetchAll();
+                if (count($candidates) === 1) {
+                    $only = $candidates[0];
+                    if (empty($only['user_id']) || empty($only['existing_uid'])) {
+                        try {
+                            $db->prepare("UPDATE members SET user_id = ? WHERE id = ?")->execute([$userId, $only['id']]);
+                        } catch (Exception $eUp2) {}
+                        return true;
+                    }
+                }
             }
         }
     } catch (Exception $e) {

@@ -598,11 +598,12 @@ export default function MapView({
             const membersListHtml = group.map((loc) => {
               const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
               const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
+              const ageDisplay = ageMins >= 60 ? `${Math.floor(ageMins / 60)}h${ageMins % 60 > 0 ? String(ageMins % 60).padStart(2, '0') : ''}` : `${ageMins} min`;
               const speedKmh = Math.max(0, Math.round(Number(loc.speed || 0) * 3.6));
               const isMoving = isLive && speedKmh > 3;
               const statusText = isLive
                 ? (isMoving ? `${speedKmh} km/h` : 'Parado (Ao Vivo)')
-                : `Últ. sinal há ${ageMins} min`;
+                : `Últ. sinal há ${ageDisplay}`;
               const initials = (loc.memberName || 'C').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
               const avatarInner = loc.memberPhoto
                 ? `<img src="${loc.memberPhoto}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" alt="" />`
@@ -657,14 +658,15 @@ export default function MapView({
 
               const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
               const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
+              const ageDisplay = ageMins >= 60 ? `${Math.floor(ageMins / 60)}h${ageMins % 60 > 0 ? String(ageMins % 60).padStart(2, '0') : ''}` : `${ageMins} min`;
               const speedKmh = Math.max(0, Math.round(Number(loc.speed || 0) * 3.6));
               const isMoving = isLive && speedKmh > 3;
               const statusText = isLive
                 ? (isMoving ? `${speedKmh} km/h` : 'Parado')
-                : `Há ${ageMins} min`;
+                : `Há ${ageDisplay}`;
               const liveBadgeHtml = isLive
                 ? `<span style="padding:2px 8px;border-radius:12px;background:rgba(6,182,212,0.18);color:#06b6d4;font-weight:700;font-size:0.72rem;">📍 GPS Ao Vivo</span>`
-                : `<span style="padding:2px 8px;border-radius:12px;background:rgba(245,158,11,0.18);color:#f59e0b;font-weight:700;font-size:0.72rem;">🕒 Sinal há ${ageMins} min</span>`;
+                : `<span style="padding:2px 8px;border-radius:12px;background:rgba(245,158,11,0.18);color:#f59e0b;font-weight:700;font-size:0.72rem;">🕒 Sinal há ${ageDisplay}</span>`;
               const initials = (loc.memberName || 'C').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
 
               const avatarInner = loc.memberPhoto
@@ -1061,6 +1063,7 @@ export default function MapView({
               {activeGpsLocations.map((loc) => {
                 const isLive = loc.isLive !== false && (loc.secondsAgo ?? 0) <= 180;
                 const ageMins = Math.max(1, Math.round((loc.secondsAgo || 0) / 60));
+                const ageDisplay = ageMins >= 60 ? `${Math.floor(ageMins / 60)}h${ageMins % 60 > 0 ? String(ageMins % 60).padStart(2, '0') : ''}` : `${ageMins} min`;
                 const speedKmh = Math.max(0, Math.round(Number(loc.speed || 0) * 3.6));
                 const isMoving = isLive && speedKmh > 3;
                 const initials = (loc.memberName || 'C').split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase();
@@ -1093,7 +1096,7 @@ export default function MapView({
                         <span className={isMoving ? 'mrp-speed-moving' : 'mrp-speed-stopped'}>
                           {isLive
                             ? (isMoving ? `🚗 ${speedKmh} km/h` : '🛑 Parado')
-                            : `🕒 Sinal há ${ageMins} min`}
+                            : `🕒 Sinal há ${ageDisplay}`}
                         </span>
                       </div>
                       {loc.missionTitle && (

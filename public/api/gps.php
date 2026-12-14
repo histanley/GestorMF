@@ -310,10 +310,10 @@ if ($method === 'POST') {
         $existingRows = $stmtCheck->fetchAll();
         $existingGps = $existingRows[0] ?? null;
 
-        // Prioridade de fonte: se o App Nativo (native_mobile) transmitiu nos últimos 5 min, ignora pings de navegador móvel
+        // Prioridade de fonte: se o App Nativo (native_mobile) transmitiu nos últimos 45s, ignora pings redundantes de navegador móvel
         if ($existingGps && $hasDeviceTypeCol && ($existingGps['device_type'] ?? '') === 'native_mobile' && $deviceType !== 'native_mobile') {
             $storedAgeSec = isset($existingGps['current_age_sec']) ? (int)$existingGps['current_age_sec'] : 9999;
-            if ($storedAgeSec <= 300) {
+            if ($storedAgeSec <= 45) {
                 jsonResponse([
                     'success'              => true,
                     'ignoredLowerPriority' => true,
@@ -507,7 +507,7 @@ if ($method === 'GET') {
         // Ignora caso tabelas estejam isoladas ou em processo de migração
     }
 
-    // Busca posições ativas atualizadas na última 1 hora usando captured_at/updated_at (excluindo administradores)
+    // Busca posições ativas do turno operacional (últimas 12 horas) usando captured_at/updated_at (excluindo administradores)
     $gpsCols = getGpsTableColumns($db);
     $hasCapturedAtCol = isset($gpsCols['captured_at']);
     $timeExpr = $hasCapturedAtCol ? 'COALESCE(g.captured_at, g.updated_at)' : 'g.updated_at';
@@ -527,7 +527,7 @@ if ($method === 'GET') {
         LEFT JOIN members mem ON g.member_id = mem.id
         LEFT JOIN users u ON (mem.user_id = u.id OR g.member_id = u.id OR LOWER(TRIM(g.member_name)) = LOWER(TRIM(u.name)))
         WHERE g.is_active = 1
-          AND {$timeExpr} >= (NOW() - INTERVAL 1 HOUR)
+          AND {$timeExpr} >= (NOW() - INTERVAL 12 HOUR)
           AND (u.role IS NULL OR UPPER(TRIM(u.role)) NOT IN ('ADMIN', 'ADMINISTRADOR'))
           AND (mem.role IS NULL OR UPPER(TRIM(mem.role)) NOT IN ('ADMIN', 'ADMINISTRADOR'))
         ORDER BY {$timeExpr} DESC, g.id DESC

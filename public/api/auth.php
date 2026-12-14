@@ -83,10 +83,12 @@ if ($method === 'POST' && $action === 'login') {
 
     $csrfToken = generateCsrfToken($token);
     unset($user['password_hash']);
+    $isTrackableMobileRole = ($loginRoleUpper !== 'ADMIN' && $loginRoleUpper !== 'ADMINISTRADOR');
     jsonResponse([
         'success'   => true,
         'user'      => $user,
-        'csrfToken' => $csrfToken
+        'csrfToken' => $csrfToken,
+        'gpsToken'  => $isTrackableMobileRole ? $token : ''
     ]);
 }
 
@@ -160,7 +162,14 @@ if ($method === 'GET' && $action === 'me') {
 
     $sessionToken = getBearerOrCookieToken();
     $csrfToken = generateCsrfToken($sessionToken);
-    jsonResponse(['success' => true, 'user' => $user, 'csrfToken' => $csrfToken]);
+    $meRoleUpper = strtoupper(trim((string)($user['role'] ?? 'USER')));
+    $isTrackableMobileRole = ($meRoleUpper !== 'ADMIN' && $meRoleUpper !== 'ADMINISTRADOR');
+    jsonResponse([
+        'success'   => true,
+        'user'      => $user,
+        'csrfToken' => $csrfToken,
+        'gpsToken'  => ($isTrackableMobileRole && $sessionToken) ? $sessionToken : ''
+    ]);
 }
 
 // ------------------------------------------------------------------------------

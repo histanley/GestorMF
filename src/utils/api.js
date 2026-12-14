@@ -8,18 +8,51 @@ const API_BASE = (typeof window !== 'undefined' && (window.location.origin.inclu
   ? `${PROD_API_ORIGIN}/api`
   : '/api';
 
-// Limpeza de tokens legados expostos em navegadores
+const MOBILE_GPS_SESSION_KEY = 'gestormf_mobile_gps_session_v1';
+
+// Limpeza de tokens legados expostos em navegadores desktop
 try {
   localStorage.removeItem('gestormf_token');
 } catch (e) {}
 
+function isMobileOrNativeRuntime() {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+      return true;
+    }
+  } catch (e) {}
+  return Boolean(navigator.userAgentData?.mobile) || /Android|iPhone|iPad|iPod|Mobile|Capacitor/i.test(navigator.userAgent || '');
+}
+
+let cachedMobileGpsToken = '';
+try {
+  if (typeof localStorage !== 'undefined' && isMobileOrNativeRuntime()) {
+    cachedMobileGpsToken = localStorage.getItem(MOBILE_GPS_SESSION_KEY) || '';
+  }
+} catch (e) {}
+
 export function getAuthToken() {
+  if (cachedMobileGpsToken) return cachedMobileGpsToken;
+  try {
+    if (typeof localStorage !== 'undefined' && isMobileOrNativeRuntime()) {
+      cachedMobileGpsToken = localStorage.getItem(MOBILE_GPS_SESSION_KEY) || '';
+      return cachedMobileGpsToken;
+    }
+  } catch (e) {}
   return '';
 }
 
-export function setAuthToken() {
+export function setAuthToken(token) {
   try {
     localStorage.removeItem('gestormf_token');
+    if (!token) {
+      cachedMobileGpsToken = '';
+      localStorage.removeItem(MOBILE_GPS_SESSION_KEY);
+    } else if (isMobileOrNativeRuntime() && /^[a-f0-9]{16,128}$/i.test(String(token).trim())) {
+      cachedMobileGpsToken = String(token).trim();
+      localStorage.setItem(MOBILE_GPS_SESSION_KEY, cachedMobileGpsToken);
+    }
   } catch (e) {}
 }
 
@@ -49,12 +82,14 @@ export async function apiRequest(endpoint, options = {}) {
   const sep = endpoint.includes('?') ? '&' : '?';
   const url = `${API_BASE}${endpoint}${sep}_t=${Date.now()}`;
   const csrf = getCsrfToken();
+  const mobileGpsToken = getAuthToken();
 
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     'X-Requested-With': 'XMLHttpRequest',
     ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+    ...(mobileGpsToken ? { 'X-GPS-Token': mobileGpsToken } : {}),
     'Cache-Control': 'no-cache, no-store, must-revalidate',
     'Pragma': 'no-cache',
     ...(options.headers || {})
@@ -117,10 +152,18 @@ export async function apiLogin(email, password) {
   if (res.success && res.csrfToken) {
     setCsrfToken(res.csrfToken);
   }
+  if (res.success && res.gpsToken) {
+    setAuthToken(res.gpsToken);
+  }
 
   if (res.success && res.user) {
     res.user.role = normalizeRole(res.user.role);
     localStorage.setItem('gestormf_current_user', JSON.stringify(res.user));
+    if (res.user.email) {
+      try {
+        localStorage.setItem('gestormf_last_login_email', res.user.email);
+      } catch (_) {}
+    }
   }
   return res;
 }
@@ -129,6 +172,9 @@ export async function apiGetCurrentUser() {
   const res = await apiRequest('/auth.php?action=me');
   if (res.success && res.csrfToken) {
     setCsrfToken(res.csrfToken);
+  }
+  if (res.success && res.gpsToken) {
+    setAuthToken(res.gpsToken);
   }
   if (res.success && res.user) {
     res.user.role = normalizeRole(res.user.role);
@@ -598,7 +644,12 @@ export async function apiStopGpsLocation(memberId) {
 }
 
 export async function apiGetBackgroundGpsCredentials() {
-  return await apiRequest('/gps.php?action=bg_credentials');
+  const res = await apiRequest('/gps.php?action=bg_credentials');
+  if (res && res.success) {
+    if (res.csrfToken) setCsrfToken(res.csrfToken);
+    if (res.token) setAuthToken(res.token);
+  }
+  return res;
 }
 
 export async function apiGetActiveGpsLocations() {
