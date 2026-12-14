@@ -5469,3 +5469,102 @@ body.light-theme .cs-upc-gamification .cs-upc-timeline-current-chip,
 .mp-nav-toolbar.mp-nav-toolbar-above-kpis .mp-products-submenu {
   z-index: 60;
 }
+
+/* ============================================================================
+ * PÍLULAS EXPLÍCITAS DE PÓS-PRODUÇÃO (EDITAR FOTOS / EDITAR VÍDEOS)
+ * ============================================================================ */
+.pp-chip-emoji {
+  font-size: 0.78rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.pp-editor-task-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.pp-task-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.pp-task-pill.is-photo {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.pp-task-pill.is-video {
+  background: rgba(139, 92, 246, 0.18);
+  border: 1px solid rgba(167, 139, 250, 0.45);
+  color: #ddd6fe;
+}
+
+.pp-task-pill.is-compact {
+  font-size: 0.62rem;
+  padding: 1px 6px;
+}
+
+.ac-kcard-editor-name-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mrh-task-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.mrh-task-banner-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #bae6fd;
+}
+
+/* Tema Claro */
+body.light-theme .pp-task-pill.is-photo,
+[data-theme="light"] .pp-task-pill.is-photo {
+  background: #d1fae5;
+  border-color: #34d399;
+  color: #065f46;
+}
+
+body.light-theme .pp-task-pill.is-video,
+[data-theme="light"] .pp-task-pill.is-video {
+  background: #ede9fe;
+  border-color: #a78bfa;
+  color: #5b21b6;
+}
+
+body.light-theme .mrh-task-banner,
+[data-theme="light"] .mrh-task-banner {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+}
+
+body.light-theme .mrh-task-banner-label,
+[data-theme="light"] .mrh-task-banner-label {
+  color: #0369a1;
+}

@@ -2530,11 +2530,19 @@ export default function CollaboratorSpace({
                           return (
                             <div className="cs-pp-edition-block" style={{ marginTop: '10px', padding: '10px 12px', background: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '8px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                   <Film size={15} style={{ color: '#38bdf8' }} />
                                   <strong style={{ fontSize: '0.84rem', color: '#f8fafc' }}>
-                                    Sua Atuação nesta Pauta: Pós-Produção & Edição
+                                    Sua Atuação nesta Pauta:
                                   </strong>
+                                  <div className="pp-editor-task-pills" style={{ marginTop: 0 }}>
+                                    {(matchedEditorObj?.postProdTasks || ['video']).includes('photo') && (
+                                      <span className="pp-task-pill is-photo">📸 Editar Fotos</span>
+                                    )}
+                                    {(matchedEditorObj?.postProdTasks || ['video']).includes('video') && (
+                                      <span className="pp-task-pill is-video">🎬 Editar Vídeos</span>
+                                    )}
+                                  </div>
                                 </div>
                                 <span style={{ fontSize: '0.74rem', padding: '2px 8px', borderRadius: '4px', background: isMyPartDone ? 'rgba(16, 185, 129, 0.18)' : 'rgba(245, 158, 11, 0.18)', color: isMyPartDone ? '#34d399' : '#fbbf24', border: `1px solid ${isMyPartDone ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`, fontWeight: 700 }}>
                                   {isMyPartDone ? '✅ Sua Parte Entregue' : '⏳ Sua Parte Pendente'}
@@ -2580,7 +2588,7 @@ export default function CollaboratorSpace({
                                     style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: '1px solid rgba(16, 185, 129, 0.5)', borderRadius: '8px', color: '#ffffff', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)' }}
                                   >
                                     <CheckCircle2 size={14} />
-                                    <span>Entregar Minha Parte da Edição</span>
+                                    <span>{matchedEditorObj?.postProdButtonLabel || 'Entregar Minha Parte da Edição'}</span>
                                   </button>
                                 </div>
                               )}

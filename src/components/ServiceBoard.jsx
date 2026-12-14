@@ -1952,19 +1952,27 @@ export default function ServiceBoard({
                                             className={`pp-editor-status-chip ${isDelivered ? 'is-delivered' : 'is-pending'} ${isMe ? 'is-me' : ''}`}
                                             title={
                                               isDelivered
-                                                ? `${ed.name}: Concluído e entregue ${edDeliv?.deliveredAt ? `em ${formatDeliveryDateTimeBR(edDeliv.deliveredAt)}` : ''}`
-                                                : `${ed.name}: Aguardando conclusão da sua parte`
+                                                ? `${ed.name} (${ed.postProdLabel || 'Editar Vídeos'}): Concluído e entregue ${edDeliv?.deliveredAt ? `em ${formatDeliveryDateTimeBR(edDeliv.deliveredAt)}` : ''}`
+                                                : `${ed.name} (${ed.postProdLabel || 'Editar Vídeos'}): Aguardando conclusão da sua parte`
                                             }
-                                            style={{ flexDirection: 'column', alignItems: 'stretch', gap: '3px' }}
+                                            style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}
                                           >
                                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', width: '100%' }}>
                                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden' }}>
-                                                <Film size={10} style={{ flexShrink: 0 }} />
+                                                <span className="pp-chip-emoji" aria-hidden="true">{ed.postProdEmoji || '🎬'}</span>
                                                 <span className="pp-chip-name">{ed.name}</span>
                                               </div>
                                               <span className={`pp-chip-tag ${isDelivered ? 'tag-delivered' : 'tag-pending'}`}>
                                                 {isDelivered ? '✅ Entregou' : '⏳ Pendente'}
                                               </span>
+                                            </div>
+                                            <div className="pp-editor-task-pills">
+                                              {(ed.postProdTasks || ['video']).includes('photo') && (
+                                                <span className="pp-task-pill is-photo">📸 Editar Fotos</span>
+                                              )}
+                                              {(ed.postProdTasks || ['video']).includes('video') && (
+                                                <span className="pp-task-pill is-video">🎬 Editar Vídeos</span>
+                                              )}
                                             </div>
                                             {deliveredTimeLabel && (
                                               <div style={{ fontSize: '0.64rem', color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: '4px', opacity: 0.92 }}>
@@ -1981,8 +1989,8 @@ export default function ServiceBoard({
                                       <div className="pp-team-counter-strip">
                                         <span>👥 {deliverySummary.deliveredEditors.length}/{deliverySummary.assignedEditors.length} Concluídos</span>
                                         {deliverySummary.pendingEditors.length > 0 && (
-                                          <span className="pp-team-pending-names" title={`Aguardando: ${deliverySummary.pendingEditors.map((p) => p.name).join(', ')}`}>
-                                            Falta: {deliverySummary.pendingEditors.map((p) => p.name).join(', ')}
+                                          <span className="pp-team-pending-names" title={`Aguardando: ${deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}`}>
+                                            Falta: {deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}
                                           </span>
                                         )}
                                       </div>
@@ -2059,11 +2067,11 @@ export default function ServiceBoard({
                                         <div className="pp-user-delivered-block">
                                           <div className="pp-user-delivered-badge" title="Você já concluiu e enviou a sua parte desta edição!">
                                             <CheckCircle2 size={12} />
-                                            <span>Sua Parte Entregue</span>
+                                            <span>{matchedEditorObj?.postProdShortLabel ? `Entregue (${matchedEditorObj.postProdShortLabel})` : 'Sua Parte Entregue'}</span>
                                           </div>
                                           {deliverySummary.pendingEditors.length > 0 && (
                                             <div className="pp-waiting-others-hint">
-                                              ⏳ Falta: {deliverySummary.pendingEditors.map((p) => p.name).join(', ')}
+                                              ⏳ Falta: {deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}
                                             </div>
                                           )}
                                           <button
@@ -2084,14 +2092,14 @@ export default function ServiceBoard({
                                           title="Concluir e entregar a sua parte da pós-produção"
                                         >
                                           <CheckCircle2 size={12} />
-                                          <span>{deliverySummary.hasMultipleEditors ? 'Entregar Minha Parte' : 'Concluir Tarefa'}</span>
+                                          <span>{matchedEditorObj?.postProdButtonLabel || (deliverySummary.hasMultipleEditors ? 'Entregar Minha Parte' : 'Concluir Tarefa')}</span>
                                         </button>
                                       )
                                     ) : canAdminManageEdition ? (
                                       <div className="pp-admin-partial-block" style={{ display: 'flex', flexDirection: 'column', gap: '3px', width: '100%' }}>
                                         {deliverySummary.pendingEditors.length > 0 && (
                                           <span className="pp-waiting-others-hint" style={{ fontSize: '0.68rem' }}>
-                                            ⏳ Falta: {deliverySummary.pendingEditors.map((p) => p.name).join(', ')}
+                                            ⏳ Falta: {deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}
                                           </span>
                                         )}
                                         <button
@@ -2699,14 +2707,26 @@ export default function ServiceBoard({
                                     <div
                                       key={ed.id}
                                       className={`pp-editor-status-chip ${isDelivered ? 'is-delivered' : 'is-pending'} ${isMe ? 'is-me' : ''}`}
+                                      title={`${ed.name} (${ed.postProdLabel || 'Editar Vídeos'})`}
+                                      style={{ flexDirection: 'column', alignItems: 'stretch', gap: '4px' }}
                                     >
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden' }}>
-                                        <Film size={10} style={{ flexShrink: 0 }} />
-                                        <span className="pp-chip-name">{ed.name}</span>
+                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', width: '100%' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden' }}>
+                                          <span className="pp-chip-emoji" aria-hidden="true">{ed.postProdEmoji || '🎬'}</span>
+                                          <span className="pp-chip-name">{ed.name}</span>
+                                        </div>
+                                        <span className={`pp-chip-tag ${isDelivered ? 'tag-delivered' : 'tag-pending'}`}>
+                                          {isDelivered ? '✅ Entregou' : '⏳ Pendente'}
+                                        </span>
                                       </div>
-                                      <span className={`pp-chip-tag ${isDelivered ? 'tag-delivered' : 'tag-pending'}`}>
-                                        {isDelivered ? '✅ Entregou' : '⏳ Pendente'}
-                                      </span>
+                                      <div className="pp-editor-task-pills">
+                                        {(ed.postProdTasks || ['video']).includes('photo') && (
+                                          <span className="pp-task-pill is-photo">📸 Editar Fotos</span>
+                                        )}
+                                        {(ed.postProdTasks || ['video']).includes('video') && (
+                                          <span className="pp-task-pill is-video">🎬 Editar Vídeos</span>
+                                        )}
+                                      </div>
                                     </div>
                                   );
                                 })}
@@ -2716,7 +2736,7 @@ export default function ServiceBoard({
                                   <span>👥 {deliverySummary.deliveredEditors.length}/{deliverySummary.assignedEditors.length} Concluídos</span>
                                   {deliverySummary.pendingEditors.length > 0 && (
                                     <span className="pp-team-pending-names">
-                                      Falta: {deliverySummary.pendingEditors.map((p) => p.name).join(', ')}
+                                      Falta: {deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}
                                     </span>
                                   )}
                                 </div>
@@ -2745,11 +2765,11 @@ export default function ServiceBoard({
                                   <div className="pp-user-delivered-block">
                                     <div className="pp-user-delivered-badge">
                                       <CheckCircle2 size={12} />
-                                      <span>Sua Parte Entregue</span>
+                                      <span>{matchedEditorObj?.postProdShortLabel ? `Entregue (${matchedEditorObj.postProdShortLabel})` : 'Sua Parte Entregue'}</span>
                                     </div>
                                     {deliverySummary.pendingEditors.length > 0 && (
                                       <div className="pp-waiting-others-hint">
-                                        ⏳ Falta: {deliverySummary.pendingEditors.map((p) => p.name).join(', ')}
+                                        ⏳ Falta: {deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}
                                       </div>
                                     )}
                                     <button
@@ -2767,14 +2787,14 @@ export default function ServiceBoard({
                                     className="mmc-btn-conclude"
                                     onClick={() => handleConcludeEdition(mission)}
                                   >
-                                    <CheckCircle2 size={13} /> {deliverySummary.hasMultipleEditors ? 'Entregar Minha Parte' : 'Concluir Tarefa'}
+                                    <CheckCircle2 size={13} /> {matchedEditorObj?.postProdButtonLabel || (deliverySummary.hasMultipleEditors ? 'Entregar Minha Parte' : 'Concluir Tarefa')}
                                   </button>
                                 )
                               ) : canAdminManageEdition ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
                                   {deliverySummary.pendingEditors.length > 0 && (
                                     <span className="pp-waiting-others-hint" style={{ fontSize: '0.68rem' }}>
-                                      ⏳ Falta: {deliverySummary.pendingEditors.map((p) => p.name).join(', ')}
+                                      ⏳ Falta: {deliverySummary.pendingEditors.map((p) => `${p.name} (${p.postProdShortLabel || 'Vídeos'})`).join(', ')}
                                     </span>
                                   )}
                                   <button

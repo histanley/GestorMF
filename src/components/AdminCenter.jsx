@@ -1074,7 +1074,17 @@ export default function AdminCenter({
                 <div key={ed.id} className="ac-kcard-editor-row">
                   <div className="ac-kcard-editor-info">
                     <span className="ac-kcard-editor-avatar">{initials}</span>
-                    <span className="ac-kcard-editor-name">{ed.name}</span>
+                    <div className="ac-kcard-editor-name-wrap">
+                      <span className="ac-kcard-editor-name">{ed.name}</span>
+                      <div className="pp-editor-task-pills">
+                        {(ed.postProdTasks || ['video']).includes('photo') && (
+                          <span className="pp-task-pill is-compact is-photo">📸 Fotos</span>
+                        )}
+                        {(ed.postProdTasks || ['video']).includes('video') && (
+                          <span className="pp-task-pill is-compact is-video">🎬 Vídeos</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                   <span className={`ac-deliv-badge ${isDone ? 'done' : 'pending'}`}>
                     {isDone ? '✓ Entregue' : '⏳ Pendente'}
@@ -1980,6 +1990,14 @@ export default function AdminCenter({
                                         {getPersonInitials(ed.name)}
                                       </div>
                                       <strong>{ed.name}</strong>
+                                      <div className="pp-editor-task-pills" style={{ marginTop: 0 }}>
+                                        {(ed.postProdTasks || ['video']).includes('photo') && (
+                                          <span className="pp-task-pill is-compact is-photo">📸 Fotos</span>
+                                        )}
+                                        {(ed.postProdTasks || ['video']).includes('video') && (
+                                          <span className="pp-task-pill is-compact is-video">🎬 Vídeos</span>
+                                        )}
+                                      </div>
                                       <span className={`aphl-ed-badge ${isDone ? 'done' : 'pending'}`}>
                                         {isDone ? '✓ Entregou' : '⏳ Pendente'}
                                       </span>
@@ -2195,6 +2213,14 @@ export default function AdminCenter({
                                       </div>
                                       <div className="ac-list-editor-meta">
                                         <span className="ac-list-editor-name">{ed.name}</span>
+                                        <div className="pp-editor-task-pills">
+                                          {(ed.postProdTasks || ['video']).includes('photo') && (
+                                            <span className="pp-task-pill is-compact is-photo">📸 Fotos</span>
+                                          )}
+                                          {(ed.postProdTasks || ['video']).includes('video') && (
+                                            <span className="pp-task-pill is-compact is-video">🎬 Vídeos</span>
+                                          )}
+                                        </div>
                                         {delivTimeStr && (
                                           <span className="ac-list-editor-time" title={`Entregue em ${delivTimeStr}`}>
                                             Entregue {delivTimeStr}

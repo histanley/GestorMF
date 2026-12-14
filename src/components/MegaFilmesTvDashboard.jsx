@@ -623,11 +623,16 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
         {editors.length > 0 && (
           <div className="mftv-team">
             {editors.slice(0, 4).map((ed) => (
-              <span key={ed.id} className="mftv-avatar" title={ed.name}>
+              <span key={ed.id} className="mftv-avatar" title={`${ed.name} • ${ed.postProdLabel || 'Editar Vídeos'}`}>
                 {ed.avatar ? <img src={ed.avatar} alt={ed.name} /> : initials(ed.name)}
               </span>
             ))}
-            <span className="mftv-team-names">{editors.slice(0, 3).map((e) => firstName(e.name)).join(', ')}</span>
+            <span className="mftv-team-names">
+              {editors
+                .slice(0, 3)
+                .map((e) => `${e.postProdEmoji || '🎬'} ${firstName(e.name)} (${e.postProdShortLabel || 'Vídeos'})`)
+                .join(' • ')}
+            </span>
           </div>
         )}
       </article>

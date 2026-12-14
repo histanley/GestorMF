@@ -259,6 +259,23 @@ export default function ConcludePostProductionModal({
             </div>
           )}
 
+          {/* BANNER DE ATRIBUIÇÃO EXPLÍCITA (EDITAR FOTOS / EDITAR VÍDEOS) */}
+          {currentEditorObj && (
+            <div className="mrh-task-banner">
+              <span className="mrh-task-banner-label">
+                Sua atribuição nesta pós-produção:
+              </span>
+              <div className="pp-editor-task-pills">
+                {(currentEditorObj.postProdTasks || ['video']).includes('photo') && (
+                  <span className="pp-task-pill is-photo">📸 Editar Fotos</span>
+                )}
+                {(currentEditorObj.postProdTasks || ['video']).includes('video') && (
+                  <span className="pp-task-pill is-video">🎬 Editar Vídeos</span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* SELETOR DE EDITOR RESPONSÁVEL CASO TENHA MÚLTIPLOS EDITORES */}
           {hasMultipleEditors && (
             <div className="mrh-section-box">
@@ -280,6 +297,9 @@ export default function ConcludePostProductionModal({
                     >
                       <User size={13} />
                       <span>{ed.name}</span>
+                      <span className={`pp-task-pill is-compact ${(ed.postProdTasks || ['video']).includes('photo') && !(ed.postProdTasks || ['video']).includes('video') ? 'is-photo' : 'is-video'}`}>
+                        {ed.postProdEmoji || '🎬'} {ed.postProdShortLabel || 'Vídeos'}
+                      </span>
                       {isDone ? (
                         <span className="mrh-pill-tag done">✅ Já Entregue</span>
                       ) : (
@@ -446,8 +466,8 @@ export default function ConcludePostProductionModal({
                   : isSubmitting
                   ? 'Salvando Entrega...'
                   : hasMultipleEditors
-                  ? `Entregar Parte de ${editorName.split(' ')[0]}`
-                  : 'Concluir e Enviar Pós-Produção'}
+                  ? `Entregar ${currentEditorObj?.postProdShortLabel || 'Parte'} (${editorName.split(' ')[0]})`
+                  : (currentEditorObj?.postProdButtonLabel || 'Concluir e Enviar Pós-Produção')}
               </span>
             </button>
           </div>

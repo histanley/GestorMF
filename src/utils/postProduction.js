@@ -5,6 +5,52 @@
 // ==============================================================================
 
 import { hasMissionPostProduction } from './geo';
+import { resolveEditorPostProdTasks } from './companyRoles';
+
+/**
+ * Normaliza e descreve de forma clara as tarefas de pós-produção de um editor
+ * ('photo' = Editar Fotos | 'video' = Editar Vídeos).
+ */
+export function describeEditorPostProdTasks(tasks = []) {
+  const clean = Array.isArray(tasks)
+    ? tasks.filter((t) => t === 'photo' || t === 'video')
+    : [];
+  const normalized = clean.length > 0 ? Array.from(new Set(clean)) : ['video'];
+  const hasPhoto = normalized.includes('photo');
+  const hasVideo = normalized.includes('video');
+
+  if (hasPhoto && hasVideo) {
+    return {
+      tasks: normalized,
+      hasPhoto: true,
+      hasVideo: true,
+      label: 'Editar Fotos e Vídeos',
+      shortLabel: 'Fotos + Vídeos',
+      buttonLabel: 'Entregar Fotos e Vídeos',
+      emoji: '📸🎬',
+    };
+  }
+  if (hasPhoto) {
+    return {
+      tasks: ['photo'],
+      hasPhoto: true,
+      hasVideo: false,
+      label: 'Editar Fotos',
+      shortLabel: 'Fotos',
+      buttonLabel: 'Entregar Edição de Fotos',
+      emoji: '📸',
+    };
+  }
+  return {
+    tasks: ['video'],
+    hasPhoto: false,
+    hasVideo: true,
+    label: 'Editar Vídeos',
+    shortLabel: 'Vídeos',
+    buttonLabel: 'Entregar Edição de Vídeos',
+    emoji: '🎬',
+  };
+}
 
 /**
  * Normaliza string removendo acentos e espaços extras para comparações seguras.
@@ -28,7 +74,7 @@ export function resolveMissionEditors(mission, members = []) {
 
   const foundMap = new Map();
 
-  // Helper para adicionar membro
+  // Helper para adicionar membro preservando funções adicionais e empresa para inferência fiel
   const addMember = (mem) => {
     if (!mem) return;
     const idStr = String(mem.id);
@@ -37,6 +83,8 @@ export function resolveMissionEditors(mission, members = []) {
         id: idStr,
         name: mem.name || `Editor #${idStr}`,
         role: mem.role || 'Editor de Vídeo',
+        secondaryRoles: Array.isArray(mem.secondaryRoles) ? mem.secondaryRoles : [],
+        company: mem.company || 'MegaFilmes',
         avatar: mem.avatar || mem.photoUrl || null,
       });
     }
@@ -145,7 +193,19 @@ export function resolveMissionEditors(mission, members = []) {
     }
   }
 
-  return Array.from(foundMap.values());
+  return Array.from(foundMap.values()).map((ed) => {
+    const resolved = resolveEditorPostProdTasks(ed, mission);
+    const meta = describeEditorPostProdTasks(resolved.tasks);
+    return {
+      ...ed,
+      postProdTasks: meta.tasks,
+      postProdRoles: resolved.roles,
+      postProdLabel: meta.label,
+      postProdShortLabel: meta.shortLabel,
+      postProdButtonLabel: meta.buttonLabel,
+      postProdEmoji: meta.emoji,
+    };
+  });
 }
 
 /**
