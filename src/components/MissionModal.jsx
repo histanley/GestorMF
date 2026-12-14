@@ -50,7 +50,11 @@ import {
   resolveEventTimes,
   calculateExtraHoursRemuneration,
   checkMemberExtraHoursAvailability,
-  isTotemOutsideBusinessHours
+  isTotemOutsideBusinessHours,
+  isTotemRoleName,
+  memberHasTotemRoleInMission,
+  isStandaloneTotemMission,
+  missionHasAnyTotem,
 } from '../utils/workHours';
 import {
   RECURRENCE_DAYS,
@@ -375,10 +379,11 @@ export default function MissionModal({
   const [recurrenceEndDate, setRecurrenceEndDate] = useState(() => addWeeksToDate(getLocalTodayStr(), 4));
   const [updateSeries, setUpdateSeries] = useState(false);
 
-  // Modelo / Template de Pauta Rápida ('totem' | 'custom')
+  // Modelo / Template de Pauta Rápida ('totem' | 'custom') + Mesclagem com TOTEM em outras missões
   const [missionTypeTemplate, setMissionTypeTemplate] = useState('custom');
   const [totemLocation, setTotemLocation] = useState('');
-  const isTotemMission = missionTypeTemplate === 'totem' || (formData.description || '').toUpperCase().includes('TOTEM');
+  const [includeTotemInMission, setIncludeTotemInMission] = useState(false);
+  const isTotemMission = missionTypeTemplate === 'totem' || isStandaloneTotemMission(formData);
 
   // Estado e Carregamento do Acervo de Equipamentos da Produtora
   const [equipmentList, setEquipmentList] = useState([]);
@@ -641,26 +646,32 @@ export default function MissionModal({
         dailyEventEndTime: editingMission.dailyEventEndTime || editingMission.eventEndTime || '18:00',
         dailyEventSchedules: Array.isArray(editingMission.dailyEventSchedules) ? editingMission.dailyEventSchedules : [],
         remunerationType: (() => {
-          const isTotemEdit = Boolean((editingMission.description || '').toUpperCase().includes('TOTEM'));
+          const isTotemEdit = isStandaloneTotemMission(editingMission);
           if (isTotemEdit) return 'custom';
           if (!isAdmin) return 'off_hours';
           if (editingMission.remunerationType) return editingMission.remunerationType;
           return Boolean(editingMission.isMultiDay || (editingMission.endDate && editingMission.endDate !== editingMission.date)) ? 'daily' : 'off_hours';
         })(),
         memberRemunerationTypes: (() => {
-          const isTotemEdit = Boolean((editingMission.description || '').toUpperCase().includes('TOTEM'));
+          const isTotemEdit = isStandaloneTotemMission(editingMission);
           if (isTotemEdit) {
             const types = {};
             (editingMission.teamIds || []).forEach((id) => { types[id] = 'custom'; });
             return types;
           }
-          return !isAdmin ? {} : (editingMission.memberRemunerationTypes || {});
+          const types = !isAdmin ? {} : { ...(editingMission.memberRemunerationTypes || {}) };
+          (editingMission.teamIds || []).forEach((id) => {
+            if (memberHasTotemRoleInMission(editingMission, id)) {
+              types[id] = 'custom';
+            }
+          });
+          return types;
         })(),
         memberRoles: editingMission.memberRoles || {},
         customRates: (() => {
-          const isTotemEdit = Boolean((editingMission.description || '').toUpperCase().includes('TOTEM'));
+          const isTotemEdit = isStandaloneTotemMission(editingMission);
+          const isOutside = isTotemOutsideBusinessHours(editingMission);
           if (isTotemEdit) {
-            const isOutside = isTotemOutsideBusinessHours(editingMission);
             const rates = {};
             (editingMission.teamIds || []).forEach((id) => {
               const raw = (editingMission.customRates && editingMission.customRates[id] !== undefined)
@@ -670,7 +681,16 @@ export default function MissionModal({
             });
             return rates;
           }
-          return !isAdmin ? {} : (editingMission.customRates || {});
+          const rates = !isAdmin ? {} : { ...(editingMission.customRates || {}) };
+          (editingMission.teamIds || []).forEach((id) => {
+            if (memberHasTotemRoleInMission(editingMission, id)) {
+              const raw = (editingMission.customRates && editingMission.customRates[id] !== undefined)
+                ? Number(editingMission.customRates[id])
+                : null;
+              rates[id] = isOutside ? (raw !== null && raw > 0 ? raw : 200) : 0;
+            }
+          });
+          return rates;
         })(),
         memberNotes: (() => {
           const mNotes = { ...(editingMission.memberNotes || {}) };
@@ -698,16 +718,17 @@ export default function MissionModal({
       const isMDay = Boolean(editingMission.isMultiDay || (editingMission.endDate && editingMission.endDate !== editingMission.date));
       setIsMultiDay(isMDay);
 
-      // Detecta se a missão editada é modelo TOTEM Fotográfico
-      const descUpper = (editingMission.description || '').toUpperCase();
-      const isTotem = descUpper.includes('TOTEM');
-      if (isTotem) {
+      // Detecta se a missão editada é modelo TOTEM Fotográfico ou mesclada com TOTEM
+      const isTotemStandaloneEdit = isStandaloneTotemMission(editingMission);
+      if (isTotemStandaloneEdit) {
         setMissionTypeTemplate('totem');
         const extracted = (editingMission.description || '').replace(/^TOTEM\s+FOTOGR[ÁA]FICO\s*[-—:]\s*/i, '').trim();
         setTotemLocation(extracted);
+        setIncludeTotemInMission(true);
       } else {
         setMissionTypeTemplate('custom');
         setTotemLocation('');
+        setIncludeTotemInMission(missionHasAnyTotem(editingMission));
       }
 
       const isRec = Boolean(editingMission.isRecurring || editingMission.recurrenceId);
@@ -804,6 +825,7 @@ export default function MissionModal({
       setRecurrenceEndDate(addWeeksToDate(baseDate, 4));
       setMissionTypeTemplate('custom');
       setTotemLocation('');
+      setIncludeTotemInMission(false);
     }
     setTeamSearchQuery('');
     setTeamFilterTab('ALL');
@@ -813,6 +835,7 @@ export default function MissionModal({
   const handleSelectMissionTemplate = (type) => {
     setMissionTypeTemplate(type);
     if (type === 'totem') {
+      setIncludeTotemInMission(true);
       const loc = totemLocation.trim() || formData.destinationName?.trim() || '';
       if (!totemLocation && loc) {
         setTotemLocation(loc);
@@ -839,6 +862,7 @@ export default function MissionModal({
     } else {
       // Quando alterna para Outra Missão / Pauta Livre:
       // Limpa automaticamente a descrição se continha texto gerado do Totem para não obrigar o usuário a apagar manualmente
+      setIncludeTotemInMission(false);
       setFormData((prev) => {
         const descUpper = (prev.description || '').trim().toUpperCase();
         const wasTotemGenerated =
@@ -848,9 +872,9 @@ export default function MissionModal({
 
         const nextRates = { ...(prev.customRates || {}) };
         const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-        // Restaura colaboradores que estavam com valor automático de 200 do totem
+        // Restaura colaboradores que estavam com valor automático do totem (exceto quem continuar como Operador de Totem)
         (prev.teamIds || []).forEach((mId) => {
-          if (nextRates[mId] === 200 && nextTypes[mId] === 'custom') {
+          if (!memberHasTotemRoleInMission(prev, mId) && nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
             delete nextRates[mId];
             delete nextTypes[mId];
           }
@@ -1448,14 +1472,26 @@ export default function MissionModal({
 
       const nextRates = { ...(prev.customRates || {}) };
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-      const isTotem = missionTypeTemplate === 'totem' || (prev.description || '').toUpperCase().includes('TOTEM');
+      const nextRoles = { ...(prev.memberRoles || {}) };
+      const isTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const addedMemberObj = members.find((m) => String(m.id) === String(memberId));
+      const addedPrimaryRole = normalizeToOfficialRole(addedMemberObj?.role);
+      const isProfileTotem = !existsNow && addedPrimaryRole === 'Operador de Totem';
 
-      if (!existsNow && isTotem) {
+      if (!existsNow && (isTotem || isProfileTotem || memberHasTotemRoleInMission(prev, memberId))) {
         nextTypes[memberId] = 'custom';
         nextRates[memberId] = isTotemOffHours ? 200 : 0;
-      } else if (existsNow && isTotem) {
-        delete nextRates[memberId];
-        delete nextTypes[memberId];
+        if (!nextRoles[memberId] || (Array.isArray(nextRoles[memberId]) && nextRoles[memberId].length === 0)) {
+          nextRoles[memberId] = ['Operador de Totem'];
+        }
+        if (isProfileTotem && !isTotem) {
+          setTimeout(() => setIncludeTotemInMission(true), 0);
+        }
+      } else if (existsNow) {
+        if (isTotem || memberHasTotemRoleInMission(prev, memberId) || isProfileTotem) {
+          delete nextRates[memberId];
+          delete nextTypes[memberId];
+        }
       }
 
       return {
@@ -1464,6 +1500,7 @@ export default function MissionModal({
         vehicleAllocations: updatedAllocs,
         customRates: nextRates,
         memberRemunerationTypes: nextTypes,
+        memberRoles: nextRoles,
       };
     });
   };
@@ -1584,10 +1621,16 @@ export default function MissionModal({
 
       const nextRates = { ...(prev.customRates || {}) };
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-      const isTotem = missionTypeTemplate === 'totem' || (prev.description || '').toUpperCase().includes('TOTEM');
-      if (isNewMember && isTotem) {
+      const nextRoles = { ...(prev.memberRoles || {}) };
+      const isTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const driverMem = members.find((m) => String(m.id) === String(memberId));
+      const isProfileTotem = driverMem && normalizeToOfficialRole(driverMem.role) === 'Operador de Totem';
+      if (isNewMember && (isTotem || isProfileTotem || memberHasTotemRoleInMission(prev, memberId))) {
         nextTypes[memberId] = 'custom';
         nextRates[memberId] = isTotemOffHours ? 200 : 0;
+        if (!nextRoles[memberId] || (Array.isArray(nextRoles[memberId]) && nextRoles[memberId].length === 0)) {
+          nextRoles[memberId] = ['Operador de Totem'];
+        }
       }
 
       return {
@@ -1596,6 +1639,7 @@ export default function MissionModal({
         teamIds: nextTeam,
         customRates: nextRates,
         memberRemunerationTypes: nextTypes,
+        memberRoles: nextRoles,
       };
     });
   };
@@ -1686,16 +1730,58 @@ export default function MissionModal({
     [missionOffHours]
   );
 
-  // Mantém a taxa automática do TOTEM sincronizada ao alterar data/horário (R$ 200 somente fora do expediente)
+  // Verifica se um colaborador específico atua como Operador de Totem nesta missão
+  const isMemberTotemOperator = (mId, rolesMap = formData.memberRoles) => {
+    if (isTotemMission) return true;
+    if (memberHasTotemRoleInMission({ memberRoles: rolesMap }, mId)) return true;
+    const raw = rolesMap?.[mId] ?? rolesMap?.[String(mId)];
+    if (!raw || (Array.isArray(raw) && raw.length === 0)) {
+      const mem = members.find((x) => String(x.id) === String(mId));
+      return Boolean(mem && normalizeToOfficialRole(mem.role) === 'Operador de Totem');
+    }
+    return false;
+  };
+
+  const hasAnyTotemOperatorInForm = useMemo(() => {
+    if (isTotemMission || includeTotemInMission) return true;
+    return (formData.teamIds || []).some((mId) => {
+      if (memberHasTotemRoleInMission(formData, mId)) return true;
+      const raw = formData.memberRoles?.[mId] ?? formData.memberRoles?.[String(mId)];
+      if (!raw || (Array.isArray(raw) && raw.length === 0)) {
+        const mem = members.find((x) => String(x.id) === String(mId));
+        return Boolean(mem && normalizeToOfficialRole(mem.role) === 'Operador de Totem');
+      }
+      return false;
+    });
+  }, [isTotemMission, includeTotemInMission, formData.teamIds, formData.memberRoles, members]);
+
+  // Mantém a taxa automática do TOTEM sincronizada ao alterar data/horário ou função Operador de Totem
   useEffect(() => {
-    if (!isOpen || !isTotemMission) return;
+    if (!isOpen || !hasAnyTotemOperatorInForm) return;
     setFormData((prev) => {
       const ids = prev.teamIds || [];
       if (ids.length === 0) return prev;
       let changed = false;
       const nextRates = { ...(prev.customRates || {}) };
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+      const nextRoles = { ...(prev.memberRoles || {}) };
+      const standaloneTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+
       ids.forEach((mId) => {
+        const rawRole = nextRoles[mId] ?? nextRoles[String(mId)];
+        const memObj = members.find((x) => String(x.id) === String(mId));
+        const profileIsTotem = Boolean(
+          (!rawRole || (Array.isArray(rawRole) && rawRole.length === 0)) &&
+          memObj &&
+          normalizeToOfficialRole(memObj.role) === 'Operador de Totem'
+        );
+        const memberIsTotem = standaloneTotem || memberHasTotemRoleInMission(prev, mId) || profileIsTotem;
+        if (!memberIsTotem) return;
+
+        if (profileIsTotem && (!rawRole || (Array.isArray(rawRole) && rawRole.length === 0))) {
+          nextRoles[mId] = ['Operador de Totem'];
+          changed = true;
+        }
         if (nextTypes[mId] !== 'custom') {
           nextTypes[mId] = 'custom';
           changed = true;
@@ -1718,9 +1804,10 @@ export default function MissionModal({
         ...prev,
         memberRemunerationTypes: nextTypes,
         customRates: nextRates,
+        memberRoles: nextRoles,
       };
     });
-  }, [isOpen, isTotemMission, isTotemOffHours]);
+  }, [isOpen, hasAnyTotemOperatorInForm, isTotemOffHours, missionTypeTemplate, members]);
 
   // Identifica se os horários da missão ou evento atravessam o horário oficial de almoço (12h às 14h)
   const crossesLunchWindow = useMemo(() => {
@@ -1764,17 +1851,46 @@ export default function MissionModal({
   };
 
   const handleMemberRoleChange = (memberId, roleName) => {
-    setFormData((prev) => ({
-      ...prev,
-      memberRoles: {
-        ...(prev.memberRoles || {}),
-        [memberId]: Array.isArray(roleName) ? roleName : [roleName],
-      },
-    }));
+    const nextList = Array.isArray(roleName) ? roleName : [roleName];
+    const hasTotem = nextList.some((r) => isTotemRoleName(r));
+    if (hasTotem) setIncludeTotemInMission(true);
+
+    setFormData((prev) => {
+      const hadTotem = memberHasTotemRoleInMission(prev, memberId);
+      const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+      const nextRates = { ...(prev.customRates || {}) };
+      const standaloneTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+
+      if (hasTotem) {
+        nextTypes[memberId] = 'custom';
+        const cur = nextRates[memberId];
+        if (cur === undefined || cur === null || cur === '' || (isTotemOffHours && Number(cur) === 0) || (!isTotemOffHours && Number(cur) === 200)) {
+          nextRates[memberId] = isTotemOffHours ? 200 : 0;
+        }
+      } else if (hadTotem && !standaloneTotem) {
+        if (nextTypes[memberId] === 'custom' && (nextRates[memberId] === 200 || nextRates[memberId] === 0 || nextRates[memberId] === undefined)) {
+          delete nextTypes[memberId];
+          delete nextRates[memberId];
+        }
+      }
+
+      return {
+        ...prev,
+        memberRoles: {
+          ...(prev.memberRoles || {}),
+          [memberId]: nextList,
+        },
+        memberRemunerationTypes: nextTypes,
+        customRates: nextRates,
+      };
+    });
   };
 
   const handleAddMemberRole = (memberId, roleName) => {
     if (!roleName) return;
+    const addedTotem = isTotemRoleName(roleName);
+    if (addedTotem) setIncludeTotemInMission(true);
+
     setFormData((prev) => {
       const mem = members.find((m) => String(m.id) === String(memberId));
       const fallback = normalizeToOfficialRole(mem?.role || 'Cinegrafista');
@@ -1794,12 +1910,24 @@ export default function MissionModal({
         currentList.push(roleName);
       }
 
+      const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+      const nextRates = { ...(prev.customRates || {}) };
+      if (currentList.some((r) => isTotemRoleName(r))) {
+        nextTypes[memberId] = 'custom';
+        const cur = nextRates[memberId];
+        if (cur === undefined || cur === null || cur === '' || (isTotemOffHours && Number(cur) === 0) || (!isTotemOffHours && Number(cur) === 200)) {
+          nextRates[memberId] = isTotemOffHours ? 200 : 0;
+        }
+      }
+
       return {
         ...prev,
         memberRoles: {
           ...(prev.memberRoles || {}),
           [memberId]: currentList,
         },
+        memberRemunerationTypes: nextTypes,
+        customRates: nextRates,
       };
     });
   };
@@ -1823,14 +1951,104 @@ export default function MissionModal({
       if (currentList.length <= 1) return prev;
       const nextList = currentList.filter((r) => r !== roleName);
 
+      const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+      const nextRates = { ...(prev.customRates || {}) };
+      const standaloneTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const stillHasTotem = nextList.some((r) => isTotemRoleName(r));
+
+      if (isTotemRoleName(roleName) && !stillHasTotem && !standaloneTotem) {
+        if (nextTypes[memberId] === 'custom' && (nextRates[memberId] === 200 || nextRates[memberId] === 0 || nextRates[memberId] === undefined)) {
+          delete nextTypes[memberId];
+          delete nextRates[memberId];
+        }
+      }
+
       return {
         ...prev,
         memberRoles: {
           ...(prev.memberRoles || {}),
           [memberId]: nextList,
         },
+        memberRemunerationTypes: nextTypes,
+        customRates: nextRates,
       };
     });
+  };
+
+  // Mesclagem rápida de TOTEM Fotográfico: alterna inclusão de Totem na missão ou designação direta de Operador de Totem
+  const handleToggleIncludeTotemInMission = (enabled) => {
+    setIncludeTotemInMission(enabled);
+    if (!enabled) {
+      setFormData((prev) => {
+        const nextRoles = { ...(prev.memberRoles || {}) };
+        const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+        const nextRates = { ...(prev.customRates || {}) };
+
+        (prev.teamIds || []).forEach((mId) => {
+          const existing = nextRoles[mId];
+          let list = [];
+          if (Array.isArray(existing)) {
+            list = existing.filter((r) => !isTotemRoleName(r));
+          } else if (typeof existing === 'string' && existing.trim()) {
+            list = existing.split(',').map((s) => s.trim()).filter((r) => r && !isTotemRoleName(r));
+          }
+          if (list.length > 0) {
+            nextRoles[mId] = list;
+          } else {
+            const mem = members.find((x) => String(x.id) === String(mId));
+            const memSec = Array.isArray(mem?.secondaryRoles) ? mem.secondaryRoles.map(normalizeToOfficialRole).find((r) => !isTotemRoleName(r)) : null;
+            const memPrim = mem ? normalizeToOfficialRole(mem.role) : null;
+            if (memPrim && !isTotemRoleName(memPrim)) {
+              nextRoles[mId] = [memPrim];
+            } else if (memSec) {
+              nextRoles[mId] = [memSec];
+            }
+          }
+          if (nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
+            delete nextTypes[mId];
+            delete nextRates[mId];
+          }
+        });
+
+        return {
+          ...prev,
+          memberRoles: nextRoles,
+          memberRemunerationTypes: nextTypes,
+          customRates: nextRates,
+        };
+      });
+    }
+  };
+
+  const handleToggleTotemOperator = async (memberId) => {
+    const alreadyInTeam = formData.teamIds.includes(memberId);
+    const currentlyTotem = alreadyInTeam && isMemberTotemOperator(memberId);
+
+    if (currentlyTotem) {
+      const rawRole = formData.memberRoles?.[memberId];
+      let currentList = [];
+      if (Array.isArray(rawRole)) {
+        currentList = [...rawRole];
+      } else if (typeof rawRole === 'string' && rawRole.trim()) {
+        currentList = rawRole.split(',').map((s) => s.trim()).filter(Boolean);
+      } else {
+        const mem = members.find((x) => String(x.id) === String(memberId));
+        if (mem) currentList = [normalizeToOfficialRole(mem.role)];
+      }
+      const nonTotemRoles = currentList.filter((r) => !isTotemRoleName(r));
+      if (nonTotemRoles.length > 0) {
+        await handleRemoveMemberRole(memberId, 'Operador de Totem');
+      } else {
+        await toggleTeamMember(memberId);
+      }
+      return;
+    }
+
+    setIncludeTotemInMission(true);
+    if (!alreadyInTeam) {
+      await toggleTeamMember(memberId);
+    }
+    handleAddMemberRole(memberId, 'Operador de Totem');
   };
 
   const handleMemberRemunerationTypeChange = (memberId, type) => {
@@ -2051,15 +2269,20 @@ export default function MissionModal({
     const generatedCode = generateNextMissionCode(formData.date, missions, editingMission);
 
     // Higienização de Permissão: Apenas Administradores podem salvar valores de hora extra personalizados ou modalidades alternativas
-    // EXCEÇÃO OFICIAL: Pauta de TOTEM Fotográfico possui remuneração personalizada de R$ 200,00 autorizada para todos os membros
+    // EXCEÇÃO OFICIAL: Pauta de TOTEM Fotográfico (ou colaborador com função Operador de Totem em missão mesclada)
+    // possui remuneração oficial de R$ 200,00 (fora do expediente) / R$ 0,00 (expediente) autorizada para todos
     let finalCustomRates = { ...(formData.customRates || {}) };
     let finalMemberRemunTypes = { ...(formData.memberRemunerationTypes || {}) };
+    let finalMemberRoles = { ...(formData.memberRoles || {}) };
     let finalRemunType = formData.remunerationType || 'off_hours';
 
-    const isTotem = missionTypeTemplate === 'totem' || (formData.description || '').toUpperCase().includes('TOTEM');
+    const isTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(formData);
     if (isTotem) {
       finalRemunType = 'custom';
       (formData.teamIds || []).forEach((mId) => {
+        if (!finalMemberRoles[mId] || (Array.isArray(finalMemberRoles[mId]) && finalMemberRoles[mId].length === 0)) {
+          finalMemberRoles[mId] = ['Operador de Totem'];
+        }
         finalMemberRemunTypes[mId] = 'custom';
         if (isTotemOffHours) {
           finalCustomRates[mId] = (finalCustomRates[mId] !== undefined && finalCustomRates[mId] !== null && finalCustomRates[mId] !== '' && Number(finalCustomRates[mId]) !== 0)
@@ -2070,10 +2293,38 @@ export default function MissionModal({
           finalCustomRates[mId] = 0;
         }
       });
-    } else if (!isAdmin) {
-      finalRemunType = 'off_hours';
-      finalMemberRemunTypes = {};
-      finalCustomRates = {};
+    } else {
+      if (!isAdmin) {
+        finalRemunType = 'off_hours';
+        finalMemberRemunTypes = {};
+        finalCustomRates = {};
+      }
+
+      // Garante modalidade e valor automático de Totem exclusivamente para quem tiver função Operador de Totem nesta missão
+      (formData.teamIds || []).forEach((mId) => {
+        const memObj = members.find((x) => String(x.id) === String(mId));
+        const rawR = finalMemberRoles[mId];
+        const hasExplicitRoles = Array.isArray(rawR) ? rawR.length > 0 : Boolean(typeof rawR === 'string' && rawR.trim());
+        const isTotemOp =
+          memberHasTotemRoleInMission({ memberRoles: finalMemberRoles }, mId) ||
+          (!hasExplicitRoles && memObj && normalizeToOfficialRole(memObj.role) === 'Operador de Totem');
+
+        if (isTotemOp) {
+          if (!hasExplicitRoles) {
+            finalMemberRoles[mId] = ['Operador de Totem'];
+          }
+          finalMemberRemunTypes[mId] = 'custom';
+          if (isTotemOffHours) {
+            const curSaved = formData.customRates?.[mId];
+            finalCustomRates[mId] =
+              isAdmin && curSaved !== undefined && curSaved !== null && curSaved !== '' && Number(curSaved) > 0
+                ? Number(curSaved)
+                : 200;
+          } else {
+            finalCustomRates[mId] = 0;
+          }
+        }
+      });
     }
 
     const missionPayload = {
@@ -2147,7 +2398,7 @@ export default function MissionModal({
       offHours: isMultiDay ? 0 : (missionOffHours.offHours || 0),
       remunerationType: finalRemunType,
       memberRemunerationTypes: finalMemberRemunTypes,
-      memberRoles: formData.memberRoles || {},
+      memberRoles: finalMemberRoles,
       equipmentAllocations: formData.equipmentAllocations || [],
       memberNotes: formData.memberNotes || {},
       extraHoursPlanned: isMultiDay ? 0 : (missionOffHours.offHours || 0),
@@ -2328,6 +2579,106 @@ export default function MissionModal({
                 </button>
               </div>
             </div>
+
+            {missionTypeTemplate === 'custom' && (() => {
+              const activeTotemOps = (formData.teamIds || [])
+                .filter((id) => isMemberTotemOperator(id))
+                .map((id) => members.find((m) => String(m.id) === String(id)))
+                .filter(Boolean);
+              const quickCandidateIds = Array.from(new Set([
+                ...(formData.teamIds || []),
+                ...members
+                  .filter((m) => {
+                    if (!m || m.active === false) return false;
+                    const rNorm = normalizeToOfficialRole(m.role);
+                    const secList = Array.isArray(m.secondaryRoles) ? m.secondaryRoles.map(normalizeToOfficialRole) : [];
+                    return rNorm === 'Operador de Totem' || secList.includes('Operador de Totem');
+                  })
+                  .map((m) => m.id),
+              ]));
+
+              return (
+                <div className={`mm-totem-merge-card ${includeTotemInMission ? 'is-enabled' : ''}`}>
+                  <div className="mm-totem-merge-head">
+                    <div className="mm-totem-merge-title-wrap">
+                      <span className="mm-totem-merge-icon">📸</span>
+                      <div>
+                        <strong className="mm-totem-merge-title">
+                          Incluir TOTEM Fotográfico nesta missão (Mesclar Pauta)
+                        </strong>
+                        <p className="mm-totem-merge-sub">
+                          Mescla a operação do Totem nesta cobertura. Quem for marcado como <strong>Operador de Totem</strong> recebe automaticamente o valor do Totem e pontua na função.
+                        </p>
+                      </div>
+                    </div>
+                    <label className="mm-toggle-switch" title="Ativar / Desativar Totem Fotográfico nesta missão">
+                      <input
+                        type="checkbox"
+                        checked={includeTotemInMission}
+                        onChange={(e) => handleToggleIncludeTotemInMission(e.target.checked)}
+                      />
+                      <span className="mm-toggle-slider" />
+                    </label>
+                  </div>
+
+                  {includeTotemInMission && (
+                    <div className="mm-totem-merge-body">
+                      <div className="mm-totem-merge-status-row">
+                        <span className={`mm-totem-rate-pill ${isTotemOffHours ? 'is-offhours' : 'is-business'}`}>
+                          {isTotemOffHours
+                            ? '🌙 Fora do expediente: R$ 200,00 automático para Operador de Totem'
+                            : '☀️ Expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se fora do expediente)'}
+                        </span>
+                      </div>
+
+                      <div className="mm-totem-ops-label">
+                        🖼️ Quem vai operar o TOTEM nesta missão?
+                      </div>
+
+                      <div className="mm-totem-quick-ops">
+                        {quickCandidateIds.map((candId) => {
+                          const mem = members.find((x) => String(x.id) === String(candId));
+                          if (!mem) return null;
+                          const isOp = formData.teamIds.includes(mem.id) && isMemberTotemOperator(mem.id);
+                          const opRate = isTotemOffHours
+                            ? (formData.customRates?.[mem.id] !== undefined && Number(formData.customRates[mem.id]) > 0
+                                ? Number(formData.customRates[mem.id])
+                                : 200)
+                            : 0;
+                          return (
+                            <button
+                              key={mem.id}
+                              type="button"
+                              className={`mm-totem-op-chip ${isOp ? 'is-active' : ''}`}
+                              onClick={() => handleToggleTotemOperator(mem.id)}
+                              title={
+                                isOp
+                                  ? `Remover função Operador de Totem de ${mem.name}`
+                                  : `Escalar ${mem.name} como Operador de Totem (R$ ${opRate.toFixed(2)})`
+                              }
+                            >
+                              <span>{isOp ? '🖼️' : '+'}</span>
+                              <span>{mem.name}</span>
+                              {isOp && (
+                                <span className="mm-totem-op-val">
+                                  R$ {opRate.toFixed(2)}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {activeTotemOps.length === 0 && (
+                        <div className="mm-totem-empty-hint">
+                          Selecione acima o colaborador que operará o Totem ou marque a função <strong>Operador de Totem</strong> na etapa de equipe abaixo.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {missionTypeTemplate === 'totem' ? (
               <div className="form-group mm-totem-input-group">
@@ -5010,8 +5361,16 @@ export default function MissionModal({
                           const mem = members.find((x) => x.id === mId);
                           if (!mem) return null;
 
-                          // Modalidade ativa deste colaborador: para o gestor é sempre Hora Extra com valores oficiais, EXCETO em Totem que é fixo R$ 200
-                          const memberMode = isTotemMission
+                          const rawMemberRole = formData.memberRoles?.[mId];
+                          const selectedRoles = Array.isArray(rawMemberRole)
+                            ? (rawMemberRole.length > 0 ? rawMemberRole : [normalizeToOfficialRole(mem.role)])
+                            : (typeof rawMemberRole === 'string' && rawMemberRole.trim()
+                              ? (rawMemberRole.includes(',') ? rawMemberRole.split(',').map((s) => s.trim()).filter(Boolean) : [rawMemberRole.trim()])
+                              : [normalizeToOfficialRole(mem.role)]);
+                          const isThisMemberTotem = isTotemMission || selectedRoles.some((r) => isTotemRoleName(r));
+
+                          // Modalidade ativa deste colaborador: para o gestor é sempre Hora Extra com valores oficiais, EXCETO em Totem ou Operador de Totem
+                          const memberMode = isThisMemberTotem
                             ? 'custom'
                             : (!isAdmin
                               ? 'off_hours'
@@ -5024,10 +5383,10 @@ export default function MissionModal({
 
                           const currentVal = formData.customRates && formData.customRates[mId] !== undefined
                             ? formData.customRates[mId]
-                            : (isTotemMission ? (isTotemOffHours ? 200 : 0) : '');
+                            : (isThisMemberTotem ? (isTotemOffHours ? 200 : 0) : '');
 
-                          // Apenas administradores podem aplicar taxas customizadas em missões gerais; em missões de Totem vale R$ 200 apenas fora do expediente
-                          const effectiveRate = isTotemMission
+                          // Apenas administradores podem aplicar taxas customizadas em missões gerais; para Totem/Operador de Totem vale R$ 200 apenas fora do expediente
+                          const effectiveRate = isThisMemberTotem
                             ? (isTotemOffHours ? (currentVal !== '' && Number(currentVal) > 0 ? Number(currentVal) : 200) : 0)
                             : ((!isAdmin || currentVal === '')
                               ? (isDailyMode ? defaultDailyRate : isCustomMode ? 0 : defaultHourlyRate)
@@ -5046,20 +5405,13 @@ export default function MissionModal({
                             subtotalLabel = `Total (${travelDays} diária${travelDays !== 1 ? 's' : ''}):`;
                           } else if (isCustomMode) {
                             estimatedSubtotal = effectiveRate.toFixed(2);
-                            subtotalLabel = isTotemMission ? 'Total Fixado Totem:' : 'Total Acordado (Cachê):';
+                            subtotalLabel = isThisMemberTotem ? 'Total Fixado Totem:' : 'Total Acordado (Cachê):';
                           } else {
                             estimatedSubtotal = missionOffHours.isOffHours ? extraRemun.amount.toFixed(2) : '0.00';
                             subtotalLabel = missionOffHours.isOffHours
                               ? `Total (${missionOffHours.offHours}h extra${missionOffHours.offHours !== 1 ? 's' : ''}):`
                               : 'Expediente Normal:';
                           }
-
-                          const rawMemberRole = formData.memberRoles?.[mId];
-                          const selectedRoles = Array.isArray(rawMemberRole)
-                            ? (rawMemberRole.length > 0 ? rawMemberRole : [normalizeToOfficialRole(mem.role)])
-                            : (typeof rawMemberRole === 'string' && rawMemberRole.trim()
-                              ? (rawMemberRole.includes(',') ? rawMemberRole.split(',').map((s) => s.trim()).filter(Boolean) : [rawMemberRole.trim()])
-                              : [normalizeToOfficialRole(mem.role)]);
 
                           return (
                             <div key={mId} className="mm-offhours-rate-item" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.75rem' }}>
@@ -5210,7 +5562,7 @@ export default function MissionModal({
                                       📅 Diária
                                     </button>
                                   )}
-                                  {(isAdmin || isTotemMission) && (
+                                  {(isAdmin || isThisMemberTotem) && (
                                     <button
                                       type="button"
                                       onClick={() => handleMemberRemunerationTypeChange(mId, 'custom')}
@@ -5226,7 +5578,7 @@ export default function MissionModal({
                                       }}
                                       title="Remuneração Personalizada com valor total fixo acordado (Cachê)"
                                     >
-                                      🎯 Personalizada {isTotemMission ? (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)') : ''}
+                                      🎯 Personalizada {isThisMemberTotem ? (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)') : ''}
                                     </button>
                                   )}
                                 </div>
@@ -5240,8 +5592,8 @@ export default function MissionModal({
                                       {isDailyMode
                                         ? '📅 Valor da Diária (por dia):'
                                         : isCustomMode
-                                          ? (isTotemMission
-                                              ? (isTotemOffHours ? '📸 Cachê Totem Fora do Expediente (por Integrante):' : '📸 Totem em Expediente Comercial (Sem Adicional):')
+                                          ? (isThisMemberTotem
+                                              ? (isTotemOffHours ? '📸 Cachê Operador de Totem (Fora do Expediente):' : '📸 Operador de Totem em Expediente Comercial:')
                                               : '🎯 Valor Fixo Acordado / Cachê (R$ Total):')
                                           : '⏱️ Valor da Hora Extra (por hora):'}
                                     </span>
@@ -5249,10 +5601,10 @@ export default function MissionModal({
                                       <button
                                         type="button"
                                         className="rcf-btn-reset"
-                                        onClick={() => handleCustomRateChange(mId, isTotemMission ? (isTotemOffHours ? 200 : 0) : '')}
-                                        title={isTotemMission ? (isTotemOffHours ? 'Restaurar R$ 200,00 padrão do Totem' : 'Definir R$ 0,00 (expediente comercial)') : 'Restaurar valor padrão do perfil'}
+                                        onClick={() => handleCustomRateChange(mId, isThisMemberTotem ? (isTotemOffHours ? 200 : 0) : '')}
+                                        title={isThisMemberTotem ? (isTotemOffHours ? 'Restaurar R$ 200,00 padrão do Totem' : 'Definir R$ 0,00 (expediente comercial)') : 'Restaurar valor padrão do perfil'}
                                       >
-                                        <X size={11} /> {isTotemMission ? (isTotemOffHours ? 'Restaurar R$ 200' : 'Zerar (Expediente)') : 'Restaurar Padrão'}
+                                        <X size={11} /> {isThisMemberTotem ? (isTotemOffHours ? 'Restaurar R$ 200' : 'Zerar (Expediente)') : 'Restaurar Padrão'}
                                       </button>
                                     )}
                                   </div>
@@ -5267,7 +5619,7 @@ export default function MissionModal({
                                         placeholder={
                                           isDailyMode
                                             ? defaultDailyRate.toFixed(2)
-                                            : isTotemMission
+                                            : isThisMemberTotem
                                               ? (isTotemOffHours ? '200.00' : '0.00')
                                               : isCustomMode
                                                 ? '0.00'
@@ -5311,25 +5663,25 @@ export default function MissionModal({
                                     <div
                                       className="rcf-locked-display"
                                       title={
-                                        isTotemMission
+                                        isThisMemberTotem
                                           ? (isTotemOffHours
-                                              ? 'Remuneração oficial fixa de R$ 200,00 por colaborador para totem fora do expediente'
+                                              ? 'Remuneração oficial fixa de R$ 200,00 para Operador de Totem fora do expediente'
                                               : 'Totem em expediente comercial: não gera o valor adicional de R$ 200,00')
                                           : 'Valor fixado pelo Administrador para este colaborador'
                                       }
                                     >
-                                      <div className="rcf-locked-pill" style={isTotemMission ? { borderColor: isTotemOffHours ? '#a855f7' : '#10b981', background: isTotemOffHours ? 'rgba(168, 85, 247, 0.15)' : 'rgba(16, 185, 129, 0.12)' } : undefined}>
-                                        <Lock size={13} className={isTotemMission ? (isTotemOffHours ? 'text-purple' : 'text-emerald') : 'text-amber'} />
+                                      <div className="rcf-locked-pill" style={isThisMemberTotem ? { borderColor: isTotemOffHours ? '#a855f7' : '#10b981', background: isTotemOffHours ? 'rgba(168, 85, 247, 0.15)' : 'rgba(16, 185, 129, 0.12)' } : undefined}>
+                                        <Lock size={13} className={isThisMemberTotem ? (isTotemOffHours ? 'text-purple' : 'text-emerald') : 'text-amber'} />
                                         <span className="rcf-locked-prefix">R$</span>
-                                        <span className="rcf-locked-val" style={isTotemMission ? { color: isTotemOffHours ? '#c084fc' : '#34d399', fontWeight: 700 } : undefined}>
+                                        <span className="rcf-locked-val" style={isThisMemberTotem ? { color: isTotemOffHours ? '#c084fc' : '#34d399', fontWeight: 700 } : undefined}>
                                           {effectiveRate.toFixed(2)}
                                         </span>
                                         <span className="rcf-locked-unit">
-                                          {isTotemMission ? (isTotemOffHours ? 'fixo (Totem Fora Exped.)' : 'expediente comercial') : isCustomMode ? 'fixo (Cachê)' : isDailyMode ? '/ diária' : '/ hora extra'}
+                                          {isThisMemberTotem ? (isTotemOffHours ? 'fixo (Totem Fora Exped.)' : 'expediente comercial') : isCustomMode ? 'fixo (Cachê)' : isDailyMode ? '/ diária' : '/ hora extra'}
                                         </span>
                                       </div>
                                       <span className="rcf-locked-notice">
-                                        {isTotemMission
+                                        {isThisMemberTotem
                                           ? (isTotemOffHours
                                               ? '📸 Remuneração Oficial: R$ 200,00 (fora do expediente)'
                                               : '🕒 Dentro do expediente comercial (sem adicional de R$ 200,00)')

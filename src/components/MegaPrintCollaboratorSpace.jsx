@@ -761,7 +761,7 @@ export default function MegaPrintCollaboratorSpace({
   const handleNextFinancialMonth = () => setCurrentMonthKey((k) => shiftFinancialMonthKey(k, 1));
 
   // Perfil gamificado independente da Mega Print
-  const mpData = useMemo(() => ({ quotes, sales, items, clients }), [quotes, sales, items, clients]);
+  const mpData = useMemo(() => ({ quotes, sales, items, clients, missions }), [quotes, sales, items, clients, missions]);
   const profile = useMemo(() => {
     if (!myMember) return null;
     return calculateMegaPrintProfile(myMember, mpData);

@@ -72,7 +72,7 @@ import {
 } from '../utils/geo';
 import { confirmDialog, alertDialog } from '../utils/dialog';
 import { normalizeRole } from '../utils/auth';
-import { classifyMissionShift } from '../utils/workHours';
+import { classifyMissionShift, missionHasAnyTotem, isStandaloneTotemMission } from '../utils/workHours';
 import { sendPushNotification, clearPostProductionNotification } from '../utils/notifications';
 import MissionHistoryModal from './MissionHistoryModal';
 import MissionWhatsAppShareModal from './MissionWhatsAppShareModal';
@@ -1700,6 +1700,14 @@ export default function ServiceBoard({
                                   <Repeat size={10} /> {mission.recurrenceDays || 'Recorrente'}
                                 </span>
                               )}
+                              {missionHasAnyTotem(mission) && !isStandaloneTotemMission(mission) && (
+                                <span
+                                  className="sb-totem-merge-badge"
+                                  title="Missão com Totem Fotográfico integrado"
+                                >
+                                  📸 + TOTEM
+                                </span>
+                              )}
                             </div>
                             <strong className="mission-name-compact">
                               {mission.description}
@@ -2446,6 +2454,11 @@ export default function ServiceBoard({
                         {mission.isRecurring && (
                           <span className="mmc-recurring-badge" title="Missão Recorrente">
                             <Repeat size={10} /> {mission.recurrenceDays || 'Recorrente'}
+                          </span>
+                        )}
+                        {missionHasAnyTotem(mission) && !isStandaloneTotemMission(mission) && (
+                          <span className="sb-totem-merge-badge" title="Missão com Totem Fotográfico integrado">
+                            📸 + TOTEM
                           </span>
                         )}
                       </div>

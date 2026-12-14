@@ -241,6 +241,99 @@ export function resolveTotemMemberRate(missionOrData, memberId) {
 }
 
 /**
+ * Normaliza nome de função e identifica se corresponde à operação de Totem Fotográfico.
+ */
+export function isTotemRoleName(roleStr) {
+  if (!roleStr) return false;
+  const clean = String(roleStr)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return clean.includes('totem') || clean.includes('toten');
+}
+
+/**
+ * Verifica se um colaborador específico possui a função de Operador de Totem
+ * atribuída explicitamente no campo `memberRoles` da missão.
+ */
+export function memberHasTotemRoleInMission(missionOrData, memberOrId) {
+  if (!missionOrData) return false;
+  const memberId = typeof memberOrId === 'object' ? memberOrId?.id : memberOrId;
+  if (memberId === undefined || memberId === null || memberId === '') return false;
+  const raw =
+    missionOrData?.memberRoles?.[memberId] ??
+    missionOrData?.memberRoles?.[String(memberId)];
+  if (!raw) return false;
+
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+  return list.some((r) => isTotemRoleName(r));
+}
+
+/**
+ * Identifica se a missão é uma pauta exclusiva (standalone) de TOTEM Fotográfico.
+ * Mantém retrocompatibilidade com missões antigas de Totem que não possuam outra função em `memberRoles`.
+ */
+export function isStandaloneTotemMission(missionOrData) {
+  if (!missionOrData) return false;
+  const descUpper = String(missionOrData?.description || '').trim().toUpperCase();
+  if (!descUpper.includes('TOTEM')) return false;
+  if (descUpper.startsWith('TOTEM')) return true;
+
+  const rolesMap = missionOrData?.memberRoles;
+  if (rolesMap && typeof rolesMap === 'object') {
+    const hasNonTotemRole = Object.values(rolesMap).some((val) => {
+      const list = Array.isArray(val)
+        ? val
+        : typeof val === 'string'
+          ? val.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+      return list.some((r) => !isTotemRoleName(r));
+    });
+    if (hasNonTotemRole) return false;
+  }
+
+  return true;
+}
+
+/**
+ * Retorna true quando este colaborador específico atua com Totem na missão:
+ * - Pauta standalone de TOTEM Fotográfico, OU
+ * - Colaborador marcado com a função Operador de Totem em uma missão mesclada.
+ */
+export function isMemberTotemInMission(missionOrData, memberOrId) {
+  if (!missionOrData) return false;
+  if (isStandaloneTotemMission(missionOrData)) return true;
+  return memberHasTotemRoleInMission(missionOrData, memberOrId);
+}
+
+/**
+ * Retorna true quando a missão envolve Totem Fotográfico (pauta standalone ou mesclada).
+ */
+export function missionHasAnyTotem(missionOrData) {
+  if (!missionOrData) return false;
+  if (isStandaloneTotemMission(missionOrData)) return true;
+  if (String(missionOrData?.description || '').toUpperCase().includes('TOTEM')) return true;
+  const rolesMap = missionOrData?.memberRoles;
+  if (rolesMap && typeof rolesMap === 'object') {
+    return Object.values(rolesMap).some((val) => {
+      const list = Array.isArray(val)
+        ? val
+        : typeof val === 'string'
+          ? val.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+      return list.some((r) => isTotemRoleName(r));
+    });
+  }
+  return false;
+}
+
+/**
  * Determina se a missão já teve sua parte de campo/evento encerrada e equipe retornada à base,
  * estando 100% elegível para contabilização e pagamento de horas extras e diárias.
  *

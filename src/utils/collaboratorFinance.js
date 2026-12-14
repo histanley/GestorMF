@@ -3,7 +3,8 @@ import {
   isMissionEligibleForPayout,
   isMemberEligibleForExtraHours,
   calculateExtraHoursRemuneration,
-  isTotemOutsideBusinessHours
+  isTotemOutsideBusinessHours,
+  isMemberTotemInMission
 } from './workHours.js';
 import { getMissionCode } from './geo.js';
 
@@ -368,7 +369,7 @@ export function computeMissionMemberDetails(member, m) {
 
   const isCompleted = isMissionEligibleForPayout(m);
   const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
-  const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
+  const isTotem = isMemberTotemInMission(m, member);
   const offHoursInfo = calculateEventOnlyOffHours(m);
   const isTotemOffHours = isTotem && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
 

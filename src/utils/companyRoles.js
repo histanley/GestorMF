@@ -290,6 +290,8 @@ export function getRolesExercisedInMission(member, mission) {
         matchedRole = 'Designer Gráfico';
       } else if (memberAllRoles.includes('Social Mídia') && (pauta.includes('social') || pauta.includes('stories') || pauta.includes('reels') || pauta.includes('cobertura'))) {
         matchedRole = 'Social Mídia';
+      } else if (memberAllRoles.includes('Operador de Totem') && pauta.includes('totem')) {
+        matchedRole = 'Operador de Totem';
       } else if (memberAllRoles.includes('Cinegrafista') && (pauta.includes('video') || pauta.includes('gravac') || pauta.includes('camera') || pauta.includes('criminal') || pauta.includes('sessao') || pauta.includes('audiencia'))) {
         matchedRole = 'Cinegrafista';
       }

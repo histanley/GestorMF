@@ -5,6 +5,8 @@
 // Desafios da Oficina, Filtro Temporal e Ranking da Equipe Mega Print.
 // ==============================================================================
 
+import { isMemberTotemInMission, isMissionEligibleForPayout } from './workHours.js';
+
 export const MP_MAX_CAREER_XP = 10000;
 
 export const MP_CAREER_TIERS = [
@@ -665,7 +667,7 @@ function classifyOrderSpecialties(parsedItems = []) {
  * utilizando os dados do módulo Mega Print (orçamentos, vendas, fila por operador, m²)
  * e as funções oficiais atribuídas ao colaborador.
  */
-export function calculateMegaPrintProfile(member, { quotes = [], sales = [], items = [], clients = [] } = {}) {
+export function calculateMegaPrintProfile(member, { quotes = [], sales = [], items = [], clients = [], missions = [] } = {}) {
   const memberName = member?.name || 'Colaborador Mega Print';
   const memberIdStr = String(member?.id || member?.userId || '');
   const memberRolesInfo = getMegaPrintMemberRoles(member);
@@ -773,7 +775,26 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   const highTicketXP = highTicketOrders * MP_XP_WEIGHTS.highTicketBonus;
   const comboXP = comboOrders * MP_XP_WEIGHTS.cmykComboBonus;
 
-  const totalScore = quotesXP + salesClosedXP + artXP + productionStageXP + deliveredXP + m2XP + highTicketXP + comboXP;
+  // Missões de Operador de Totem executadas em campo (standalone ou mescladas com outras coberturas)
+  const myTotemMissions = (missions || []).filter((m) => {
+    if (!m) return false;
+    const st = String(m.missionStatus || m.status || '').trim().toLowerCase();
+    if (st === 'cancelada' || st === 'cancelado') return false;
+    const inTeamIds = Array.isArray(m.teamIds) && m.teamIds.map(String).includes(memberIdStr);
+    const inTeamMembers = Array.isArray(m.teamMembers) &&
+      m.teamMembers.some((tm) => String(tm.id) === memberIdStr || namesMatch(tm.name, memberName));
+    const inDriver =
+      (memberIdStr && String(m.driverId || '') === memberIdStr) ||
+      (m.driverName && namesMatch(m.driverName, memberName)) ||
+      (Array.isArray(m.vehicleAllocations) &&
+        m.vehicleAllocations.some((a) => (memberIdStr && String(a.driverId || '') === memberIdStr) || namesMatch(a.driverName, memberName)));
+    if (!inTeamIds && !inTeamMembers && !inDriver) return false;
+    return isMemberTotemInMission(m, member);
+  });
+  const totemCompletedCount = myTotemMissions.filter((m) => isMissionEligibleForPayout(m)).length;
+  const totemMissionsXP = myTotemMissions.length * 25 + totemCompletedCount * 15;
+
+  const totalScore = quotesXP + salesClosedXP + artXP + productionStageXP + deliveredXP + m2XP + highTicketXP + comboXP + totemMissionsXP;
 
   // Contagem & XP das 12 Especialidades Oficiais da Mega Print
   const baseOrdersPool = enrichedSales.filter((s) => s.isMine || s.hasMyStageAction);
@@ -798,8 +819,8 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       points: largeFormatCount * 20
     },
     comunicacao_visual: {
-      count: visualCommCount,
-      points: visualCommCount * 30
+      count: visualCommCount + myTotemMissions.length,
+      points: visualCommCount * 30 + totemMissionsXP
     },
     arte_final: {
       count: myDirectArtsCount + passiveArtOthers,
@@ -873,8 +894,8 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       unitLabel: 'm²'
     },
     key: {
-      xp: deliveredXP + comboXP + stageFinishOnlyCount * 18 + stageReadyOnlyCount * 15,
-      count: myDirectDeliveredCount + myStageOrders.length,
+      xp: deliveredXP + comboXP + stageFinishOnlyCount * 18 + stageReadyOnlyCount * 15 + totemMissionsXP,
+      count: myDirectDeliveredCount + myStageOrders.length + myTotemMissions.length,
       shopCount: shopDeliveredSales.length,
       unitLabel: 'entrega(s)/etapa(s)'
     }
@@ -973,6 +994,20 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
     }
   });
 
+  myTotemMissions.forEach((m) => {
+    const isCompleted = isMissionEligibleForPayout(m);
+    const mXp = 25 + (isCompleted ? 15 : 0);
+    xpHistory.push({
+      id: `totem-${m.id}`,
+      date: m.date || m.createdAt || '',
+      track: 'key',
+      icon: '🖼️',
+      title: `Operador de Totem — ${m.description || m.locationName || 'Evento'}`,
+      detail: `Missão #${m.code || ''} • Operação de Totem Fotográfico (+25 XP)${isCompleted ? ' • Concluída (+15 XP)' : ''}`,
+      xp: mXp
+    });
+  });
+
   xpHistory.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
   // 16 Conquistas & Insígnias Exclusivas da Mega Print
@@ -1052,9 +1087,10 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       rarity: 'Rara',
       color: '#f59e0b',
       desc: 'Produzir placas em ACM, letra caixa, totem ou envelopamento na oficina',
-      current: Math.max(visualCommCount, allVisualCommCount),
+      requirement: '1+ projeto visual / totem',
+      current: Math.max(visualCommCount, allVisualCommCount) + myTotemMissions.length,
       target: 1,
-      isUnlocked: Math.max(visualCommCount, allVisualCommCount) >= 1
+      isUnlocked: Math.max(visualCommCount, allVisualCommCount) + myTotemMissions.length >= 1
     },
     {
       id: 'mp-quick-print',
@@ -1215,7 +1251,8 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       m2XP,
       highTicketXP,
       comboXP,
-      specialtiesTotalXP: quotesXP + salesClosedXP + artXP + productionStageXP + deliveredXP,
+      totemMissionsXP,
+      specialtiesTotalXP: quotesXP + salesClosedXP + artXP + productionStageXP + deliveredXP + totemMissionsXP,
       productionTotalXP: salesClosedXP + productionStageXP + deliveredXP,
       artFinishingTotalXP: artXP + comboXP + stageFinishOnlyCount * 18,
       volumeCommercialTotalXP: m2XP + highTicketXP

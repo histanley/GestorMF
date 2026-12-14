@@ -51,7 +51,8 @@ import {
   calculateEventOnlyOffHours,
   isMissionEligibleForPayout,
   isMemberEligibleForExtraHours,
-  calculateExtraHoursRemuneration
+  calculateExtraHoursRemuneration,
+  isMemberTotemInMission
 } from '../utils/workHours';
 import {
   PAYROLL_CARRYOVER_START_MONTH,
@@ -554,7 +555,7 @@ export default function TeamPayoutsDashboard({
           const offHoursWorked = offHoursInfo.offHours;
           const inHoursWorked = offHoursInfo.inHours;
 
-          const isTotem = (m.description || '').toUpperCase().includes('TOTEM');
+          const isTotem = isMemberTotemInMission(m, member);
           const isTotemOffHours = isTotem && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
 
           // Modalidade de remuneração (individual do colaborador ou padrão da missão)
