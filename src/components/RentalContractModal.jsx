@@ -20,11 +20,9 @@ import { alertDialog } from '../utils/dialog';
 import { exportElementToMultipagePdf } from '../utils/pdfExport';
 
 export default function RentalContractModal({ rental, currentUser = null, onClose }) {
-  if (!rental) return null;
+  const isReserved = rental?.status === 'reserved';
 
-  const isReserved = rental.status === 'reserved';
-
-  const authorizerName = currentUser?.name || rental.createdBy || 'Gestão MegaFilmes';
+  const authorizerName = currentUser?.name || rental?.createdBy || 'Gestão MegaFilmes';
   const rawRole = (currentUser?.role || '').toUpperCase();
   const authorizerRole = rawRole === 'ADMIN'
     ? 'Administrador do Sistema'
@@ -73,6 +71,8 @@ export default function RentalContractModal({ rental, currentUser = null, onClos
   }, [rental]);
 
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
+  if (!rental) return null;
 
   const handlePrint = () => {
     if (!sheetRef.current) return;

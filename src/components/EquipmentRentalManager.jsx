@@ -79,9 +79,6 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
   );
   const canAccess = isAdmin || isManager;
 
-  // Abas do Módulo: 'catalog' (Estoque), 'new_rental' (Nova Locação), 'rentals' (Locações Ativas & Histórico)
-  const [activeTab, setActiveTab] = useState('catalog');
-
   // Proteção interna contra acesso não autorizado
   if (!canAccess) {
     return (
@@ -106,6 +103,20 @@ export default function EquipmentRentalManager({ currentUser, onClose = null }) 
       </div>
     );
   }
+
+  return (
+    <EquipmentRentalManagerContent
+      currentUser={currentUser}
+      onClose={onClose}
+      isAdmin={isAdmin}
+      isManager={isManager}
+    />
+  );
+}
+
+function EquipmentRentalManagerContent({ currentUser, onClose = null, isAdmin = false, isManager = false }) {
+  // Abas do Módulo: 'catalog' (Estoque), 'new_rental' (Nova Locação), 'rentals' (Locações Ativas & Histórico)
+  const [activeTab, setActiveTab] = useState('catalog');
 
   // Dados do Catálogo e Locações
   const [equipmentList, setEquipmentList] = useState(() => {

@@ -24,7 +24,7 @@ assert(rankingJsx.includes('roleCounts') && rankingJsx.includes('bestEditor'),
 assert(rankingJsx.includes('ROLE_XP_POINTS') && rankingJsx.includes('calculateMemberPerformanceProfile'),
   'Falha: TeamPerformanceRanking deve calcular pontuação de XP e perfil gamificado');
 
-assert(rankingJsx.includes('podium-step-gold') && rankingJsx.includes('podium-step-silver') && rankingJsx.includes('podium-step-bronze'),
+assert(rankingJsx.includes('function PodiumStepCard') && rankingJsx.includes('podium-step-${variant}') && rankingJsx.includes('rank={1}') && rankingJsx.includes('rank={2}') && rankingJsx.includes('rank={3}'),
   'Falha: TeamPerformanceRanking deve renderizar o pódio Top 3');
 
 assert(rankingJsx.includes('ranking-ray-modal'),

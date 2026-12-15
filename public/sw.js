@@ -1,8 +1,8 @@
 // ==============================================================================
 // GestorMF - Service Worker (PWA & Notificações de Pauta/Missão)
-// Versão 8.5.0 - Força atualização imediata de cache
+// Versão 9.4.5 - Força atualização imediata de cache
 // ==============================================================================
-const CACHE_NAME = 'gestormf-cache-v8-5-0';
+const CACHE_NAME = 'gestormf-cache-v9-4-5';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

@@ -215,7 +215,13 @@ async function runTests() {
     '2027-01',
     {},
     [],
-    { closuresByMonth: closuresSettledTogether, referenceNow: new Date(2027, 0, 6, 10, 0, 0) }
+    {
+      closuresByMonth: closuresSettledTogether,
+      advancesByMonth: {
+        '2026-11': [{ id: 'adv-1', memberId: 'mem-b', date: '2026-11-20', amount: 150 }],
+      },
+      referenceNow: new Date(2027, 0, 6, 10, 0, 0),
+    }
   );
   assert.strictEqual(janB.summary.previousBalanceAmount, 0, 'Janeiro inicia zerado após quitação conjunta em Dezembro');
   console.log('✓ 6. Quitação conjunta em Dezembro preserva recibo e zera Saldo Anterior para Janeiro.');

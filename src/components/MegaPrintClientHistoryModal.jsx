@@ -48,12 +48,12 @@ export default function MegaPrintClientHistoryModal({
   onNewQuoteForClient
 }) {
   const targetName = (client?.name || clientName || '').trim();
-  if (!targetName) return null;
 
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'sales' | 'quotes'
 
   // Localiza dados cadastrais do cliente
   const clientInfo = useMemo(() => {
+    if (!targetName) return null;
     // 1. Busca por ID ou Nome na lista oficial de clientes
     const found = clients.find(
       (c) =>
@@ -133,11 +133,13 @@ export default function MegaPrintClientHistoryModal({
 
   // Filtra orçamentos exclusivos do cliente
   const clientQuotes = useMemo(() => {
+    if (!targetName) return [];
     return quotes.filter(matchesRecord);
   }, [quotes, clientInfo, targetName]);
 
   // Filtra vendas exclusivas do cliente
   const clientSales = useMemo(() => {
+    if (!targetName) return [];
     return sales.filter(matchesRecord);
   }, [sales, clientInfo, targetName]);
 
@@ -191,6 +193,8 @@ export default function MegaPrintClientHistoryModal({
     if (activeTab === 'quotes') return list.filter((x) => x.recordType === 'quote');
     return list;
   }, [clientSales, clientQuotes, activeTab]);
+
+  if (!targetName) return null;
 
   return (
     <div className="mp-modal-overlay">

@@ -16,8 +16,8 @@ assert.ok(adminCode.includes('List'), 'AdminCenter must import List');
 assert.ok(adminCode.includes('Kanban'), 'AdminCenter must import Kanban');
 
 // 2. Check state & localStorage key
-assert.ok(adminCode.includes("localStorage.getItem('gestormf_admin_pp_view_mode')"), 'Must use localStorage for ppViewMode');
-assert.ok(adminCode.includes("localStorage.setItem('gestormf_admin_pp_view_mode'"), 'Must save ppViewMode to localStorage');
+assert.ok(adminCode.includes("localStorage.getItem('gestormf_admin_pp_view_mode_v2')"), 'Must use localStorage for ppViewMode');
+assert.ok(adminCode.includes("localStorage.setItem('gestormf_admin_pp_view_mode_v2'"), 'Must save ppViewMode to localStorage');
 
 // 3. Check Toggle buttons in toolbar
 assert.ok(adminCode.includes('className="ac-view-mode-toggle"'), 'Must have ac-view-mode-toggle');
@@ -26,15 +26,15 @@ assert.ok(adminCode.includes("handleSetPpViewMode('list')"), 'Must have list but
 assert.ok(adminCode.includes("handleSetPpViewMode('kanban')"), 'Must have kanban button');
 
 // 4. Check Kanban board & columns
-assert.ok(adminCode.includes('className="ac-pp-kanban-board"'), 'Must have ac-pp-kanban-board');
+assert.ok(adminCode.includes('className="ac-pp-kanban-board'), 'Must have ac-pp-kanban-board');
 assert.ok(adminCode.includes('1. Em Edição'), 'Kanban must have 1. Em Edição column');
 assert.ok(adminCode.includes('2. Aguardando Decisão'), 'Kanban must have 2. Aguardando Decisão column');
 assert.ok(adminCode.includes('3. Ajustes Solicitados'), 'Kanban must have 3. Ajustes Solicitados column');
 assert.ok(adminCode.includes('4. Aprovadas'), 'Kanban must have 4. Aprovadas column');
 
 // 5. Check Table view
-assert.ok(adminCode.includes('className="ac-pp-table-wrap"'), 'Must have ac-pp-table-wrap');
-assert.ok(adminCode.includes('className="ac-pp-table"'), 'Must have ac-pp-table');
+assert.ok(adminCode.includes('className="ac-pp-table-wrap'), 'Must have ac-pp-table-wrap');
+assert.ok(adminCode.includes('className="ac-pp-table'), 'Must have ac-pp-table');
 assert.ok(adminCode.includes('Código &amp; Status'), 'Table must have Código & Status header');
 assert.ok(adminCode.includes('Pauta &amp; Local'), 'Table must have Pauta & Local header');
 assert.ok(adminCode.includes('Editores &amp; Entregas'), 'Table must have Editores & Entregas header');
@@ -43,7 +43,7 @@ assert.ok(adminCode.includes('Servidor / Pasta'), 'Table must have Servidor / Pa
 assert.ok(adminCode.includes('Ações de Decisão'), 'Table must have Ações de Decisão header');
 
 // 6. Check Cards grid view
-assert.ok(adminCode.includes('className="ac-requests-grid ac-pp-grid"'), 'Must retain cards grid view');
+assert.ok(adminCode.includes('className="ac-requests-grid ac-pp-grid'), 'Must retain cards grid view');
 
 // 7. Check App.css styles
 assert.ok(cssCode.includes('.ac-view-mode-toggle'), 'CSS must include .ac-view-mode-toggle');

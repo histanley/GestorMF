@@ -76,9 +76,8 @@ export default function MegaPrintProposalModal({
     };
   const brandTitle = companyInfo.brandTitle;
   const brandShort = companyInfo.brandShort;
-  if (!quote) return null;
 
-  const authorizerName = currentUser?.name || quote.seller_name || 'Rodrigo Guedes';
+  const authorizerName = currentUser?.name || quote?.seller_name || 'Rodrigo Guedes';
   const rawRole = (currentUser?.role || '').toUpperCase();
   const authorizerRole = rawRole === 'ADMIN'
     ? 'Diretor Comercial & Produção'
@@ -168,6 +167,8 @@ export default function MegaPrintProposalModal({
   ]);
 
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
+  if (!quote) return null;
 
   const handlePrint = () => {
     if (!sheetRef.current) return;

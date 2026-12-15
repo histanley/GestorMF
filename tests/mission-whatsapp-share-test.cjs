@@ -31,7 +31,7 @@ console.log('[OK] ServiceBoard.jsx contém botões e modal de WhatsApp');
 // 3. Verificar conteúdo em MissionDetailModal.jsx
 const detailModalContent = fs.readFileSync(path.resolve(__dirname, '../src/components/MissionDetailModal.jsx'), 'utf8');
 assert.ok(detailModalContent.includes('MissionWhatsAppShareModal'), 'MissionDetailModal.jsx deve importar MissionWhatsAppShareModal');
-assert.ok(detailModalContent.includes('btn-whatsapp-share'), 'MissionDetailModal.jsx deve conter botão .btn-whatsapp-share');
+assert.ok(detailModalContent.includes('btn-mdm-whatsapp'), 'MissionDetailModal.jsx deve conter botão .btn-mdm-whatsapp');
 console.log('[OK] MissionDetailModal.jsx contém integração de WhatsApp');
 
 // 4. Testar a lógica de formatação de telefone e URL
@@ -69,7 +69,7 @@ console.log('[OK] URL com DDI completo: preserva 55');
 // 5. Verificar classes de estilo em App.css
 const appCss = fs.readFileSync(path.resolve(__dirname, '../src/App.css'), 'utf8');
 assert.ok(appCss.includes('.action-btn-icon.share-whatsapp'), 'App.css deve estilizar .action-btn-icon.share-whatsapp');
-assert.ok(appCss.includes('.btn-whatsapp-share'), 'App.css deve conter .btn-whatsapp-share');
+assert.ok(appCss.includes('.btn-mdm-whatsapp'), 'App.css deve conter .btn-mdm-whatsapp');
 assert.ok(appCss.includes('.mission-whatsapp-share-modal') || appCss.includes('.whatsapp-theme-header'), 'App.css deve conter estilos da modal WhatsApp');
 console.log('[OK] App.css contém todas as classes CSS requeridas');
 

@@ -445,7 +445,7 @@ export default function TeamPayoutsDashboard({
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [closuresByMonth, advancesByMonth, members, missions, currentUser?.role, selectedMonth]);
 
   // --------------------------------------------------------------------------
@@ -3243,15 +3243,15 @@ export default function TeamPayoutsDashboard({
         const paymentsList = rawPaymentsList.length > 0
           ? rawPaymentsList
           : (paidSoFar > 0
-              ? [{
-                  id: `legacy-${selectedMonth}-${payingMember.id}`,
-                  amount: paidSoFar,
-                  method: 'PIX',
-                  paidAt: payingMember.paidAt || payingMember.clearedAt || null,
-                  note: 'Quitação registrada na competência',
-                  isLegacyRow: true,
-                }]
-              : []);
+            ? [{
+              id: `legacy-${selectedMonth}-${payingMember.id}`,
+              amount: paidSoFar,
+              method: 'PIX',
+              paidAt: payingMember.paidAt || payingMember.clearedAt || null,
+              note: 'Quitação registrada na competência',
+              isLegacyRow: true,
+            }]
+            : []);
 
         return (
           <div className="modal-overlay" onClick={() => setPayingMemberId(null)} style={{ zIndex: 1300 }}>

@@ -9,15 +9,15 @@ const appCss = fs.readFileSync(path.join(__dirname, '..', 'src', 'App.css'), 'ut
 
 // 1. Abas e referências em NotificationsCenter.jsx
 assert(notifJsx.includes('handleTabsWheel'), 'NotificationsCenter deve ter handleTabsWheel para rolagem com a rodinha do mouse');
-assert(notifJsx.includes('tabsRef'), 'NotificationsCenter deve ter tabsRef');
-assert(notifJsx.includes('filter === \'mission\''), 'Filtro de missões deve estar presente');
-assert(notifJsx.includes('filter === \'messages\''), 'Filtro de avisos/mensagens deve estar presente');
-assert(notifJsx.includes('filter === \'fuel\''), 'Filtro de frota/combustível deve estar presente');
-assert(notifJsx.includes('filter === \'rental\''), 'Filtro de aluguéis deve estar presente');
+assert(notifJsx.includes('segmentedBarRef'), 'NotificationsCenter deve ter segmentedBarRef');
+assert(notifJsx.includes("id: 'mission'"), 'Filtro de missões deve estar presente');
+assert(notifJsx.includes("id: 'messages'"), 'Filtro de avisos/mensagens deve estar presente');
+assert(notifJsx.includes("id: 'fuel'"), 'Filtro de frota/combustível deve estar presente');
+assert(notifJsx.includes("id: 'rental'"), 'Filtro de aluguéis deve estar presente');
 
 // 2. CSS em App.css
-assert(appCss.includes('flex-wrap: wrap;'), 'notif-segmented-bar deve permitir wrap para que todas as opções fiquem visíveis');
-assert(appCss.includes('.notif-segmented-bar::-webkit-scrollbar'), 'App.css deve conter scrollbar estilizada para a barra segmentada');
-assert(appCss.includes('width: 500px;'), 'Modal de notificações deve ter largura expandida');
+assert(appCss.includes('.notif-modern-tabs'), 'App.css deve estilizar .notif-modern-tabs');
+assert(appCss.includes('.notif-modern-tabs::-webkit-scrollbar'), 'App.css deve conter scrollbar estilizada para a barra de abas');
+assert(appCss.includes('width: 448px;'), 'Painel moderno de notificações deve ter largura adequada');
 
 console.log('✅ TODOS OS TESTES DOS FILTROS DA CENTRAL DE NOTIFICAÇÕES PASSARAM COM SUCESSO!');

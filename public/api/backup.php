@@ -293,7 +293,8 @@ function ensureBackupRestoreSchema($db) {
         'companies'              => 'LONGTEXT NULL',
         'mission_statuses'       => 'LONGTEXT NULL',
         'edition_statuses'       => 'LONGTEXT NULL',
-        'vehicle_types'          => 'LONGTEXT NULL'
+        'vehicle_types'          => 'LONGTEXT NULL',
+        'mega_avatar_model'      => "VARCHAR(32) DEFAULT 'model1'"
     ];
     foreach ($settingsCols as $col => $def) {
         try {
@@ -711,14 +712,15 @@ if ($method === 'POST' && $action === 'restore') {
             $misStatuses = $s['mission_statuses'] ?? ($s['missionStatuses'] ?? null);
             $editStatuses = $s['edition_statuses'] ?? ($s['editionStatuses'] ?? null);
             $vehTypes = $s['vehicle_types'] ?? ($s['vehicleTypes'] ?? null);
+            $megaAvatarModel = $s['mega_avatar_model'] ?? ($s['megaAvatarModel'] ?? 'model1');
 
             $stmtSet = $db->prepare("
                 REPLACE INTO settings (
                     id, company_name, company_name2, tagline, phone, email, website, cnpj,
                     fuel_price_per_liter, gasoline_price_per_liter, diesel_price_per_liter, electric_price_per_kwh, default_autonomy,
-                    base_location, roles, accent_color, accent_color_secondary, logo_url, companies, mission_statuses, edition_statuses, vehicle_types
+                    base_location, roles, accent_color, accent_color_secondary, logo_url, companies, mission_statuses, edition_statuses, vehicle_types, mega_avatar_model
                 )
-                VALUES (1, :comp, :comp2, :tagline, :phone, :email, :website, :cnpj, :fuel, :gas, :die, :elec, :auto, :base, :roles, :accent, :accent_sec, :logo, :companies, :mis_stat, :edit_stat, :veh_types)
+                VALUES (1, :comp, :comp2, :tagline, :phone, :email, :website, :cnpj, :fuel, :gas, :die, :elec, :auto, :base, :roles, :accent, :accent_sec, :logo, :companies, :mis_stat, :edit_stat, :veh_types, :mega_model)
             ");
             $stmtSet->execute([
                 ':comp'       => $comp,
@@ -741,7 +743,8 @@ if ($method === 'POST' && $action === 'restore') {
                 ':companies'  => is_array($companies) ? json_encode($companies, JSON_UNESCAPED_UNICODE) : $companies,
                 ':mis_stat'   => is_array($misStatuses) ? json_encode($misStatuses, JSON_UNESCAPED_UNICODE) : $misStatuses,
                 ':edit_stat'  => is_array($editStatuses) ? json_encode($editStatuses, JSON_UNESCAPED_UNICODE) : $editStatuses,
-                ':veh_types'  => is_array($vehTypes) ? json_encode($vehTypes, JSON_UNESCAPED_UNICODE) : $vehTypes
+                ':veh_types'  => is_array($vehTypes) ? json_encode($vehTypes, JSON_UNESCAPED_UNICODE) : $vehTypes,
+                ':mega_model' => $megaAvatarModel
             ]);
         }
 

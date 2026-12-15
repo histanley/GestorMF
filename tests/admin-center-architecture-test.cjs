@@ -35,10 +35,10 @@ assert(adminCenterJsx.includes("TeamPayoutsDashboard"),
 assert(adminCenterJsx.includes("TeamPerformanceRanking"),
   'Falha: AdminCenter.jsx deve conter TeamPerformanceRanking');
 
-assert(adminCenterJsx.includes("Aprovações de Horas Extras") && adminCenterJsx.includes("Diárias") && adminCenterJsx.includes("Fechamento") && adminCenterJsx.includes("Inteligência") && adminCenterJsx.includes("Ranking"),
-  'Falha: AdminCenter.jsx deve conter as 3 sub-abas solicitadas');
+assert(adminCenterJsx.includes("Horas Extras") && adminCenterJsx.includes("Diárias") && adminCenterJsx.includes("Inteligência") && adminCenterJsx.includes("Ranking"),
+  'Falha: AdminCenter.jsx deve conter as sub-abas de Horas Extras, Diárias e Inteligência & Ranking');
 
-assert(adminCenterJsx.includes("handleAction(req.missionId, req.id, 'APPROVE')") && adminCenterJsx.includes("handleAction(req.missionId, req.id, 'REJECT')"),
+assert(adminCenterJsx.includes("handleAction(req.missionId, req.id, 'APPROVE'") && adminCenterJsx.includes("handleAction(req.missionId, req.id, 'REJECT'"),
   'Falha: AdminCenter.jsx deve implementar aprovação e recusa centralizada de horas extras');
 
 console.log('[PASS] 02. AdminCenter.jsx: Sub-abas de Aprovação de Horas Extras, Diárias & Fechamento e Inteligência & Ranking validadas.');

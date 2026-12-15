@@ -183,7 +183,6 @@ export function formatCpfCnpj(value) {
   }
   return d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5, 8) + '/' + d.slice(8, 12) + '-' + d.slice(12);
 }
-
 /**
  * Formata telefone brasileiro: (xx) xxxxx-xxxx ou (xx) xxxx-xxxx
  */

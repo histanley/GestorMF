@@ -69,7 +69,7 @@ assert(
   'NotificationsCenter must check canSeeRentals'
 );
 assert(
-  notifCenterSource.includes('if (!canSeeRentals && getNotificationCategory(n) === \'rental\') return false;'),
+  /if\s*\(!canSeeRentals\s*&&\s*\(n\.type === 'rental'\s*\|\|\s*n\.rentalId\)\)\s*\{\s*return false;\s*\}/.test(notifCenterSource),
   'NotificationsCenter must filter out rental notifications for non-admin/non-manager'
 );
 console.log('✓ NotificationsCenter tests passed: UI panel hides rental alerts and tab from standard users');

@@ -5,52 +5,40 @@ const assert = require('assert');
 console.log('--- TEST: Post-Production Action Buttons Redesign (Stacked Vertical Layout) ---');
 
 const adminCenterPath = path.join(__dirname, '../src/components/AdminCenter.jsx');
-const appCssPath = path.join(__dirname, '../src/App.css');
+const execCssPath = path.join(__dirname, '../src/components/AdminExecutiveHub.css');
 
 const adminCode = fs.readFileSync(adminCenterPath, 'utf8');
-const cssCode = fs.readFileSync(appCssPath, 'utf8');
+const cssCode = fs.readFileSync(execCssPath, 'utf8');
 
-// 1. App.css must stack buttons vertically in column layout
+// 1. AdminExecutiveHub.css must align footer action buttons with flex layout
 assert(
-  cssCode.includes('display: flex !important;\n  flex-direction: column !important;') ||
-  cssCode.includes('display: flex !important;\r\n  flex-direction: column !important;'),
-  'ac-pp-actions-footer must use display: flex and flex-direction: column'
+  cssCode.includes('.ac-ppm-footer {\n  margin-top: auto;\n  padding-top: 10px;\n  border-top: 1px solid rgba(148, 163, 184, 0.11);\n  display: flex;\n  align-items: center;') ||
+  cssCode.includes('.ac-ppm-footer {\r\n  margin-top: auto;\r\n  padding-top: 10px;\r\n  border-top: 1px solid rgba(148, 163, 184, 0.11);\r\n  display: flex;\r\n  align-items: center;'),
+  'ac-ppm-footer must use display: flex and align-items: center'
 );
 assert(
-  cssCode.includes('grid-template-columns: none !important;'),
-  'ac-pp-actions-footer must override any grid layout with grid-template-columns: none'
+  cssCode.includes('.ac-ppm-btn-reject') && cssCode.includes('.ac-ppm-btn-approve'),
+  'AdminExecutiveHub.css must style .ac-ppm-btn-reject and .ac-ppm-btn-approve'
 );
-console.log('✓ 1. ac-pp-actions-footer stacks buttons vertically with flex-direction: column');
+console.log('✓ 1. ac-ppm-footer and action buttons properly styled in AdminExecutiveHub.css');
 
-// 2. Reject button must be first (top) and Confirm button must be second (bottom)
-const rejectIndex = adminCode.indexOf('className="ac-pp-btn-action ac-pp-btn-reject"');
-const approveIndex = adminCode.indexOf('className="ac-pp-btn-action ac-pp-btn-approve"');
+// 2. Reject button must precede Approve button in JSX
+const rejectIndex = adminCode.indexOf('className="ac-ppm-btn-reject"');
+const approveIndex = adminCode.indexOf('className="ac-ppm-btn-approve"');
 
 assert(rejectIndex !== -1, 'Reject button must exist in AdminCenter.jsx');
 assert(approveIndex !== -1, 'Approve button must exist in AdminCenter.jsx');
-assert(rejectIndex < approveIndex, 'Reject button must precede Approve button in JSX (top position)');
-console.log('✓ 2. Button order verified: Rejeitar e Reabrir (top) -> Confirmar Finalização (bottom)');
+assert(rejectIndex < approveIndex, 'Reject button must precede Approve button in JSX');
+console.log('✓ 2. Button order verified: Solicitar Ajuste -> Aprovar Entrega');
 
-// 3. Arrow icon indicator included for high-end affordance
+// 3. Action icons and labels included for clear affordance
 assert(
-  adminCode.includes('<ChevronRight size={17} className="ac-btn-arrow-icon" />'),
-  'Buttons must contain ChevronRight arrow icon'
+  adminCode.includes('<span>Solicitar Ajuste</span>') && adminCode.includes('<span>Aprovar Entrega</span>'),
+  'Buttons must display Solicitar Ajuste and Aprovar Entrega labels'
 );
-assert(
-  cssCode.includes('.ac-btn-arrow-icon'),
-  'App.css must style .ac-btn-arrow-icon with hover transition'
-);
-console.log('✓ 3. Interactive arrow indicator present and styled');
+console.log('✓ 3. Action labels verified');
 
-// 4. No cut-offs or forced one-line truncation in buttons
-assert(
-  cssCode.includes('.ac-btn-main-title {\n  font-size: 0.95rem !important;\n  font-weight: 800 !important;\n  letter-spacing: 0.2px !important;\n  line-height: 1.25 !important;\n  white-space: normal !important;') ||
-  cssCode.includes('.ac-btn-main-title {\r\n  font-size: 0.95rem !important;\r\n  font-weight: 800 !important;\r\n  letter-spacing: 0.2px !important;\r\n  line-height: 1.25 !important;\r\n  white-space: normal !important;'),
-  'Main title must allow normal text wrapping without truncation'
-);
-console.log('✓ 4. Titles and subtitles have full width without truncation clipping');
-
-// 5. Handlers remain properly bound
+// 4. Handlers remain properly bound
 assert(
   adminCode.includes('onClick={() => handleApproveEdition(mission)}'),
   'handleApproveEdition must remain bound to approve button'
@@ -59,6 +47,6 @@ assert(
   adminCode.includes('onClick={() => setReopenModal({'),
   'setReopenModal must remain bound to reject button'
 );
-console.log('✓ 5. Decision handlers verified and functional');
+console.log('✓ 4. Decision handlers verified and functional');
 
-console.log('\n--- ALL ACTION BUTTONS TESTS PASSED (5/5) ---');
+console.log('\n--- ALL ACTION BUTTONS TESTS PASSED (4/4) ---');

@@ -23,23 +23,21 @@ assert(
   'App.jsx must guard activeTab rentals in useEffect'
 );
 assert(
-  appSource.includes('setActiveTab(isAdminUser ? \'admin\' : \'me\')'),
-  'App.jsx must redirect unauthorized rentals tab to admin or me'
+  appSource.includes("setActiveTab(isAdminUser ? 'admin' : isMegaPrintOnlyUser ? 'megaprint' : 'me')"),
+  'App.jsx must redirect unauthorized rentals tab to admin, megaprint or me'
 );
 console.log('✓ 2. Navigation guard redirects unauthorized users away from rentals tab');
 
 // 3. Desktop tab button is conditional on canManageRentals
 assert(
-  appSource.includes('{canManageRentals && (\n            <button\n              className={`tab-btn tab-btn-rentals ${activeTab === \'rentals\' ? \'active\' : \'\'}') ||
-  appSource.includes('{canManageRentals && (\r\n            <button\r\n              className={`tab-btn tab-btn-rentals ${activeTab === \'rentals\' ? \'active\' : \'\'}'),
+  /\{canManageRentals\s*&&\s*(?:!isAdminUser\s*&&\s*)?\(\s*<button\s+className=\{`tab-btn tab-btn-rentals/.test(appSource),
   'Desktop rentals tab button must be wrapped in canManageRentals condition'
 );
 console.log('✓ 3. Desktop navbar rentals button is conditionally rendered for managers & admins only');
 
 // 4. Mobile drawer button is conditional on canManageRentals
 assert(
-  appSource.includes('{canManageRentals && (\n                <button\n                  className={`md-nav-item ${activeTab === \'rentals\' ? \'active\' : \'\'}') ||
-  appSource.includes('{canManageRentals && (\r\n                <button\r\n                  className={`md-nav-item ${activeTab === \'rentals\' ? \'active\' : \'\'}'),
+  /\{canManageRentals\s*&&\s*(?:!isAdminUser\s*&&\s*)?\(\s*<button\s+className=\{`md-nav-item/.test(appSource),
   'Mobile drawer rentals button must be wrapped in canManageRentals condition'
 );
 console.log('✓ 4. Mobile drawer rentals item is conditionally rendered for managers & admins only');

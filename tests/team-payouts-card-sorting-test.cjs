@@ -93,18 +93,18 @@ assert.strictEqual(sortedByHours[0].name, 'Rodrigo Admin', 'Rodrigo (10h) deve s
 assert.strictEqual(sortedByHours[1].name, 'Kawan Santos', 'Kawan (4.5h) deve ser o segundo');
 console.log('✅ Teste 3 passou: Ordenação por Mais Horas Extras funciona perfeitamente!');
 
-// Teste 4: Validação de arquivos (App.css e TeamPayoutsDashboard.jsx)
+// Teste 4: Validação de arquivos (TeamPayoutsCards.css e TeamPayoutsDashboard.jsx)
 const fs = require('fs');
-const appCss = fs.readFileSync('src/App.css', 'utf8');
+const cardsCss = fs.readFileSync('src/components/TeamPayoutsCards.css', 'utf8');
 const dashboardJsx = fs.readFileSync('src/components/TeamPayoutsDashboard.jsx', 'utf8');
 
 assert.ok(dashboardJsx.includes("sortBy === 'balance_desc'"), 'TeamPayoutsDashboard deve conter lógica balance_desc');
-assert.ok(dashboardJsx.includes("pmc-pix-card-vertical"), 'TeamPayoutsDashboard deve conter card vertical de PIX');
-assert.ok(dashboardJsx.includes("btn-copy-pix-full"), 'TeamPayoutsDashboard deve conter botão de copiar chave cheia embaixo');
-assert.ok(dashboardJsx.includes("pf-select-sort"), 'TeamPayoutsDashboard deve conter seletor de ordenação');
+assert.ok(dashboardJsx.includes("pmc-v2-pix-val"), 'TeamPayoutsDashboard deve conter bloco de chave PIX');
+assert.ok(dashboardJsx.includes("pmc-v2-btn-pix"), 'TeamPayoutsDashboard deve conter botão de copiar/cadastrar PIX');
+assert.ok(dashboardJsx.includes("pf-select"), 'TeamPayoutsDashboard deve conter seletor de ordenação');
 assert.ok(dashboardJsx.includes("Concluídas"), 'Deve conter Concluídas');
-assert.ok(appCss.includes(".pmc-pix-card-vertical"), 'App.css deve conter estilos para .pmc-pix-card-vertical');
-assert.ok(appCss.includes(".btn-copy-pix-full"), 'App.css deve conter estilos para .btn-copy-pix-full');
+assert.ok(cardsCss.includes(".pmc-v2-pix-val"), 'TeamPayoutsCards.css deve conter estilos para .pmc-v2-pix-val');
+assert.ok(cardsCss.includes(".pmc-v2-drawer-btns"), 'TeamPayoutsCards.css deve conter estilos para .pmc-v2-drawer-btns');
 
 console.log('✅ Teste 4 passou: Código JSX e estilos CSS contêm todas as regras solicitadas!');
 console.log('\n🎉 TODOS OS TESTES PASSARAM COM SUCESSO!');

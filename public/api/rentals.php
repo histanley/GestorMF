@@ -108,255 +108,255 @@ function ensureRentalsTables($db)
             $db->exec("ALTER TABLE rentals ADD COLUMN pickup_photos_json LONGTEXT NULL");
         } catch (Exception $e) {
         }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN return_photos_json LONGTEXT NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN pickup_notes TEXT NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN inspection_notes TEXT NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN has_damage TINYINT(1) NOT NULL DEFAULT 0");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN paid_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN remaining_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN remaining_due_terms VARCHAR(191) NULL DEFAULT ''");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN remaining_due_date DATE NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN security_deposit DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN sent_to_maintenance TINYINT(1) NOT NULL DEFAULT 0");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN maintenance_items_json LONGTEXT NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN payment_receipt_url LONGTEXT NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN payment_receipt_backup LONGTEXT NULL");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN damage_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN damage_type VARCHAR(64) NULL DEFAULT ''");
-    } catch (Exception $e) {
-    }
-    try {
-        $db->exec("ALTER TABLE rentals ADD COLUMN damage_notes TEXT NULL");
-    } catch (Exception $e) {
-    }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN return_photos_json LONGTEXT NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN pickup_notes TEXT NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN inspection_notes TEXT NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN has_damage TINYINT(1) NOT NULL DEFAULT 0");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN paid_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN remaining_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN remaining_due_terms VARCHAR(191) NULL DEFAULT ''");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN remaining_due_date DATE NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN security_deposit DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN sent_to_maintenance TINYINT(1) NOT NULL DEFAULT 0");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN maintenance_items_json LONGTEXT NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN payment_receipt_url LONGTEXT NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN payment_receipt_backup LONGTEXT NULL");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN damage_cost DECIMAL(10, 2) NOT NULL DEFAULT 0.00");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN damage_type VARCHAR(64) NULL DEFAULT ''");
+        } catch (Exception $e) {
+        }
+        try {
+            $db->exec("ALTER TABLE rentals ADD COLUMN damage_notes TEXT NULL");
+        } catch (Exception $e) {
+        }
 
-    // 1.1 Tabela de migrações internas
-    $db->exec("
+        // 1.1 Tabela de migrações internas
+        $db->exec("
         CREATE TABLE IF NOT EXISTS system_migrations (
             migration_key VARCHAR(191) PRIMARY KEY,
             executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     ");
 
-    $calibratedCatalog = [
-        ['id' => 'eq-001', 'name' => 'Sony a7III', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 8900, 'total_qty' => 8, 'rate_unit' => 'diária'],
-        ['id' => 'eq-002', 'name' => 'Sony Fx30', 'category' => 'cameras', 'daily_rate' => 400, 'asset_value' => 10800, 'total_qty' => 6, 'rate_unit' => 'diária'],
-        ['id' => 'eq-003', 'name' => 'Sony a7IV', 'category' => 'cameras', 'daily_rate' => 400, 'asset_value' => 13900, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-004', 'name' => 'Sony 6600', 'category' => 'cameras', 'daily_rate' => 200, 'asset_value' => 5400, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-005', 'name' => 'Canon eos RP', 'category' => 'cameras', 'daily_rate' => 200, 'asset_value' => 4700, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-006', 'name' => 'Canon eos 5D mark III', 'category' => 'cameras', 'daily_rate' => 100, 'asset_value' => 2800, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-007', 'name' => 'Sony HXR- NX5', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3200, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-008', 'name' => 'Sony NX5 R', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3600, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-009', 'name' => 'Sony PMW- EX3', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3900, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-010', 'name' => 'Sony HXR- NX3', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3400, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-011', 'name' => 'Sony PMW- EX1', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3500, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-012', 'name' => 'GoPro 11 Black', 'category' => 'cameras', 'daily_rate' => 180, 'asset_value' => 1950, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-013', 'name' => 'GoPro 360', 'category' => 'cameras', 'daily_rate' => 400, 'asset_value' => 2450, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-014', 'name' => 'GoPro 8 Black', 'category' => 'cameras', 'daily_rate' => 150, 'asset_value' => 1150, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-015', 'name' => 'Sony 24/70 f4', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2700, 'total_qty' => 5, 'rate_unit' => 'diária'],
-        ['id' => 'eq-016', 'name' => 'Sony 50mm 1.8', 'category' => 'lenses', 'daily_rate' => 180, 'asset_value' => 1150, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-017', 'name' => 'Sony 35mm 1.8', 'category' => 'lenses', 'daily_rate' => 250, 'asset_value' => 2900, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-018', 'name' => 'Sony 70/200 2.8', 'category' => 'lenses', 'daily_rate' => 350, 'asset_value' => 12000, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-019', 'name' => 'Sony 18/105 f4', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2500, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-020', 'name' => 'Sony 85mm 1.8', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2800, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-021', 'name' => 'Sigma 16mm 1.4', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2100, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-022', 'name' => 'Sony 24/70 2.8', 'category' => 'lenses', 'daily_rate' => 350, 'asset_value' => 9800, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-023', 'name' => 'Canon 24/70 2.8', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 4800, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-024', 'name' => 'Canon 35mm 1.4', 'category' => 'lenses', 'daily_rate' => 150, 'asset_value' => 3900, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-025', 'name' => 'Monitor Feelworld 5.5 POL', 'category' => 'video', 'daily_rate' => 150, 'asset_value' => 950, 'total_qty' => 5, 'rate_unit' => 'diária'],
-        ['id' => 'eq-026', 'name' => 'Monitor Feelworld 7.0 POL', 'category' => 'video', 'daily_rate' => 200, 'asset_value' => 1450, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-027', 'name' => 'Transmissor cosmo c1 Hollyland', 'category' => 'video', 'daily_rate' => 300, 'asset_value' => 5100, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-028', 'name' => 'Transmissor mars 300 pro Hollyland', 'category' => 'video', 'daily_rate' => 200, 'asset_value' => 2350, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-029', 'name' => 'Mesa de corte switcher estudio 6+', 'category' => 'video', 'daily_rate' => 400, 'asset_value' => 4800, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-030', 'name' => 'Mesa de corte Blackmagic mini extreme live', 'category' => 'video', 'daily_rate' => 600, 'asset_value' => 6200, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-031', 'name' => 'Mesa de corte Blackmagic Atem mini Pro', 'category' => 'video', 'daily_rate' => 400, 'asset_value' => 2450, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-032', 'name' => 'Mesa de corte Neo iD Estudio 4+', 'category' => 'video', 'daily_rate' => 400, 'asset_value' => 3900, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-033', 'name' => 'Mesa de corte Atem 2 Blackmagic', 'category' => 'video', 'daily_rate' => 1200, 'asset_value' => 13500, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-034', 'name' => 'Placa de captura de videos HDMI', 'category' => 'video', 'daily_rate' => 150, 'asset_value' => 180, 'total_qty' => 5, 'rate_unit' => 'diária'],
-        ['id' => 'eq-035', 'name' => 'NEO id tally', 'category' => 'video', 'daily_rate' => 250, 'asset_value' => 2400, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-036', 'name' => 'Teleprompter profissional', 'category' => 'video', 'daily_rate' => 600, 'asset_value' => 2700, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-037', 'name' => 'Teleprompter camera vídeo', 'category' => 'video', 'daily_rate' => 300, 'asset_value' => 950, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-038', 'name' => 'Microfone Takstar para camera', 'category' => 'audio', 'daily_rate' => 50, 'asset_value' => 180, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-039', 'name' => 'Microfone YOGA AT81', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 290, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-040', 'name' => 'Microfone Sennheiser Mike 600', 'category' => 'audio', 'daily_rate' => 500, 'asset_value' => 2650, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-041', 'name' => 'Microfone Boya', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 220, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-042', 'name' => 'Pricila + capsula BOOM', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 780, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-043', 'name' => 'Zoom H5', 'category' => 'audio', 'daily_rate' => 200, 'asset_value' => 1750, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-044', 'name' => 'Mix de Áudio Rode Caster pro', 'category' => 'audio', 'daily_rate' => 400, 'asset_value' => 4500, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-045', 'name' => 'Lapela Hollyland lark m2 duo', 'category' => 'audio', 'daily_rate' => 200, 'asset_value' => 1050, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-046', 'name' => 'Lapela Hollayland Lark M2s', 'category' => 'audio', 'daily_rate' => 250, 'asset_value' => 1200, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-047', 'name' => 'Microfone Hollayland Lark 150 Duplo', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 950, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-048', 'name' => 'Mesa de som Digital Soundcraft Ui24R', 'category' => 'audio', 'daily_rate' => 600, 'asset_value' => 5900, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-049', 'name' => 'Caixa de som JBL EON615', 'category' => 'audio', 'daily_rate' => 300, 'asset_value' => 3100, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-050', 'name' => 'Interface de Áudio Usb Behringer 4 canais', 'category' => 'audio', 'daily_rate' => 200, 'asset_value' => 1050, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-051', 'name' => 'Interface de áudio Behringer UMC204HD 2 canais', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 750, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-052', 'name' => 'Interface de audio Behriger UM2 USB 1 CANAL', 'category' => 'audio', 'daily_rate' => 100, 'asset_value' => 380, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-053', 'name' => 'LED Soleste 1700 de camera', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 320, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-054', 'name' => 'LED Yongnuo YN600L II', 'category' => 'lighting', 'daily_rate' => 200, 'asset_value' => 750, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-055', 'name' => 'LED VL 49', 'category' => 'lighting', 'daily_rate' => 40, 'asset_value' => 75, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-056', 'name' => 'Yongnuo YN300- II', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 360, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-057', 'name' => 'Flash Godox V860 IIIC Bateria para sony', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 1450, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-058', 'name' => 'Flash Godox V350s Bateria para sony', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 920, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-059', 'name' => 'Flash Godox TT350s pilha para Sony', 'category' => 'lighting', 'daily_rate' => 50, 'asset_value' => 520, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-060', 'name' => 'Flash Godox TT600s pilha para Sony', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 460, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-061', 'name' => 'Flash Canon 580EXII', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 720, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-062', 'name' => 'Rádio Flash Godox Xpro S', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 460, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-063', 'name' => 'Rádio Flash Godox X3 S', 'category' => 'lighting', 'daily_rate' => 200, 'asset_value' => 620, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-064', 'name' => 'Led Rgb Sokani X25', 'category' => 'lighting', 'daily_rate' => 50, 'asset_value' => 420, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-065', 'name' => 'Softbox QR- P120', 'category' => 'lighting', 'daily_rate' => 200, 'asset_value' => 750, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-066', 'name' => 'Rebatedor', 'category' => 'lighting', 'daily_rate' => 80, 'asset_value' => 95, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-067', 'name' => 'Softbox Triopo 90cm', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 240, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-068', 'name' => 'Softbox Godox 90cm', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 420, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-069', 'name' => 'Softbox Godox 120cm', 'category' => 'lighting', 'daily_rate' => 120, 'asset_value' => 540, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-070', 'name' => 'Softbox Globo Balão Chines', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 420, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-071', 'name' => 'Tocha Sz200 Bi', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 2950, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-072', 'name' => 'Tocha Godox Fv200', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 2650, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-073', 'name' => 'Tocha AD600 pro II', 'category' => 'lighting', 'daily_rate' => 600, 'asset_value' => 6200, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-074', 'name' => 'Tocha SL 200 III Bi', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 2350, 'total_qty' => 4, 'rate_unit' => 'diária'],
-        ['id' => 'eq-075', 'name' => 'Grua 8m', 'category' => 'accessories', 'daily_rate' => 1200, 'asset_value' => 8500, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-076', 'name' => 'Grua 3,50m', 'category' => 'accessories', 'daily_rate' => 600, 'asset_value' => 3800, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-077', 'name' => 'Tripe de camera Tr 688v', 'category' => 'accessories', 'daily_rate' => 100, 'asset_value' => 320, 'total_qty' => 10, 'rate_unit' => 'diária'],
-        ['id' => 'eq-078', 'name' => 'tripe de camera nt777', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 720, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-079', 'name' => 'Tripe de camera Benro Kh26p', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 1450, 'total_qty' => 5, 'rate_unit' => 'diária'],
-        ['id' => 'eq-080', 'name' => 'Estabilizador Weebill 3s', 'category' => 'drones', 'daily_rate' => 350, 'asset_value' => 2550, 'total_qty' => 2, 'rate_unit' => 'diária'],
-        ['id' => 'eq-081', 'name' => 'Estabilizador Weebill S', 'category' => 'drones', 'daily_rate' => 150, 'asset_value' => 1550, 'total_qty' => 3, 'rate_unit' => 'diária'],
-        ['id' => 'eq-082', 'name' => 'Impressora termica de fotos', 'category' => 'accessories', 'daily_rate' => 900, 'asset_value' => 5600, 'total_qty' => 1, 'rate_unit' => 'evento/hora'],
-        ['id' => 'eq-083', 'name' => 'Comunicadores Hollyland 6s', 'category' => 'accessories', 'daily_rate' => 600, 'asset_value' => 4900, 'total_qty' => 1, 'rate_unit' => 'diária'],
-        ['id' => 'eq-084', 'name' => 'Tripe de Luz', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 120, 'total_qty' => 9, 'rate_unit' => 'diária'],
-        ['id' => 'eq-085', 'name' => 'Cabos de Hdmi 50m', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 220, 'total_qty' => 8, 'rate_unit' => 'diária'],
-        ['id' => 'eq-086', 'name' => 'Comunicadores Hollyland Solidcom C1', 'category' => 'accessories', 'daily_rate' => 600, 'asset_value' => 5400, 'total_qty' => 1, 'rate_unit' => 'diária'],
-    ];
+        $calibratedCatalog = [
+            ['id' => 'eq-001', 'name' => 'Sony a7III', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 8900, 'total_qty' => 8, 'rate_unit' => 'diária'],
+            ['id' => 'eq-002', 'name' => 'Sony Fx30', 'category' => 'cameras', 'daily_rate' => 400, 'asset_value' => 10800, 'total_qty' => 6, 'rate_unit' => 'diária'],
+            ['id' => 'eq-003', 'name' => 'Sony a7IV', 'category' => 'cameras', 'daily_rate' => 400, 'asset_value' => 13900, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-004', 'name' => 'Sony 6600', 'category' => 'cameras', 'daily_rate' => 200, 'asset_value' => 5400, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-005', 'name' => 'Canon eos RP', 'category' => 'cameras', 'daily_rate' => 200, 'asset_value' => 4700, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-006', 'name' => 'Canon eos 5D mark III', 'category' => 'cameras', 'daily_rate' => 100, 'asset_value' => 2800, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-007', 'name' => 'Sony HXR- NX5', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3200, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-008', 'name' => 'Sony NX5 R', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3600, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-009', 'name' => 'Sony PMW- EX3', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3900, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-010', 'name' => 'Sony HXR- NX3', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3400, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-011', 'name' => 'Sony PMW- EX1', 'category' => 'cameras', 'daily_rate' => 300, 'asset_value' => 3500, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-012', 'name' => 'GoPro 11 Black', 'category' => 'cameras', 'daily_rate' => 180, 'asset_value' => 1950, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-013', 'name' => 'GoPro 360', 'category' => 'cameras', 'daily_rate' => 400, 'asset_value' => 2450, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-014', 'name' => 'GoPro 8 Black', 'category' => 'cameras', 'daily_rate' => 150, 'asset_value' => 1150, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-015', 'name' => 'Sony 24/70 f4', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2700, 'total_qty' => 5, 'rate_unit' => 'diária'],
+            ['id' => 'eq-016', 'name' => 'Sony 50mm 1.8', 'category' => 'lenses', 'daily_rate' => 180, 'asset_value' => 1150, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-017', 'name' => 'Sony 35mm 1.8', 'category' => 'lenses', 'daily_rate' => 250, 'asset_value' => 2900, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-018', 'name' => 'Sony 70/200 2.8', 'category' => 'lenses', 'daily_rate' => 350, 'asset_value' => 12000, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-019', 'name' => 'Sony 18/105 f4', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2500, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-020', 'name' => 'Sony 85mm 1.8', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2800, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-021', 'name' => 'Sigma 16mm 1.4', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 2100, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-022', 'name' => 'Sony 24/70 2.8', 'category' => 'lenses', 'daily_rate' => 350, 'asset_value' => 9800, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-023', 'name' => 'Canon 24/70 2.8', 'category' => 'lenses', 'daily_rate' => 200, 'asset_value' => 4800, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-024', 'name' => 'Canon 35mm 1.4', 'category' => 'lenses', 'daily_rate' => 150, 'asset_value' => 3900, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-025', 'name' => 'Monitor Feelworld 5.5 POL', 'category' => 'video', 'daily_rate' => 150, 'asset_value' => 950, 'total_qty' => 5, 'rate_unit' => 'diária'],
+            ['id' => 'eq-026', 'name' => 'Monitor Feelworld 7.0 POL', 'category' => 'video', 'daily_rate' => 200, 'asset_value' => 1450, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-027', 'name' => 'Transmissor cosmo c1 Hollyland', 'category' => 'video', 'daily_rate' => 300, 'asset_value' => 5100, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-028', 'name' => 'Transmissor mars 300 pro Hollyland', 'category' => 'video', 'daily_rate' => 200, 'asset_value' => 2350, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-029', 'name' => 'Mesa de corte switcher estudio 6+', 'category' => 'video', 'daily_rate' => 400, 'asset_value' => 4800, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-030', 'name' => 'Mesa de corte Blackmagic mini extreme live', 'category' => 'video', 'daily_rate' => 600, 'asset_value' => 6200, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-031', 'name' => 'Mesa de corte Blackmagic Atem mini Pro', 'category' => 'video', 'daily_rate' => 400, 'asset_value' => 2450, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-032', 'name' => 'Mesa de corte Neo iD Estudio 4+', 'category' => 'video', 'daily_rate' => 400, 'asset_value' => 3900, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-033', 'name' => 'Mesa de corte Atem 2 Blackmagic', 'category' => 'video', 'daily_rate' => 1200, 'asset_value' => 13500, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-034', 'name' => 'Placa de captura de videos HDMI', 'category' => 'video', 'daily_rate' => 150, 'asset_value' => 180, 'total_qty' => 5, 'rate_unit' => 'diária'],
+            ['id' => 'eq-035', 'name' => 'NEO id tally', 'category' => 'video', 'daily_rate' => 250, 'asset_value' => 2400, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-036', 'name' => 'Teleprompter profissional', 'category' => 'video', 'daily_rate' => 600, 'asset_value' => 2700, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-037', 'name' => 'Teleprompter camera vídeo', 'category' => 'video', 'daily_rate' => 300, 'asset_value' => 950, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-038', 'name' => 'Microfone Takstar para camera', 'category' => 'audio', 'daily_rate' => 50, 'asset_value' => 180, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-039', 'name' => 'Microfone YOGA AT81', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 290, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-040', 'name' => 'Microfone Sennheiser Mike 600', 'category' => 'audio', 'daily_rate' => 500, 'asset_value' => 2650, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-041', 'name' => 'Microfone Boya', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 220, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-042', 'name' => 'Pricila + capsula BOOM', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 780, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-043', 'name' => 'Zoom H5', 'category' => 'audio', 'daily_rate' => 200, 'asset_value' => 1750, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-044', 'name' => 'Mix de Áudio Rode Caster pro', 'category' => 'audio', 'daily_rate' => 400, 'asset_value' => 4500, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-045', 'name' => 'Lapela Hollyland lark m2 duo', 'category' => 'audio', 'daily_rate' => 200, 'asset_value' => 1050, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-046', 'name' => 'Lapela Hollayland Lark M2s', 'category' => 'audio', 'daily_rate' => 250, 'asset_value' => 1200, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-047', 'name' => 'Microfone Hollayland Lark 150 Duplo', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 950, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eqsset_value' => 5900, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-049', 'name' => 'Caixa de som JBL EON615', 'category' => 'audio', 'daily_rate' => 300, 'asset_value' => 3100, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-050', 'name' => 'Interface de Áudio Usb Behringer 4 canais', 'category' => 'audio', 'daily_rate' => 200, 'asset_value' => 1050, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-051', 'name' => 'Interface de áudio Behringer UMC204HD 2 canais', 'category' => 'audio', 'daily_rate' => 150, 'asset_value' => 750, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-052', 'name' => 'Interface de audio Behriger UM2 USB 1 CANAL', 'category' => 'audio', 'daily_rate' => 100, 'asset_value' => 380, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-053', 'name' => 'LED Soleste 1700 de camera', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 320, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-054', 'name' => 'LED Yongnuo YN600L II', 'category' => 'lighting', 'daily_rate' => 200, 'asset_value' => 750, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-055', 'name' => 'LED VL 49', 'category' => 'lighting', 'daily_rate' => 40, 'asset_value' => 75, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-056', 'name' => 'Yongnuo YN300- II', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 360, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-057', 'name' => 'Flash Godox V860 IIIC Bateria para sony', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 1450, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-058', 'name' => 'Flash Godox V350s Bateria para sony', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 920, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-059', 'name' => 'Flash Godox TT350s pilha para Sony', 'category' => 'lighting', 'daily_rate' => 50, 'asset_value' => 520, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-060', 'name' => 'Flash Godox TT600s pilha para Sony', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 460, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-061', 'name' => 'Flash Canon 580EXII', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 720, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-062', 'name' => 'Rádio Flash Godox Xpro S', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 460, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-063', 'name' => 'Rádio Flash Godox X3 S', 'category' => 'lighting', 'daily_rate' => 200, 'asset_value' => 620, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-064', 'name' => 'Led Rgb Sokani X25', 'category' => 'lighting', 'daily_rate' => 50, 'asset_value' => 420, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-065', 'name' => 'Softbox QR- P120', 'category' => 'lighting', 'daily_rate' => 200, 'asset_value' => 750, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-066', 'name' => 'Rebatedor', 'category' => 'lighting', 'daily_rate' => 80, 'asset_value' => 95, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-067', 'name' => 'Softbox Triopo 90cm', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 240, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-068', 'name' => 'Softbox Godox 90cm', 'category' => 'lighting', 'daily_rate' => 100, 'asset_value' => 420, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-069', 'name' => 'Softbox Godox 120cm', 'category' => 'lighting', 'daily_rate' => 120, 'asset_value' => 540, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-070', 'name' => 'Softbox Globo Balão Chines', 'category' => 'lighting', 'daily_rate' => 150, 'asset_value' => 420, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-071', 'name' => 'Tocha Sz200 Bi', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 2950, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-072', 'name' => 'Tocha Godox Fv200', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 2650, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-073', 'name' => 'Tocha AD600 pro II', 'category' => 'lighting', 'daily_rate' => 600, 'asset_value' => 6200, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-074', 'name' => 'Tocha SL 200 III Bi', 'category' => 'lighting', 'daily_rate' => 300, 'asset_value' => 2350, 'total_qty' => 4, 'rate_unit' => 'diária'],
+            ['id' => 'eq-075', 'name' => 'Grua 8m', 'category' => 'accessories', 'daily_rate' => 1200, 'asset_value' => 8500, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-076', 'name' => 'Grua 3,50m', 'category' => 'accessories', 'daily_rate' => 600, 'asset_value' => 3800, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-077', 'name' => 'Tripe de camera Tr 688v', 'category' => 'accessories', 'daily_rate' => 100, 'asset_value' => 320, 'total_qty' => 10, 'rate_unit' => 'diária'],
+            ['id' => 'eq-078', 'name' => 'tripe de camera nt777', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 720, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-079', 'name' => 'Tripe de camera Benro Kh26p', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 1450, 'total_qty' => 5, 'rate_unit' => 'diária'],
+            ['id' => 'eq-080', 'name' => 'Estabilizador Weebill 3s', 'category' => 'drones', 'daily_rate' => 350, 'asset_value' => 2550, 'total_qty' => 2, 'rate_unit' => 'diária'],
+            ['id' => 'eq-081', 'name' => 'Estabilizador Weebill S', 'category' => 'drones', 'daily_rate' => 150, 'asset_value' => 1550, 'total_qty' => 3, 'rate_unit' => 'diária'],
+            ['id' => 'eq-082', 'name' => 'Impressora termica de fotos', 'category' => 'accessories', 'daily_rate' => 900, 'asset_value' => 5600, 'total_qty' => 1, 'rate_unit' => 'evento/hora'],
+            ['id' => 'eq-083', 'name' => 'Comunicadores Hollyland 6s', 'category' => 'accessories', 'daily_rate' => 600, 'asset_value' => 4900, 'total_qty' => 1, 'rate_unit' => 'diária'],
+            ['id' => 'eq-084', 'name' => 'Tripe de Luz', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 120, 'total_qty' => 9, 'rate_unit' => 'diária'],
+            ['id' => 'eq-085', 'name' => 'Cabos de Hdmi 50m', 'category' => 'accessories', 'daily_rate' => 150, 'asset_value' => 220, 'total_qty' => 8, 'rate_unit' => 'diária'],
+            ['id' => 'eq-086', 'name' => 'Comunicadores Hollyland Solidcom C1', 'category' => 'accessories', 'daily_rate' => 600, 'asset_value' => 5400, 'total_qty' => 1, 'rate_unit' => 'diária'],
+        ];
 
-    // 1.2 Migração: Sincronizar diárias exatas da tabela oficial MegaFilmes mantendo os valores patrimoniais dos produtos
-    $migratedV4 = false;
-    try {
-        $resV4 = $db->query("SELECT COUNT(*) FROM system_migrations WHERE migration_key = 'sync_exact_daily_rates_20261114_v4'")->fetchColumn();
-        $migratedV4 = ($resV4 > 0);
-    } catch (Exception $e) {
-    }
-
-    if (!$migratedV4) {
-        $updateStmt = $db->prepare("UPDATE equipment SET daily_rate = ?, asset_value = ? WHERE id = ? OR name = ?");
-        foreach ($calibratedCatalog as $cItem) {
-            $updateStmt->execute([
-                $cItem['daily_rate'],
-                $cItem['asset_value'],
-                $cItem['id'],
-                $cItem['name']
-            ]);
-        }
+        // 1.2 Migração: Sincronizar diárias exatas da tabela oficial MegaFilmes mantendo os valores patrimoniais dos produtos
+        $migratedV4 = false;
         try {
-            $db->prepare("INSERT IGNORE INTO system_migrations (migration_key) VALUES ('sync_exact_daily_rates_20261114_v4')")->execute();
+            $resV4 = $db->query("SELECT COUNT(*) FROM system_migrations WHERE migration_key = 'sync_exact_daily_rates_20261114_v4'")->fetchColumn();
+            $migratedV4 = ($resV4 > 0);
         } catch (Exception $e) {
         }
-    }
 
-    // Seed inicial dos 86 equipamentos se tabela estiver vazia
-    $count = $db->query("SELECT COUNT(*) FROM equipment")->fetchColumn();
-    if ($count == 0) {
-        $stmt = $db->prepare("
+        if (!$migratedV4) {
+            $updateStmt = $db->prepare("UPDATE equipment SET daily_rate = ?, asset_value = ? WHERE id = ? OR name = ?");
+            foreach ($calibratedCatalog as $cItem) {
+                $updateStmt->execute([
+                    $cItem['daily_rate'],
+                    $cItem['asset_value'],
+                    $cItem['id'],
+                    $cItem['name']
+                ]);
+            }
+            try {
+                $db->prepare("INSERT IGNORE INTO system_migrations (migration_key) VALUES ('sync_exact_daily_rates_20261114_v4')")->execute();
+            } catch (Exception $e) {
+            }
+        }
+
+        // Seed inicial dos 86 equipamentos se tabela estiver vazia
+        $count = $db->query("SELECT COUNT(*) FROM equipment")->fetchColumn();
+        if ($count == 0) {
+            $stmt = $db->prepare("
             INSERT INTO equipment (id, name, category, daily_rate, asset_value, rate_unit, total_qty, available_qty, serial_number, description, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '', 'available')
         ");
 
-        foreach ($calibratedCatalog as $item) {
-            $stmt->execute([
-                $item['id'],
-                $item['name'],
-                $item['category'],
-                $item['daily_rate'],
-                $item['asset_value'],
-                $item['rate_unit'],
-                $item['total_qty'],
-                $item['total_qty'],
-            ]);
-        }
-    }
-
-    // Auto-população de asset_value para equipamentos com valor zerado/nulo
-    try {
-        $stmtZero = $db->query("SELECT id, name, category, daily_rate FROM equipment WHERE asset_value IS NULL OR asset_value <= 0");
-        if ($stmtZero) {
-            $zeroItems = $stmtZero->fetchAll();
-            $upStmt = $db->prepare("UPDATE equipment SET asset_value = ? WHERE id = ?");
-            foreach ($zeroItems as $zi) {
-                $benchmark = getBenchmarkAssetValue($zi['name'], $zi['category'], (float) $zi['daily_rate']);
-                $upStmt->execute([$benchmark, $zi['id']]);
+            foreach ($calibratedCatalog as $item) {
+                $stmt->execute([
+                    $item['id'],
+                    $item['name'],
+                    $item['category'],
+                    $item['daily_rate'],
+                    $item['asset_value'],
+                    $item['rate_unit'],
+                    $item['total_qty'],
+                    $item['total_qty'],
+                ]);
             }
         }
-    } catch (Exception $e) {
-    }
 
-    // Auto-garantia de registro oficial do contrato LOC-202611-001
-    try {
-        $checkLoc = $db->query("SELECT COUNT(*) FROM rentals WHERE code = 'LOC-202611-001'")->fetchColumn();
-        if ($checkLoc == 0) {
-            $locItems = [
-                [
-                    'equipmentId' => 'eq-007',
-                    'name' => 'Canon eos 5D mark III',
-                    'category' => 'cameras',
-                    'serialNumber' => 'Conferido no ato',
-                    'quantity' => 1,
-                    'dailyRate' => 150.00,
-                    'rateUnit' => 'diária',
-                    'itemTotal' => 150.00
-                ],
-                [
-                    'equipmentId' => 'eq-024',
-                    'name' => 'Canon 24/70 2.8',
-                    'category' => 'lenses',
-                    'serialNumber' => 'Conferido no ato',
-                    'quantity' => 1,
-                    'dailyRate' => 150.00,
-                    'rateUnit' => 'diária',
-                    'itemTotal' => 150.00
-                ]
-            ];
-            $stmtInsert = $db->prepare("
+        // Auto-população de asset_value para equipamentos com valor zerado/nulo
+        try {
+            $stmtZero = $db->query("SELECT id, name, category, daily_rate FROM equipment WHERE asset_value IS NULL OR asset_value <= 0");
+            if ($stmtZero) {
+                $zeroItems = $stmtZero->fetchAll();
+                $upStmt = $db->prepare("UPDATE equipment SET asset_value = ? WHERE id = ?");
+                foreach ($zeroItems as $zi) {
+                    $benchmark = getBenchmarkAssetValue($zi['name'], $zi['category'], (float) $zi['daily_rate']);
+                    $upStmt->execute([$benchmark, $zi['id']]);
+                }
+            }
+        } catch (Exception $e) {
+        }
+
+        // Auto-garantia de registro oficial do contrato LOC-202611-001
+        try {
+            $checkLoc = $db->query("SELECT COUNT(*) FROM rentals WHERE code = 'LOC-202611-001'")->fetchColumn();
+            if ($checkLoc == 0) {
+                $locItems = [
+                    [
+                        'equipmentId' => 'eq-007',
+                        'name' => 'Canon eos 5D mark III',
+                        'category' => 'cameras',
+                        'serialNumber' => 'Conferido no ato',
+                        'quantity' => 1,
+                        'dailyRate' => 150.00,
+                        'rateUnit' => 'diária',
+                        'itemTotal' => 150.00
+                    ],
+                    [
+                        'equipmentId' => 'eq-024',
+                        'name' => 'Canon 24/70 2.8',
+                        'category' => 'lenses',
+                        'serialNumber' => 'Conferido no ato',
+                        'quantity' => 1,
+                        'dailyRate' => 150.00,
+                        'rateUnit' => 'diária',
+                        'itemTotal' => 150.00
+                    ]
+                ];
+                $stmtInsert = $db->prepare("
                 INSERT INTO rentals (
                     id, code, client_name, client_document, client_phone, client_email, client_address,
                     start_date, start_time, end_date, end_time, total_days,
@@ -369,10 +369,10 @@ function ensureRentalsTables($db)
                     'Contrato oficial de locação emitido e autorizado pela gestão.', ?, 300.00, 0.00, 0.00, 'Mateus Henrique', 'AUTH-MF-540C32BD', '2026-11-16 10:00:00'
                 )
             ");
-            $stmtInsert->execute([json_encode($locItems, JSON_UNESCAPED_UNICODE)]);
+                $stmtInsert->execute([json_encode($locItems, JSON_UNESCAPED_UNICODE)]);
+            }
+        } catch (Exception $e) {
         }
-    } catch (Exception $e) {
-    }
     });
 }
 
@@ -602,7 +602,7 @@ function calculateSystemicHash($str)
         $hash = ($hash * 31 + ord($str[$i]));
         $hash = ((($hash + 2147483648) % 4294967296) + 4294967296) % 4294967296 - 2147483648;
     }
-    $absHash = abs((int)$hash);
+    $absHash = abs((int) $hash);
     return 'AUTH-MF-' . strtoupper(str_pad(dechex($absHash), 8, '0', STR_PAD_LEFT));
 }
 
@@ -613,7 +613,7 @@ function calculateContractHmacSignature($code, $rawAmount, $startDate, $authoriz
 {
     $sec = loadAppSecrets();
     $secret = $sec['app_secret'] ?? '';
-    $amtStr = ($rawAmount == (int)$rawAmount) ? (string)((int)$rawAmount) : number_format((float)$rawAmount, 2, '.', '');
+    $amtStr = ($rawAmount == (int) $rawAmount) ? (string) ((int) $rawAmount) : number_format((float) $rawAmount, 2, '.', '');
     $payload = strtoupper(trim($code)) . '|' . $amtStr . '|' . trim($startDate) . '|' . trim($authorizer);
     if (!empty($secret)) {
         return 'AUTH-MF-' . strtoupper(substr(hash_hmac('sha256', $payload, $secret), 0, 12));
@@ -626,7 +626,8 @@ function calculateContractHmacSignature($code, $rawAmount, $startDate, $authoriz
  */
 function processPaymentReceipt($receiptData, $rentalCode)
 {
-    if (empty($receiptData)) return ['url' => null, 'backup' => null];
+    if (empty($receiptData))
+        return ['url' => null, 'backup' => null];
     $trimmed = trim($receiptData);
     if (strpos($trimmed, 'http://') === 0 || strpos($trimmed, 'https://') === 0 || strpos($trimmed, '/images/') === 0) {
         return ['url' => $trimmed, 'backup' => null];
@@ -852,9 +853,12 @@ if ($method === 'GET' && ($action === 'view_photo' || $action === 'get_photo')) 
     if ($foundPath) {
         $ext = strtolower(pathinfo($foundPath, PATHINFO_EXTENSION));
         $mime = 'image/jpeg';
-        if ($ext === 'png') $mime = 'image/png';
-        elseif ($ext === 'webp') $mime = 'image/webp';
-        elseif ($ext === 'gif') $mime = 'image/gif';
+        if ($ext === 'png')
+            $mime = 'image/png';
+        elseif ($ext === 'webp')
+            $mime = 'image/webp';
+        elseif ($ext === 'gif')
+            $mime = 'image/gif';
 
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . filesize($foundPath));
@@ -931,8 +935,10 @@ if ($method === 'GET' && $action === 'equipment_photo') {
     if ($foundPath) {
         $ext = strtolower(pathinfo($foundPath, PATHINFO_EXTENSION));
         $mime = 'image/jpeg';
-        if ($ext === 'png') $mime = 'image/png';
-        elseif ($ext === 'webp') $mime = 'image/webp';
+        if ($ext === 'png')
+            $mime = 'image/png';
+        elseif ($ext === 'webp')
+            $mime = 'image/webp';
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . filesize($foundPath));
         header('Cache-Control: public, max-age=31536000');
@@ -1004,7 +1010,7 @@ if ($method === 'GET' && $action === 'verify') {
                         'quantity' => (int) ($it['quantity'] ?? 1),
                         'dimensions' => ($it['calc_type'] ?? '') === 'm2' && !empty($it['width']) ? "{$it['width']}m × {$it['height']}m ({$it['m2']}m²)" : '',
                         'finishing' => $it['finishing'] ?? '',
-                        'total' => (float)($it['total'] ?? 0)
+                        'total' => (float) ($it['total'] ?? 0)
                     ];
                 }, is_array($items) ? $items : []);
 
@@ -1022,7 +1028,7 @@ if ($method === 'GET' && $action === 'verify') {
                         'clientDocument' => $maskedDoc,
                         'issueDate' => $quote['issue_date'],
                         'expiryDate' => $quote['expiry_date'],
-                        'totalAmount' => (float)$quote['total'],
+                        'totalAmount' => (float) $quote['total'],
                         'paymentMethod' => $quote['payment_method'],
                         'deliveryDeadline' => $quote['delivery_deadline'],
                         'authorizer' => $authorizer,
@@ -1524,7 +1530,8 @@ if ($method === 'POST' && $action === 'save_equipment') {
     ] as $colDef) {
         try {
             $db->exec("ALTER TABLE equipment ADD COLUMN {$colDef}");
-        } catch (Exception $eCol) {}
+        } catch (Exception $eCol) {
+        }
     }
 
     // Checa se já existe para manter coerência do available_qty
@@ -1549,7 +1556,19 @@ if ($method === 'POST' && $action === 'save_equipment') {
                     WHERE id = ?
                 ");
                 $stmtUp->execute([
-                    $name, $category, $dailyRate, $rateUnit, $assetValue, $totalQty, $newAvailable, $serialNumber, $photoUrl, $photoBackup, $description, $status, $id
+                    $name,
+                    $category,
+                    $dailyRate,
+                    $rateUnit,
+                    $assetValue,
+                    $totalQty,
+                    $newAvailable,
+                    $serialNumber,
+                    $photoUrl,
+                    $photoBackup,
+                    $description,
+                    $status,
+                    $id
                 ]);
             } else {
                 $stmtUp = $db->prepare("
@@ -1558,7 +1577,18 @@ if ($method === 'POST' && $action === 'save_equipment') {
                     WHERE id = ?
                 ");
                 $stmtUp->execute([
-                    $name, $category, $dailyRate, $rateUnit, $assetValue, $totalQty, $newAvailable, $serialNumber, $photoUrl, $description, $status, $id
+                    $name,
+                    $category,
+                    $dailyRate,
+                    $rateUnit,
+                    $assetValue,
+                    $totalQty,
+                    $newAvailable,
+                    $serialNumber,
+                    $photoUrl,
+                    $description,
+                    $status,
+                    $id
                 ]);
             }
         } else {
@@ -1980,7 +2010,8 @@ if ($method === 'POST' && $action === 'update_rental') {
         }
 
         $oldItems = !empty($oldRental['items_json']) ? json_decode($oldRental['items_json'], true) : [];
-        if (!is_array($oldItems)) $oldItems = [];
+        if (!is_array($oldItems))
+            $oldItems = [];
 
         $todayStr = date('Y-m-d');
         $requestedStatus = trim($data['status'] ?? $oldStatus);
@@ -2002,7 +2033,8 @@ if ($method === 'POST' && $action === 'update_rental') {
             foreach ($oldItems as $oldIt) {
                 $oldEqId = $oldIt['equipmentId'] ?? $oldIt['id'] ?? '';
                 $oldQty = max(1, (int) ($oldIt['quantity'] ?? 1));
-                if (empty($oldEqId)) continue;
+                if (empty($oldEqId))
+                    continue;
                 $stmtEqOld = $db->prepare("SELECT available_qty, total_qty FROM equipment WHERE id = ? FOR UPDATE");
                 $stmtEqOld->execute([$oldEqId]);
                 $eqOld = $stmtEqOld->fetch();
@@ -2112,13 +2144,32 @@ if ($method === 'POST' && $action === 'update_rental') {
             WHERE id = ?
         ");
         $stmtUp->execute([
-            $clientName, $clientDocument, $clientPhone, $clientEmail, $clientAddress,
-            $startDate, $startTime, $endDate, $endTime, $diffDays,
-            $subtotal, $discount, $totalAmount,
-            $paymentMethod, $paymentStatus, $nextStatus, $notes,
+            $clientName,
+            $clientDocument,
+            $clientPhone,
+            $clientEmail,
+            $clientAddress,
+            $startDate,
+            $startTime,
+            $endDate,
+            $endTime,
+            $diffDays,
+            $subtotal,
+            $discount,
+            $totalAmount,
+            $paymentMethod,
+            $paymentStatus,
+            $nextStatus,
+            $notes,
             json_encode($validatedItems, JSON_UNESCAPED_UNICODE),
-            $paidAmount, $remainingAmount, $remainingDueTerms, $remainingDueDate,
-            $securityDeposit, $authSignature, $paymentReceiptUrl, $paymentReceiptBackup,
+            $paidAmount,
+            $remainingAmount,
+            $remainingDueTerms,
+            $remainingDueDate,
+            $securityDeposit,
+            $authSignature,
+            $paymentReceiptUrl,
+            $paymentReceiptBackup,
             $rentalId
         ]);
 
@@ -2299,6 +2350,241 @@ if ($method === 'POST' && $action === 'return_rental') {
 
 
 // ==============================================================================
+// 4.1 EDITAR / ATUALIZAR RESERVA, ORÇAMENTO OU LOCAÇÃO EXISTENTE (POST action=update_rental)
+// ==============================================================================
+if ($method === 'POST' && $action === 'update_rental') {
+    $rentalId = trim($data['rentalId'] ?? $data['id'] ?? '');
+    if (empty($rentalId)) {
+        jsonResponse(['success' => false, 'error' => 'ID do contrato/reserva não informado.'], 400);
+    }
+
+    $clientName = trim($data['clientName'] ?? '');
+    $clientDocument = trim($data['clientDocument'] ?? '');
+    $clientPhone = trim($data['clientPhone'] ?? '');
+    $clientEmail = trim($data['clientEmail'] ?? '');
+    $clientAddress = trim($data['clientAddress'] ?? '');
+
+    $startDate = trim($data['startDate'] ?? date('Y-m-d'));
+    $startTime = trim($data['startTime'] ?? '08:00');
+    $endDate = trim($data['endDate'] ?? date('Y-m-d'));
+    $endTime = trim($data['endTime'] ?? '18:00');
+    $items = is_array($data['items'] ?? null) ? $data['items'] : [];
+
+    if (empty($clientName)) {
+        jsonResponse(['success' => false, 'error' => 'O nome do cliente/locatário é obrigatório.'], 400);
+    }
+    $cleanDoc = preg_replace('/\D/', '', $clientDocument);
+    if (empty($cleanDoc) || (strlen($cleanDoc) !== 11 && strlen($cleanDoc) !== 14)) {
+        jsonResponse(['success' => false, 'error' => 'O CPF ou CNPJ do cliente é obrigatório (11 dígitos para CPF ou 14 para CNPJ).'], 400);
+    }
+    if (empty($items)) {
+        jsonResponse(['success' => false, 'error' => 'Selecione ao menos um equipamento para o contrato.'], 400);
+    }
+
+    $startTs = strtotime($startDate);
+    $endTs = strtotime($endDate);
+    $diffDays = max(1, (int) round(($endTs - $startTs) / 86400));
+
+    $db->beginTransaction();
+    try {
+        $stmtOld = $db->prepare("SELECT * FROM rentals WHERE id = ? FOR UPDATE");
+        $stmtOld->execute([$rentalId]);
+        $oldRental = $stmtOld->fetch();
+        if (!$oldRental) {
+            throw new Exception('Contrato ou reserva não encontrado.');
+        }
+
+        $oldStatus = $oldRental['status'] ?? 'reserved';
+        if ($oldStatus === 'cancelled') {
+            throw new Exception('Contratos cancelados não podem ser editados.');
+        }
+
+        $oldItems = !empty($oldRental['items_json']) ? json_decode($oldRental['items_json'], true) : [];
+        if (!is_array($oldItems))
+            $oldItems = [];
+
+        $todayStr = date('Y-m-d');
+        $requestedStatus = trim($data['status'] ?? $oldStatus);
+        if ($oldStatus === 'returned') {
+            $nextStatus = 'returned';
+        } elseif ($startDate > $todayStr && $oldStatus === 'reserved') {
+            $nextStatus = 'reserved';
+        } elseif (in_array($requestedStatus, ['reserved', 'active', 'overdue'], true)) {
+            $nextStatus = $requestedStatus;
+        } else {
+            $nextStatus = $oldStatus;
+        }
+
+        $wasConsumingStock = in_array($oldStatus, ['active', 'overdue'], true);
+        $willConsumeStock = in_array($nextStatus, ['active', 'overdue'], true);
+
+        // 1. Se estava consumindo estoque físico, devolve temporariamente os itens antigos para recalcular
+        if ($wasConsumingStock && $oldStatus !== 'returned') {
+            foreach ($oldItems as $oldIt) {
+                $oldEqId = $oldIt['equipmentId'] ?? $oldIt['id'] ?? '';
+                $oldQty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                if (empty($oldEqId))
+                    continue;
+                $stmtEqOld = $db->prepare("SELECT available_qty, total_qty FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtEqOld->execute([$oldEqId]);
+                $eqOld = $stmtEqOld->fetch();
+                if ($eqOld) {
+                    $restored = min((int) $eqOld['total_qty'], (int) $eqOld['available_qty'] + $oldQty);
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = 'available' WHERE id = ?")->execute([$restored, $oldEqId]);
+                }
+            }
+        }
+
+        // 2. Valida e aplica os novos itens
+        $subtotal = 0;
+        $validatedItems = [];
+        if ($oldStatus === 'returned') {
+            // Contratos já devolvidos mantêm o snapshot dos equipamentos originais (permite corrigir cliente/datas/valores)
+            foreach ($oldItems as $oldIt) {
+                $qty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                $rate = (float) ($oldIt['dailyRate'] ?? 0);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+                $validatedItems[] = array_merge($oldIt, ['quantity' => $qty, 'dailyRate' => $rate, 'itemTotal' => $itemTotal]);
+            }
+        } else {
+            foreach ($items as $it) {
+                $eqId = $it['equipmentId'] ?? $it['id'] ?? '';
+                $qty = max(1, (int) ($it['quantity'] ?? 1));
+
+                $stmtCheck = $db->prepare("SELECT * FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtCheck->execute([$eqId]);
+                $eq = $stmtCheck->fetch();
+                if (!$eq) {
+                    throw new Exception("Equipamento não encontrado: " . ($it['name'] ?? $eqId));
+                }
+
+                if ($willConsumeStock && (int) $eq['available_qty'] < $qty) {
+                    throw new Exception("Estoque insuficiente de '{$eq['name']}'. Disponível: {$eq['available_qty']} un, Solicitado: {$qty} un.");
+                }
+                if (!$willConsumeStock && (int) $eq['total_qty'] < $qty) {
+                    throw new Exception("O acervo total possui apenas {$eq['total_qty']} unidade(s) de '{$eq['name']}'.");
+                }
+
+                $rate = (float) ($it['dailyRate'] ?? $eq['daily_rate']);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+
+                if ($willConsumeStock) {
+                    $newAvail = max(0, (int) $eq['available_qty'] - $qty);
+                    $newEqStatus = $newAvail === 0 ? 'rented' : 'available';
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = ? WHERE id = ?")->execute([$newAvail, $newEqStatus, $eqId]);
+                }
+
+                $validatedItems[] = [
+                    'equipmentId' => $eqId,
+                    'name' => $eq['name'],
+                    'category' => $eq['category'],
+                    'serialNumber' => $eq['serial_number'] ?? '',
+                    'quantity' => $qty,
+                    'dailyRate' => $rate,
+                    'rateUnit' => $eq['rate_unit'] ?? 'diária',
+                    'itemTotal' => $itemTotal
+                ];
+            }
+        }
+
+        $discount = max(0, (float) ($data['discount'] ?? 0));
+        $totalAmount = max(0, $subtotal - $discount);
+        $paymentMethod = trim($data['paymentMethod'] ?? ($oldRental['payment_method'] ?? 'PIX'));
+        $paymentStatus = trim($data['paymentStatus'] ?? ($oldRental['payment_status'] ?? 'Pendente'));
+        $notes = trim($data['notes'] ?? '');
+
+        $paidAmount = max(0, (float) ($data['paidAmount'] ?? 0));
+        if ($paymentStatus === 'Pago' && $paidAmount <= 0) {
+            $paidAmount = $totalAmount;
+        }
+        $remainingAmount = ($paymentStatus === 'Pago') ? 0 : max(0, $totalAmount - $paidAmount);
+        $remainingDueTerms = trim($data['remainingDueTerms'] ?? ($oldRental['remaining_due_terms'] ?? ''));
+        $remainingDueDate = !empty($data['remainingDueDate']) ? trim($data['remainingDueDate']) : null;
+        $securityDeposit = max(0, (float) ($data['securityDeposit'] ?? 0));
+
+        $code = $oldRental['code'];
+        $paymentReceiptUrl = $oldRental['payment_receipt_url'] ?? null;
+        $paymentReceiptBackup = $oldRental['payment_receipt_backup'] ?? null;
+        $paymentReceiptInput = $data['paymentReceiptUrl'] ?? '';
+        if (!empty($paymentReceiptInput) && strpos($paymentReceiptInput, 'data:') === 0) {
+            $receiptInfo = processPaymentReceipt($paymentReceiptInput, $code);
+            $paymentReceiptUrl = $receiptInfo['url'] ?? $paymentReceiptUrl;
+            $paymentReceiptBackup = $receiptInfo['backup'] ?? $paymentReceiptBackup;
+        } elseif ($paymentReceiptInput === '') {
+            $paymentReceiptUrl = null;
+            $paymentReceiptBackup = null;
+        }
+
+        $authorizerName = !empty($oldRental['created_by']) ? $oldRental['created_by'] : ($user['name'] ?? 'Gestão MegaFilmes');
+        $rawAmount = (float) $totalAmount;
+        $amtStr = ($rawAmount == (int) $rawAmount) ? (string) ((int) $rawAmount) : number_format($rawAmount, 2, '.', '');
+        $authSignature = calculateSystemicHash($code . '-' . $amtStr . '-' . $startDate . '-' . $authorizerName);
+
+        $stmtUp = $db->prepare("
+            UPDATE rentals SET
+                client_name = ?, client_document = ?, client_phone = ?, client_email = ?, client_address = ?,
+                start_date = ?, start_time = ?, end_date = ?, end_time = ?, total_days = ?,
+                subtotal = ?, discount = ?, total_amount = ?,
+                payment_method = ?, payment_status = ?, status = ?, notes = ?,
+                items_json = ?, paid_amount = ?, remaining_amount = ?, remaining_due_terms = ?, remaining_due_date = ?,
+                security_deposit = ?, auth_signature = ?, payment_receipt_url = ?, payment_receipt_backup = ?,
+                updated_at = NOW()
+            WHERE id = ?
+        ");
+        $stmtUp->execute([
+            $clientName,
+            $clientDocument,
+            $clientPhone,
+            $clientEmail,
+            $clientAddress,
+            $startDate,
+            $startTime,
+            $endDate,
+            $endTime,
+            $diffDays,
+            $subtotal,
+            $discount,
+            $totalAmount,
+            $paymentMethod,
+            $paymentStatus,
+            $nextStatus,
+            $notes,
+            json_encode($validatedItems, JSON_UNESCAPED_UNICODE),
+            $paidAmount,
+            $remainingAmount,
+            $remainingDueTerms,
+            $remainingDueDate,
+            $securityDeposit,
+            $authSignature,
+            $paymentReceiptUrl,
+            $paymentReceiptBackup,
+            $rentalId
+        ]);
+
+        $db->commit();
+
+        logAudit('UPDATE_RENTAL', 'RENTALS', $rentalId, "Contrato/Reserva {$code} ({$clientName}) atualizado por {$user['name']}.", $user['id'], $user['name']);
+        bumpSyncVersion('update_rental');
+
+        jsonResponse([
+            'success' => true,
+            'rentalId' => $rentalId,
+            'code' => $code,
+            'status' => $nextStatus,
+            'authSignature' => $authSignature,
+            'totalAmount' => $totalAmount,
+            'items' => $validatedItems,
+            'message' => "Registro {$code} atualizado com sucesso!"
+        ]);
+    } catch (Exception $e) {
+        $db->rollBack();
+        jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
+    }
+}
+
+// ==============================================================================
 // 5.1 UPLOAD INDIVIDUAL DE FOTO DE VISTORIA (POST action=upload_inspection_photo)
 // ==============================================================================
 if ($method === 'POST' && $action === 'upload_inspection_photo') {
@@ -2399,6 +2685,241 @@ if ($method === 'POST' && $action === 'finish_maintenance') {
     }
 }
 
+
+// ==============================================================================
+// 4.1 EDITAR / ATUALIZAR RESERVA, ORÇAMENTO OU LOCAÇÃO EXISTENTE (POST action=update_rental)
+// ==============================================================================
+if ($method === 'POST' && $action === 'update_rental') {
+    $rentalId = trim($data['rentalId'] ?? $data['id'] ?? '');
+    if (empty($rentalId)) {
+        jsonResponse(['success' => false, 'error' => 'ID do contrato/reserva não informado.'], 400);
+    }
+
+    $clientName = trim($data['clientName'] ?? '');
+    $clientDocument = trim($data['clientDocument'] ?? '');
+    $clientPhone = trim($data['clientPhone'] ?? '');
+    $clientEmail = trim($data['clientEmail'] ?? '');
+    $clientAddress = trim($data['clientAddress'] ?? '');
+
+    $startDate = trim($data['startDate'] ?? date('Y-m-d'));
+    $startTime = trim($data['startTime'] ?? '08:00');
+    $endDate = trim($data['endDate'] ?? date('Y-m-d'));
+    $endTime = trim($data['endTime'] ?? '18:00');
+    $items = is_array($data['items'] ?? null) ? $data['items'] : [];
+
+    if (empty($clientName)) {
+        jsonResponse(['success' => false, 'error' => 'O nome do cliente/locatário é obrigatório.'], 400);
+    }
+    $cleanDoc = preg_replace('/\D/', '', $clientDocument);
+    if (empty($cleanDoc) || (strlen($cleanDoc) !== 11 && strlen($cleanDoc) !== 14)) {
+        jsonResponse(['success' => false, 'error' => 'O CPF ou CNPJ do cliente é obrigatório (11 dígitos para CPF ou 14 para CNPJ).'], 400);
+    }
+    if (empty($items)) {
+        jsonResponse(['success' => false, 'error' => 'Selecione ao menos um equipamento para o contrato.'], 400);
+    }
+
+    $startTs = strtotime($startDate);
+    $endTs = strtotime($endDate);
+    $diffDays = max(1, (int) round(($endTs - $startTs) / 86400));
+
+    $db->beginTransaction();
+    try {
+        $stmtOld = $db->prepare("SELECT * FROM rentals WHERE id = ? FOR UPDATE");
+        $stmtOld->execute([$rentalId]);
+        $oldRental = $stmtOld->fetch();
+        if (!$oldRental) {
+            throw new Exception('Contrato ou reserva não encontrado.');
+        }
+
+        $oldStatus = $oldRental['status'] ?? 'reserved';
+        if ($oldStatus === 'cancelled') {
+            throw new Exception('Contratos cancelados não podem ser editados.');
+        }
+
+        $oldItems = !empty($oldRental['items_json']) ? json_decode($oldRental['items_json'], true) : [];
+        if (!is_array($oldItems))
+            $oldItems = [];
+
+        $todayStr = date('Y-m-d');
+        $requestedStatus = trim($data['status'] ?? $oldStatus);
+        if ($oldStatus === 'returned') {
+            $nextStatus = 'returned';
+        } elseif ($startDate > $todayStr && $oldStatus === 'reserved') {
+            $nextStatus = 'reserved';
+        } elseif (in_array($requestedStatus, ['reserved', 'active', 'overdue'], true)) {
+            $nextStatus = $requestedStatus;
+        } else {
+            $nextStatus = $oldStatus;
+        }
+
+        $wasConsumingStock = in_array($oldStatus, ['active', 'overdue'], true);
+        $willConsumeStock = in_array($nextStatus, ['active', 'overdue'], true);
+
+        // 1. Se estava consumindo estoque físico, devolve temporariamente os itens antigos para recalcular
+        if ($wasConsumingStock && $oldStatus !== 'returned') {
+            foreach ($oldItems as $oldIt) {
+                $oldEqId = $oldIt['equipmentId'] ?? $oldIt['id'] ?? '';
+                $oldQty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                if (empty($oldEqId))
+                    continue;
+                $stmtEqOld = $db->prepare("SELECT available_qty, total_qty FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtEqOld->execute([$oldEqId]);
+                $eqOld = $stmtEqOld->fetch();
+                if ($eqOld) {
+                    $restored = min((int) $eqOld['total_qty'], (int) $eqOld['available_qty'] + $oldQty);
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = 'available' WHERE id = ?")->execute([$restored, $oldEqId]);
+                }
+            }
+        }
+
+        // 2. Valida e aplica os novos itens
+        $subtotal = 0;
+        $validatedItems = [];
+        if ($oldStatus === 'returned') {
+            // Contratos já devolvidos mantêm o snapshot dos equipamentos originais (permite corrigir cliente/datas/valores)
+            foreach ($oldItems as $oldIt) {
+                $qty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                $rate = (float) ($oldIt['dailyRate'] ?? 0);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+                $validatedItems[] = array_merge($oldIt, ['quantity' => $qty, 'dailyRate' => $rate, 'itemTotal' => $itemTotal]);
+            }
+        } else {
+            foreach ($items as $it) {
+                $eqId = $it['equipmentId'] ?? $it['id'] ?? '';
+                $qty = max(1, (int) ($it['quantity'] ?? 1));
+
+                $stmtCheck = $db->prepare("SELECT * FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtCheck->execute([$eqId]);
+                $eq = $stmtCheck->fetch();
+                if (!$eq) {
+                    throw new Exception("Equipamento não encontrado: " . ($it['name'] ?? $eqId));
+                }
+
+                if ($willConsumeStock && (int) $eq['available_qty'] < $qty) {
+                    throw new Exception("Estoque insuficiente de '{$eq['name']}'. Disponível: {$eq['available_qty']} un, Solicitado: {$qty} un.");
+                }
+                if (!$willConsumeStock && (int) $eq['total_qty'] < $qty) {
+                    throw new Exception("O acervo total possui apenas {$eq['total_qty']} unidade(s) de '{$eq['name']}'.");
+                }
+
+                $rate = (float) ($it['dailyRate'] ?? $eq['daily_rate']);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+
+                if ($willConsumeStock) {
+                    $newAvail = max(0, (int) $eq['available_qty'] - $qty);
+                    $newEqStatus = $newAvail === 0 ? 'rented' : 'available';
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = ? WHERE id = ?")->execute([$newAvail, $newEqStatus, $eqId]);
+                }
+
+                $validatedItems[] = [
+                    'equipmentId' => $eqId,
+                    'name' => $eq['name'],
+                    'category' => $eq['category'],
+                    'serialNumber' => $eq['serial_number'] ?? '',
+                    'quantity' => $qty,
+                    'dailyRate' => $rate,
+                    'rateUnit' => $eq['rate_unit'] ?? 'diária',
+                    'itemTotal' => $itemTotal
+                ];
+            }
+        }
+
+        $discount = max(0, (float) ($data['discount'] ?? 0));
+        $totalAmount = max(0, $subtotal - $discount);
+        $paymentMethod = trim($data['paymentMethod'] ?? ($oldRental['payment_method'] ?? 'PIX'));
+        $paymentStatus = trim($data['paymentStatus'] ?? ($oldRental['payment_status'] ?? 'Pendente'));
+        $notes = trim($data['notes'] ?? '');
+
+        $paidAmount = max(0, (float) ($data['paidAmount'] ?? 0));
+        if ($paymentStatus === 'Pago' && $paidAmount <= 0) {
+            $paidAmount = $totalAmount;
+        }
+        $remainingAmount = ($paymentStatus === 'Pago') ? 0 : max(0, $totalAmount - $paidAmount);
+        $remainingDueTerms = trim($data['remainingDueTerms'] ?? ($oldRental['remaining_due_terms'] ?? ''));
+        $remainingDueDate = !empty($data['remainingDueDate']) ? trim($data['remainingDueDate']) : null;
+        $securityDeposit = max(0, (float) ($data['securityDeposit'] ?? 0));
+
+        $code = $oldRental['code'];
+        $paymentReceiptUrl = $oldRental['payment_receipt_url'] ?? null;
+        $paymentReceiptBackup = $oldRental['payment_receipt_backup'] ?? null;
+        $paymentReceiptInput = $data['paymentReceiptUrl'] ?? '';
+        if (!empty($paymentReceiptInput) && strpos($paymentReceiptInput, 'data:') === 0) {
+            $receiptInfo = processPaymentReceipt($paymentReceiptInput, $code);
+            $paymentReceiptUrl = $receiptInfo['url'] ?? $paymentReceiptUrl;
+            $paymentReceiptBackup = $receiptInfo['backup'] ?? $paymentReceiptBackup;
+        } elseif ($paymentReceiptInput === '') {
+            $paymentReceiptUrl = null;
+            $paymentReceiptBackup = null;
+        }
+
+        $authorizerName = !empty($oldRental['created_by']) ? $oldRental['created_by'] : ($user['name'] ?? 'Gestão MegaFilmes');
+        $rawAmount = (float) $totalAmount;
+        $amtStr = ($rawAmount == (int) $rawAmount) ? (string) ((int) $rawAmount) : number_format($rawAmount, 2, '.', '');
+        $authSignature = calculateSystemicHash($code . '-' . $amtStr . '-' . $startDate . '-' . $authorizerName);
+
+        $stmtUp = $db->prepare("
+            UPDATE rentals SET
+                client_name = ?, client_document = ?, client_phone = ?, client_email = ?, client_address = ?,
+                start_date = ?, start_time = ?, end_date = ?, end_time = ?, total_days = ?,
+                subtotal = ?, discount = ?, total_amount = ?,
+                payment_method = ?, payment_status = ?, status = ?, notes = ?,
+                items_json = ?, paid_amount = ?, remaining_amount = ?, remaining_due_terms = ?, remaining_due_date = ?,
+                security_deposit = ?, auth_signature = ?, payment_receipt_url = ?, payment_receipt_backup = ?,
+                updated_at = NOW()
+            WHERE id = ?
+        ");
+        $stmtUp->execute([
+            $clientName,
+            $clientDocument,
+            $clientPhone,
+            $clientEmail,
+            $clientAddress,
+            $startDate,
+            $startTime,
+            $endDate,
+            $endTime,
+            $diffDays,
+            $subtotal,
+            $discount,
+            $totalAmount,
+            $paymentMethod,
+            $paymentStatus,
+            $nextStatus,
+            $notes,
+            json_encode($validatedItems, JSON_UNESCAPED_UNICODE),
+            $paidAmount,
+            $remainingAmount,
+            $remainingDueTerms,
+            $remainingDueDate,
+            $securityDeposit,
+            $authSignature,
+            $paymentReceiptUrl,
+            $paymentReceiptBackup,
+            $rentalId
+        ]);
+
+        $db->commit();
+
+        logAudit('UPDATE_RENTAL', 'RENTALS', $rentalId, "Contrato/Reserva {$code} ({$clientName}) atualizado por {$user['name']}.", $user['id'], $user['name']);
+        bumpSyncVersion('update_rental');
+
+        jsonResponse([
+            'success' => true,
+            'rentalId' => $rentalId,
+            'code' => $code,
+            'status' => $nextStatus,
+            'authSignature' => $authSignature,
+            'totalAmount' => $totalAmount,
+            'items' => $validatedItems,
+            'message' => "Registro {$code} atualizado com sucesso!"
+        ]);
+    } catch (Exception $e) {
+        $db->rollBack();
+        jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
+    }
+}
 
 // ==============================================================================
 // 5.1 SALVAR VISTORIA & FOTOS DE EQUIPAMENTOS (POST action=save_inspection)
@@ -2767,6 +3288,241 @@ if ($method === 'POST' && $action === 'cancel_rental') {
     }
 }
 
+
+// ==============================================================================
+// 4.1 EDITAR / ATUALIZAR RESERVA, ORÇAMENTO OU LOCAÇÃO EXISTENTE (POST action=update_rental)
+// ==============================================================================
+if ($method === 'POST' && $action === 'update_rental') {
+    $rentalId = trim($data['rentalId'] ?? $data['id'] ?? '');
+    if (empty($rentalId)) {
+        jsonResponse(['success' => false, 'error' => 'ID do contrato/reserva não informado.'], 400);
+    }
+
+    $clientName = trim($data['clientName'] ?? '');
+    $clientDocument = trim($data['clientDocument'] ?? '');
+    $clientPhone = trim($data['clientPhone'] ?? '');
+    $clientEmail = trim($data['clientEmail'] ?? '');
+    $clientAddress = trim($data['clientAddress'] ?? '');
+
+    $startDate = trim($data['startDate'] ?? date('Y-m-d'));
+    $startTime = trim($data['startTime'] ?? '08:00');
+    $endDate = trim($data['endDate'] ?? date('Y-m-d'));
+    $endTime = trim($data['endTime'] ?? '18:00');
+    $items = is_array($data['items'] ?? null) ? $data['items'] : [];
+
+    if (empty($clientName)) {
+        jsonResponse(['success' => false, 'error' => 'O nome do cliente/locatário é obrigatório.'], 400);
+    }
+    $cleanDoc = preg_replace('/\D/', '', $clientDocument);
+    if (empty($cleanDoc) || (strlen($cleanDoc) !== 11 && strlen($cleanDoc) !== 14)) {
+        jsonResponse(['success' => false, 'error' => 'O CPF ou CNPJ do cliente é obrigatório (11 dígitos para CPF ou 14 para CNPJ).'], 400);
+    }
+    if (empty($items)) {
+        jsonResponse(['success' => false, 'error' => 'Selecione ao menos um equipamento para o contrato.'], 400);
+    }
+
+    $startTs = strtotime($startDate);
+    $endTs = strtotime($endDate);
+    $diffDays = max(1, (int) round(($endTs - $startTs) / 86400));
+
+    $db->beginTransaction();
+    try {
+        $stmtOld = $db->prepare("SELECT * FROM rentals WHERE id = ? FOR UPDATE");
+        $stmtOld->execute([$rentalId]);
+        $oldRental = $stmtOld->fetch();
+        if (!$oldRental) {
+            throw new Exception('Contrato ou reserva não encontrado.');
+        }
+
+        $oldStatus = $oldRental['status'] ?? 'reserved';
+        if ($oldStatus === 'cancelled') {
+            throw new Exception('Contratos cancelados não podem ser editados.');
+        }
+
+        $oldItems = !empty($oldRental['items_json']) ? json_decode($oldRental['items_json'], true) : [];
+        if (!is_array($oldItems))
+            $oldItems = [];
+
+        $todayStr = date('Y-m-d');
+        $requestedStatus = trim($data['status'] ?? $oldStatus);
+        if ($oldStatus === 'returned') {
+            $nextStatus = 'returned';
+        } elseif ($startDate > $todayStr && $oldStatus === 'reserved') {
+            $nextStatus = 'reserved';
+        } elseif (in_array($requestedStatus, ['reserved', 'active', 'overdue'], true)) {
+            $nextStatus = $requestedStatus;
+        } else {
+            $nextStatus = $oldStatus;
+        }
+
+        $wasConsumingStock = in_array($oldStatus, ['active', 'overdue'], true);
+        $willConsumeStock = in_array($nextStatus, ['active', 'overdue'], true);
+
+        // 1. Se estava consumindo estoque físico, devolve temporariamente os itens antigos para recalcular
+        if ($wasConsumingStock && $oldStatus !== 'returned') {
+            foreach ($oldItems as $oldIt) {
+                $oldEqId = $oldIt['equipmentId'] ?? $oldIt['id'] ?? '';
+                $oldQty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                if (empty($oldEqId))
+                    continue;
+                $stmtEqOld = $db->prepare("SELECT available_qty, total_qty FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtEqOld->execute([$oldEqId]);
+                $eqOld = $stmtEqOld->fetch();
+                if ($eqOld) {
+                    $restored = min((int) $eqOld['total_qty'], (int) $eqOld['available_qty'] + $oldQty);
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = 'available' WHERE id = ?")->execute([$restored, $oldEqId]);
+                }
+            }
+        }
+
+        // 2. Valida e aplica os novos itens
+        $subtotal = 0;
+        $validatedItems = [];
+        if ($oldStatus === 'returned') {
+            // Contratos já devolvidos mantêm o snapshot dos equipamentos originais (permite corrigir cliente/datas/valores)
+            foreach ($oldItems as $oldIt) {
+                $qty = max(1, (int) ($oldIt['quantity'] ?? 1));
+                $rate = (float) ($oldIt['dailyRate'] ?? 0);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+                $validatedItems[] = array_merge($oldIt, ['quantity' => $qty, 'dailyRate' => $rate, 'itemTotal' => $itemTotal]);
+            }
+        } else {
+            foreach ($items as $it) {
+                $eqId = $it['equipmentId'] ?? $it['id'] ?? '';
+                $qty = max(1, (int) ($it['quantity'] ?? 1));
+
+                $stmtCheck = $db->prepare("SELECT * FROM equipment WHERE id = ? FOR UPDATE");
+                $stmtCheck->execute([$eqId]);
+                $eq = $stmtCheck->fetch();
+                if (!$eq) {
+                    throw new Exception("Equipamento não encontrado: " . ($it['name'] ?? $eqId));
+                }
+
+                if ($willConsumeStock && (int) $eq['available_qty'] < $qty) {
+                    throw new Exception("Estoque insuficiente de '{$eq['name']}'. Disponível: {$eq['available_qty']} un, Solicitado: {$qty} un.");
+                }
+                if (!$willConsumeStock && (int) $eq['total_qty'] < $qty) {
+                    throw new Exception("O acervo total possui apenas {$eq['total_qty']} unidade(s) de '{$eq['name']}'.");
+                }
+
+                $rate = (float) ($it['dailyRate'] ?? $eq['daily_rate']);
+                $itemTotal = $rate * $qty * $diffDays;
+                $subtotal += $itemTotal;
+
+                if ($willConsumeStock) {
+                    $newAvail = max(0, (int) $eq['available_qty'] - $qty);
+                    $newEqStatus = $newAvail === 0 ? 'rented' : 'available';
+                    $db->prepare("UPDATE equipment SET available_qty = ?, status = ? WHERE id = ?")->execute([$newAvail, $newEqStatus, $eqId]);
+                }
+
+                $validatedItems[] = [
+                    'equipmentId' => $eqId,
+                    'name' => $eq['name'],
+                    'category' => $eq['category'],
+                    'serialNumber' => $eq['serial_number'] ?? '',
+                    'quantity' => $qty,
+                    'dailyRate' => $rate,
+                    'rateUnit' => $eq['rate_unit'] ?? 'diária',
+                    'itemTotal' => $itemTotal
+                ];
+            }
+        }
+
+        $discount = max(0, (float) ($data['discount'] ?? 0));
+        $totalAmount = max(0, $subtotal - $discount);
+        $paymentMethod = trim($data['paymentMethod'] ?? ($oldRental['payment_method'] ?? 'PIX'));
+        $paymentStatus = trim($data['paymentStatus'] ?? ($oldRental['payment_status'] ?? 'Pendente'));
+        $notes = trim($data['notes'] ?? '');
+
+        $paidAmount = max(0, (float) ($data['paidAmount'] ?? 0));
+        if ($paymentStatus === 'Pago' && $paidAmount <= 0) {
+            $paidAmount = $totalAmount;
+        }
+        $remainingAmount = ($paymentStatus === 'Pago') ? 0 : max(0, $totalAmount - $paidAmount);
+        $remainingDueTerms = trim($data['remainingDueTerms'] ?? ($oldRental['remaining_due_terms'] ?? ''));
+        $remainingDueDate = !empty($data['remainingDueDate']) ? trim($data['remainingDueDate']) : null;
+        $securityDeposit = max(0, (float) ($data['securityDeposit'] ?? 0));
+
+        $code = $oldRental['code'];
+        $paymentReceiptUrl = $oldRental['payment_receipt_url'] ?? null;
+        $paymentReceiptBackup = $oldRental['payment_receipt_backup'] ?? null;
+        $paymentReceiptInput = $data['paymentReceiptUrl'] ?? '';
+        if (!empty($paymentReceiptInput) && strpos($paymentReceiptInput, 'data:') === 0) {
+            $receiptInfo = processPaymentReceipt($paymentReceiptInput, $code);
+            $paymentReceiptUrl = $receiptInfo['url'] ?? $paymentReceiptUrl;
+            $paymentReceiptBackup = $receiptInfo['backup'] ?? $paymentReceiptBackup;
+        } elseif ($paymentReceiptInput === '') {
+            $paymentReceiptUrl = null;
+            $paymentReceiptBackup = null;
+        }
+
+        $authorizerName = !empty($oldRental['created_by']) ? $oldRental['created_by'] : ($user['name'] ?? 'Gestão MegaFilmes');
+        $rawAmount = (float) $totalAmount;
+        $amtStr = ($rawAmount == (int) $rawAmount) ? (string) ((int) $rawAmount) : number_format($rawAmount, 2, '.', '');
+        $authSignature = calculateSystemicHash($code . '-' . $amtStr . '-' . $startDate . '-' . $authorizerName);
+
+        $stmtUp = $db->prepare("
+            UPDATE rentals SET
+                client_name = ?, client_document = ?, client_phone = ?, client_email = ?, client_address = ?,
+                start_date = ?, start_time = ?, end_date = ?, end_time = ?, total_days = ?,
+                subtotal = ?, discount = ?, total_amount = ?,
+                payment_method = ?, payment_status = ?, status = ?, notes = ?,
+                items_json = ?, paid_amount = ?, remaining_amount = ?, remaining_due_terms = ?, remaining_due_date = ?,
+                security_deposit = ?, auth_signature = ?, payment_receipt_url = ?, payment_receipt_backup = ?,
+                updated_at = NOW()
+            WHERE id = ?
+        ");
+        $stmtUp->execute([
+            $clientName,
+            $clientDocument,
+            $clientPhone,
+            $clientEmail,
+            $clientAddress,
+            $startDate,
+            $startTime,
+            $endDate,
+            $endTime,
+            $diffDays,
+            $subtotal,
+            $discount,
+            $totalAmount,
+            $paymentMethod,
+            $paymentStatus,
+            $nextStatus,
+            $notes,
+            json_encode($validatedItems, JSON_UNESCAPED_UNICODE),
+            $paidAmount,
+            $remainingAmount,
+            $remainingDueTerms,
+            $remainingDueDate,
+            $securityDeposit,
+            $authSignature,
+            $paymentReceiptUrl,
+            $paymentReceiptBackup,
+            $rentalId
+        ]);
+
+        $db->commit();
+
+        logAudit('UPDATE_RENTAL', 'RENTALS', $rentalId, "Contrato/Reserva {$code} ({$clientName}) atualizado por {$user['name']}.", $user['id'], $user['name']);
+        bumpSyncVersion('update_rental');
+
+        jsonResponse([
+            'success' => true,
+            'rentalId' => $rentalId,
+            'code' => $code,
+            'status' => $nextStatus,
+            'authSignature' => $authSignature,
+            'totalAmount' => $totalAmount,
+            'items' => $validatedItems,
+            'message' => "Registro {$code} atualizado com sucesso!"
+        ]);
+    } catch (Exception $e) {
+        $db->rollBack();
+        jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
+    }
+}
 
 // ==============================================================================
 // 8. EXCLUIR REGISTRO DO HISTÓRICO DE LOCAÇÕES / RESERVAS (POST action=delete_rental ou DELETE)

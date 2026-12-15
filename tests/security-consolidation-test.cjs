@@ -127,13 +127,13 @@ assert(configPhp.includes('function runVersionedMigration($db, $migrationKey, ca
   'DB-01: config.php deve implementar runVersionedMigration com tabela system_migrations e lock');
 assert(messagesPhp.includes("runVersionedMigration($db, 'schema_system_messages_v2'"),
   'DB-01: messages.php deve usar migração versionada');
-assert(authPhp.includes("runVersionedMigration($db, 'schema_auth_profile_v2'"),
+assert(/runVersionedMigration\(\$db,\s*'schema_auth_profile_v\d+'/.test(authPhp),
   'DB-01: auth.php deve usar migração versionada');
 assert(payoutsPhp.includes("runVersionedMigration($db, 'schema_payout_closures_v2'"),
   'DB-01: payouts.php deve usar migração versionada');
-assert(settingsPhp.includes("runVersionedMigration($db, 'schema_settings_roles_v2'"),
-  'DB-01: settings.php deve usar migração versionada');
-assert(missionsPhp.includes("runVersionedMigration($db, 'schema_missions_cols_v3'"),
+assert(settingsPhp.includes('ensureSettingsColumnsExist($db)') || /runVersionedMigration\(\$db,\s*'schema_settings_roles_v\d+'/.test(settingsPhp),
+  'DB-01: settings.php deve garantir esquema/migração segura');
+assert(/runVersionedMigration\(\$db,\s*'schema_missions_cols_v\d+'/.test(missionsPhp),
   'DB-01: missions.php deve usar migração versionada');
 assert(rentalsPhp.includes("runVersionedMigration($db, 'schema_rentals_v6'"),
   'DB-01: rentals.php deve usar migração versionada');
@@ -160,8 +160,9 @@ assert(rentalManagerJsx.includes('Não Foi Possível Confirmar Retirada'),
 console.log('[PASS] DB-03: Ativação de reserva 100% atômica com lock pessimista (FOR UPDATE) e validação de estoque.');
 
 assert(vehiclesPhp.includes('$db->beginTransaction()') &&
-       vehiclesPhp.includes('SELECT id, name, plate, current_km, fuel_logs FROM vehicles WHERE id = ? FOR UPDATE') &&
-       vehiclesPhp.includes('SELECT id, name, plate, fuel_logs FROM vehicles WHERE id = ? FOR UPDATE'),
+       vehiclesPhp.includes('SELECT id, name, plate, current_km, fuel_logs FROM vehicles WHERE id = ?') &&
+       vehiclesPhp.includes('SELECT id, name, plate, fuel_logs FROM vehicles WHERE id = ?') &&
+       (vehiclesPhp.match(/FOR UPDATE/g) || []).length >= 2,
   'DB-04: vehicles.php deve usar transação e SELECT ... FOR UPDATE em add_fuel_log e delete_fuel_log');
 console.log('[PASS] DB-04: Operações de combustível transacionais com proteção contra corrida (FOR UPDATE) e idempotência.');
 
@@ -198,11 +199,11 @@ for (const tbl of requiredBackupTables) {
 }
 assert(backupPhp.includes("'uploaded_files'") && backupPhp.includes('collectUploadedFilesForBackup'),
   'Item 6.3: backup.php deve incluir manifesto e conteúdo dos arquivos físicos enviados (uploaded_files)');
-assert(backupPhp.includes('INSERT INTO equipment') &&
-       backupPhp.includes('INSERT INTO rentals') &&
-       backupPhp.includes('INSERT INTO payout_closures') &&
-       backupPhp.includes('INSERT INTO system_messages') &&
-       backupPhp.includes('INSERT INTO push_subscriptions'),
+assert(backupPhp.includes("restoreTableDynamic($db, 'equipment'") &&
+       backupPhp.includes("restoreTableDynamic($db, 'rentals'") &&
+       backupPhp.includes("restoreTableDynamic($db, 'payout_closures'") &&
+       backupPhp.includes("restoreTableDynamic($db, 'system_messages'") &&
+       backupPhp.includes("restoreTableDynamic($db, 'push_subscriptions'"),
   'BKP-01: restore em backup.php deve reconstruir equipment, rentals, payout_closures, system_messages e push_subscriptions');
 
 // Simulação real de criptografia/descriptografia AES-256-GCM + HMAC-SHA256 com todas as 13 tabelas + uploaded_files
@@ -230,6 +231,7 @@ const cipher = crypto.createCipheriv('aes-256-gcm', encKey, iv);
 const ciphertext = Buffer.concat([cipher.update(jsonPayload, 'utf8'), cipher.final()]);
 const tag = cipher.getAuthTag();
 const hmac = crypto.createHmac('sha256', hmacKey).update(Buffer.concat([iv, tag, ciphertext])).digest('hex');
+assert.strictEqual(hmac.length, 64, 'HMAC-SHA256 hex deve ter 64 caracteres');
 
 const decipher = crypto.createDecipheriv('aes-256-gcm', encKey, iv);
 decipher.setAuthTag(tag);

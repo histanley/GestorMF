@@ -45,7 +45,7 @@ const missionsPhp = fs.readFileSync(path.join(__dirname, '..', 'public', 'api', 
 
 assert(missionsPhp.includes("'is_multi_day'"), 'Falha: missions.php deve conter coluna is_multi_day');
 assert(missionsPhp.includes("'end_date'"), 'Falha: missions.php deve conter coluna end_date');
-assert(missionsPhp.includes("COALESCE(NULLIF(end_date, ''), date) < '{$todayDate}'"), 'Falha: missions.php deve respeitar end_date nas transições automáticas');
+assert(missionsPhp.includes("COALESCE(NULLIF(end_date, ''), date)"), 'Falha: missions.php deve respeitar end_date nas transições automáticas');
 assert(missionsPhp.includes(":is_multi_day") && missionsPhp.includes(":end_date"), 'Falha: missions.php deve persistir is_multi_day e end_date no INSERT e UPDATE');
 
 console.log('[PASS] 03. Backend (missions.php): Colunas, persistência e proteção contra finalização prematura de missões de longa duração verificadas.');

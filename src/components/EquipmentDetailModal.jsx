@@ -96,24 +96,14 @@ export default function EquipmentDetailModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isLightboxOpen]);
 
-  if (!equipment) return null;
-
-  const isFullyRented = equipment.availableQty <= 0;
-  const isPartiallyRented = equipment.availableQty < equipment.totalQty && equipment.availableQty > 0;
-  const rentedQty = Math.max(0, equipment.totalQty - equipment.availableQty);
-
-  // Percentual de disponibilidade para a barra visual
-  const availPercent = equipment.totalQty > 0
-    ? Math.round((equipment.availableQty / equipment.totalQty) * 100)
-    : 0;
-
   // Todas as locações que envolvem este item
   const allRentalsWithItem = useMemo(() => {
+    if (!equipment) return [];
     return (rentals || []).filter((r) => {
       const items = r.items || [];
       return items.some((it) => it.equipmentId === equipment.id || it.name === equipment.name);
     });
-  }, [rentals, equipment.id, equipment.name]);
+  }, [rentals, equipment]);
 
   // Locações ativas, agendadas/reservadas ou atrasadas
   const activeRentalsWithItem = useMemo(() => {
@@ -124,6 +114,17 @@ export default function EquipmentDetailModal({
   const pastRentalsWithItem = useMemo(() => {
     return allRentalsWithItem.filter((r) => r.status === 'returned');
   }, [allRentalsWithItem]);
+
+  if (!equipment) return null;
+
+  const isFullyRented = equipment.availableQty <= 0;
+  const isPartiallyRented = equipment.availableQty < equipment.totalQty && equipment.availableQty > 0;
+  const rentedQty = Math.max(0, equipment.totalQty - equipment.availableQty);
+
+  // Percentual de disponibilidade para a barra visual
+  const availPercent = equipment.totalQty > 0
+    ? Math.round((equipment.availableQty / equipment.totalQty) * 100)
+    : 0;
 
   const handleCopySerial = async () => {
     if (!equipment.serialNumber) return;

@@ -65,25 +65,25 @@ assert(
 );
 console.log('✅ 3. Detecção de localização unificada via GPS nativo em modais de configuração e mapa.');
 
-// 4. Validar sincronização de versão Android (v8.5.0, code 850)
+// 4. Validar sincronização de versão Android (v9.4.5, code 945)
 assert(
-  androidGradleContent.includes('versionCode 850') &&
-  androidGradleContent.includes('versionName "8.5.0"'),
-  'android/app/build.gradle deve estar configurado com versionCode 850 e versionName 8.5.0'
+  androidGradleContent.includes('versionCode 945') &&
+  androidGradleContent.includes('versionName "9.4.5"'),
+  'android/app/build.gradle deve estar configurado com versionCode 945 e versionName 9.4.5'
 );
-console.log('✅ 4. Android build.gradle sincronizado com versão 8.5.0 (versionCode 850).');
+console.log('✅ 4. Android build.gradle sincronizado com versão 9.4.5 (versionCode 945).');
 
-// 5. Validar sincronização de versão iOS (MARKETING_VERSION 8.5.0, CURRENT_PROJECT_VERSION 850)
+// 5. Validar sincronização de versão iOS (MARKETING_VERSION 9.4.5, CURRENT_PROJECT_VERSION 945)
 assert(
-  iosPbxprojContent.includes('CURRENT_PROJECT_VERSION = 850;') &&
-  iosPbxprojContent.includes('MARKETING_VERSION = 8.5.0;'),
-  'project.pbxproj deve estar configurado com CURRENT_PROJECT_VERSION = 850 e MARKETING_VERSION = 8.5.0'
+  iosPbxprojContent.includes('CURRENT_PROJECT_VERSION = 945;') &&
+  iosPbxprojContent.includes('MARKETING_VERSION = 9.4.5;'),
+  'project.pbxproj deve estar configurado com CURRENT_PROJECT_VERSION = 945 e MARKETING_VERSION = 9.4.5'
 );
-console.log('✅ 5. iOS project.pbxproj sincronizado com versão 8.5.0 (build 850).');
+console.log('✅ 5. iOS project.pbxproj sincronizado com versão 9.4.5 (build 945).');
 
 // 6. Validar alinhamento com package.json e version.js
-assert.strictEqual(packageJson.version, '8.5.0', 'package.json deve ser 8.5.0');
-assert(versionJsContent.includes("'8.5.0'"), 'version.js deve apontar para 8.5.0');
-console.log('✅ 6. Versão web, pacote e apps nativos 100% alinhados em v8.5.0.');
+assert.strictEqual(packageJson.version, '9.4.5', 'package.json deve ser 9.4.5');
+assert(versionJsContent.includes("'9.4.5'"), 'version.js deve apontar para 9.4.5');
+console.log('✅ 6. Versão web, pacote e apps nativos 100% alinhados em v9.4.5.');
 
 console.log('\n🎉 TODOS OS TESTES DE GPS, NOTIFICAÇÕES E VERSIONAMENTO PASSARAM COM SUCESSO!\n');

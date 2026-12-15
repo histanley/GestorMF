@@ -6,9 +6,11 @@ console.log('--- TEST: Post-Production Table "No Prazo" No-Wrap & Zero Scrollbar
 
 const adminCenterPath = path.join(__dirname, '../src/components/AdminCenter.jsx');
 const appCssPath = path.join(__dirname, '../src/App.css');
+const execCssPath = path.join(__dirname, '../src/components/AdminExecutiveHub.css');
 
 const adminCode = fs.readFileSync(adminCenterPath, 'utf8');
 const cssCode = fs.readFileSync(appCssPath, 'utf8');
+const execCssCode = fs.readFileSync(execCssPath, 'utf8');
 
 // 1. ac-deadline-chip must have white-space: nowrap !important;
 assert(
@@ -18,16 +20,16 @@ assert(
 );
 console.log('✓ 1. ac-deadline-chip enforces white-space: nowrap (No Prazo stays on a single line)');
 
-// 2. ac-pp-deadline-cell and datetime must prevent wrapping
+// 2. ac-list-deadline-stack prevents wrapping in AdminCenter table
 assert(
-  cssCode.includes('.ac-pp-deadline-cell') && cssCode.includes('.ac-pp-deadline-datetime'),
-  'App.css must define .ac-pp-deadline-cell and .ac-pp-deadline-datetime'
+  execCssCode.includes('.ac-list-deadline-stack') && execCssCode.includes('white-space: nowrap;'),
+  'AdminExecutiveHub.css must define .ac-list-deadline-stack with white-space: nowrap'
 );
 assert(
-  adminCode.includes('className="ac-pp-deadline-cell"'),
-  'AdminCenter.jsx must use ac-pp-deadline-cell'
+  adminCode.includes('className="ac-list-deadline-stack"'),
+  'AdminCenter.jsx must use ac-list-deadline-stack'
 );
-console.log('✓ 2. Deadline cell and datetime container prevent unwanted wrapping');
+console.log('✓ 2. Deadline stack container prevents unwanted wrapping');
 
 // 3. ac-pp-table must not have min-width: 960px forcing horizontal scrollbars
 assert(
@@ -37,10 +39,10 @@ assert(
 );
 console.log('✓ 3. ac-pp-table uses min-width: 0 !important to fit container without horizontal scrollbar');
 
-// 4. Server path column handles long paths with ellipsis and max-width
+// 4. Server path column handles long paths with ellipsis
 assert(
-  cssCode.includes('.ac-pp-table .aphl-server-box') && cssCode.includes('.ac-pp-table .aphl-server-code'),
-  'App.css must constrain aphl-server-box and aphl-server-code inside ac-pp-table'
+  execCssCode.includes('.ac-list-server-path') && execCssCode.includes('text-overflow: ellipsis;'),
+  'AdminExecutiveHub.css must truncate .ac-list-server-path with ellipsis'
 );
 console.log('✓ 4. Server path column truncates long paths with ellipsis to preserve table width');
 

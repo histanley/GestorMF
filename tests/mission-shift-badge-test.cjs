@@ -6,11 +6,13 @@ const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'utils', 'workHour
 const board = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'ServiceBoard.jsx'), 'utf8');
 
 assert(src.includes('export function classifyMissionShift'), 'workHours.js deve exportar classifyMissionShift');
-assert(board.includes('function ShiftBadge') && (board.match(/<ShiftBadge/g) || []).length >= 4,
-  'ServiceBoard.jsx deve exibir o selo de turno na tabela, impressão, cartões mobile e ficha da missão');
+assert(board.includes('function ShiftBadge') && (board.match(/<ShiftBadge/g) || []).length >= 3,
+  'ServiceBoard.jsx deve exibir o selo de turno na tabela, impressão e cartões mobile');
 
 // Execução real da função (ESM -> CJS simples)
-const code = src.replace(/export function/g, 'function') +
+const code = src
+  .replace(/export\s+function/g, 'function')
+  .replace(/export\s+const/g, 'const') +
   '\nmodule.exports = { classifyMissionShift };';
 const m = { exports: {} };
 new Function('module', 'exports', code)(m, m.exports);

@@ -33,7 +33,7 @@ const detailModalContent = fs.readFileSync(path.resolve(__dirname, '../src/compo
 assert.ok(detailModalContent.includes('megc-custom-notes'), 'MissionDetailModal.jsx deve exibir classe megc-custom-notes');
 
 const serviceBoardContent = fs.readFileSync(path.resolve(__dirname, '../src/components/ServiceBoard.jsx'), 'utf8');
-assert.ok(serviceBoardContent.includes('megc-custom-notes'), 'ServiceBoard.jsx deve exibir classe megc-custom-notes na ficha da missão');
+assert.ok(serviceBoardContent.includes('<MissionDetailModal'), 'ServiceBoard.jsx deve renderizar MissionDetailModal com os detalhes completos da missão');
 console.log('[OK] Fichas de detalhes exibem itens e observações manuais por integrante');
 
 // 4. Testar gerador de texto do WhatsApp com equipamentos e itens manuais

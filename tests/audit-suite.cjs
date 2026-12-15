@@ -56,8 +56,8 @@ assert(
 // ------------------------------------------------------------------------------
 const backupCode = fs.readFileSync(path.join(__dirname, '..', 'public', 'api', 'backup.php'), 'utf8');
 assert(
-  backupCode.includes("INSERT INTO users (id, name, email, password_hash, role, title, department, phone, avatar, created_at)") &&
-  backupCode.includes("'users'         => $db->query(\"SELECT id, name, email, password_hash"),
+  backupCode.includes("INSERT INTO users (id, name, email, password_hash, role, title, department, phone, avatar, pix_key, created_at)") &&
+  backupCode.includes("'users'                => safeFetchAllTable($db, \"SELECT id, name, email, password_hash"),
   'P0-03: Restauração completa de contas de acesso (tabela users com password_hash) no backup'
 );
 

@@ -134,17 +134,17 @@ assert(postProdCode.includes('export function formatDeliveryDateTimeBR'),
   'postProduction.js deve exportar formatDeliveryDateTimeBR para exibir dia e hora da entrega');
 assert(postProdCode.includes("lastDecision.type === 'REOPENED'") && postProdCode.includes('return false;'),
   'isMissionApprovedOrFinished deve retornar false quando o último evento de decisão for REOPENED');
-assert(serviceBoardCode.includes('Reabrir Missão &amp; Pós-Produção') && serviceBoardCode.includes('Reabrir Pós-Produção'),
+assert(serviceBoardCode.includes('Rejeitar e Reabrir') && serviceBoardCode.includes('Reabrir Pós-Produção'),
   'ServiceBoard.jsx deve exibir botão para o Administrador reabrir missões finalizadas e as entregas da pós-produção');
-assert(serviceBoardCode.includes('Entregue em:') && serviceBoardCode.includes('formatDeliveryDateTimeBR'),
+assert(serviceBoardCode.includes('Entregue:') && serviceBoardCode.includes('formatDeliveryDateTimeBR'),
   'ServiceBoard.jsx deve exibir dia e hora de quando cada editor entregou o material');
-assert(adminCenterCode.includes('Reabrir Missão &amp; Pós-Produção') && adminCenterCode.includes('formatDeliveryDateTimeBR'),
+assert(adminCenterCode.includes('Reabrir esta missão finalizada') && adminCenterCode.includes('formatDeliveryDateTimeBR'),
   'AdminCenter.jsx deve permitir reabrir missões do Histórico Finalizado e exibir dia e hora da entrega de cada editor');
 assert(adminCenterCode.includes('ac-pp-history-list-wrap') && adminCenterCode.includes('Aprovação da Diretoria (Dia e Hora)'),
   'AdminCenter.jsx deve exibir o Histórico Finalizado em lista detalhada com dia e hora da aprovação da diretoria');
-assert(missionsPhpCode.includes("in_array(\$hType, ['COMPLETED', 'PARTIAL_COMPLETED', 'CONCLUDED'], true)"),
+assert(missionsPhpCode.includes("in_array($hType, ['COMPLETED', 'PARTIAL_COMPLETED', 'CONCLUDED'], true)"),
   'missions.php só deve recuperar entregas do histórico a partir de eventos reais de conclusão (COMPLETED/PARTIAL_COMPLETED/CONCLUDED)');
-assert(missionsPhpCode.includes("stripos(\$noteStr, 'Editor responsável:') !== false"),
+assert(missionsPhpCode.includes("stripos($noteStr, 'Editor responsável:') !== false"),
   'missions.php deve higienizar automaticamente falsos positivos antigos gerados por eventos ASSIGNED no editors_delivery');
 
 console.log('✅ TESTES DA CENTRAL DO ADMINISTRADOR (APROVAÇÃO DE PÓS-PRODUÇÃO E REABERTURA) PASSARAM COM 100% DE SUCESSO!');

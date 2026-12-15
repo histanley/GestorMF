@@ -24,7 +24,7 @@ assert.strictEqual(
 );
 
 assert.strictEqual(
-  rankingJsx.includes('className="rmc-score-lbl">XP</span>'),
+  rankingJsx.includes("className=\"rmc-score-lbl\">{isMpUnified ? 'XP CMYK' : 'XP'}</span>"),
   true,
   'Deve conter o rótulo XP conciso e limpo'
 );
@@ -36,7 +36,7 @@ assert.strictEqual(
 );
 
 assert.strictEqual(
-  rankingJsx.includes('<span>Raio-X</span>'),
+  rankingJsx.includes("<span>{isMpUnified ? 'Extrato CMYK' : 'Raio-X'}</span>"),
   true,
   'Deve conter o texto Raio-X dentro do botão'
 );

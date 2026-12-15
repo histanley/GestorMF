@@ -248,6 +248,12 @@ export default function AdminCenter({
     });
   }, [missions, members]);
 
+  // Filtros internos
+  const [approvalsSubView, setApprovalsSubView] = useState('pending');
+  const [ppSubView, setPpSubView] = useState('pending');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isProcessingId, setIsProcessingId] = useState(null);
+
   // Sub-aba inicial: abre em "Resumo Geral" ('overview') por padrão, exceto quando direcionado por notificação/atalho
   const [adminTab, setAdminTab] = useState(() => {
     if (initialSubTab) return initialSubTab;
@@ -265,12 +271,6 @@ export default function AdminCenter({
       }
     }
   }, [initialSubTab, onConsumeInitialSubTab]);
-
-  // Filtros internos
-  const [approvalsSubView, setApprovalsSubView] = useState('pending');
-  const [ppSubView, setPpSubView] = useState('pending');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isProcessingId, setIsProcessingId] = useState(null);
 
   // Modo de visualização de Pós-Produção: 'kanban' (padrão) | 'cards' | 'list'
   const [ppViewMode, setPpViewMode] = useState(() => {

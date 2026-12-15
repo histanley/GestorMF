@@ -59,38 +59,34 @@ assert(
   'AdminCenter must define handleGoToField'
 );
 
-// Check rendered KPI cards in the header with full words (no abbreviations)
+// Check rendered Executive Hub KPI cards with full words (no abbreviations)
 assert(
   adminCenterContent.includes('Aprovações Pendentes</span>'),
   'Card 1 Aprovações Pendentes must be rendered in full'
 );
 assert(
-  adminCenterContent.includes('Prazos de Edição</span>'),
-  'Card 2 Prazos de Edição must be rendered in full'
+  adminCenterContent.includes('Prazos de Pós-Produção</span>'),
+  'Card 2 Prazos de Pós-Produção must be rendered in full'
 );
 assert(
   adminCenterContent.includes('Aluguéis &amp; Devoluções</span>'),
   'Card 3 Aluguéis & Devoluções must be rendered in full'
 );
 assert(
-  adminCenterContent.includes('Frota &amp; Combustível</span>'),
-  'Card 4 Frota & Combustível must be rendered in full'
+  adminCenterContent.includes('Missões &amp; Frota</span>'),
+  'Card 4 Missões & Frota must be rendered in full'
 );
 assert(
-  adminCenterContent.includes('Fechamento do Mês</span>'),
-  'Card 5 Fechamento do Mês must be rendered in full'
-);
-assert(
-  adminCenterContent.includes('Missões em Campo</span>'),
-  'Card 6 Missões em Campo must be rendered in full'
+  adminCenterContent.includes('Comercial Mega Print</span>') && adminCenterContent.includes('Comercial MegaFilmes</span>'),
+  'Commercial cards Mega Print & MegaFilmes must be rendered in full'
 );
 assert(
   adminCenterContent.includes('Pós-Produção •') && adminCenterContent.includes('Horas Extras'),
   'Subtitles must not abbreviate Pós-Produção or Horas Extras'
 );
 assert(
-  adminCenterContent.includes('ach-kpi-head') && adminCenterContent.includes('ach-kpi-mid-row'),
-  'Cards must place badges in ach-kpi-mid-row in the middle of each card'
+  adminCenterContent.includes('ac-exec-card-head') && adminCenterContent.includes('ac-exec-card-main'),
+  'Cards must render ac-exec-card-head and ac-exec-card-main'
 );
 
 console.log('✓ AdminCenter.jsx tests passed: all 6 attention & decision cards implemented with live handlers');
@@ -113,28 +109,28 @@ assert(
 
 console.log('✓ App.jsx tests passed: props passed seamlessly to AdminCenter');
 
-// 3. Verify App.css has styles for interactive KPI cards and status tags
-const cssContent = fs.readFileSync(path.join(__dirname, '../src/App.css'), 'utf-8');
+// 3. Verify AdminExecutiveHub.css has styles for interactive KPI cards and status pills
+const execCssContent = fs.readFileSync(path.join(__dirname, '../src/components/AdminExecutiveHub.css'), 'utf-8');
 
 assert(
-  cssContent.includes('.ach-kpi-card {') && cssContent.includes('cursor: pointer;'),
-  'App.css must define cursor: pointer for .ach-kpi-card'
+  execCssContent.includes('.ac-exec-card {') && execCssContent.includes('cursor: pointer;'),
+  'AdminExecutiveHub.css must define cursor: pointer for .ac-exec-card'
 );
 assert(
-  cssContent.includes('.ach-kpi-card:hover {'),
-  'App.css must define hover state for .ach-kpi-card'
+  execCssContent.includes('.ac-exec-card:hover {'),
+  'AdminExecutiveHub.css must define hover state for .ac-exec-card'
 );
 assert(
-  cssContent.includes('.ach-kpi-card.kpi-danger-pulse {'),
-  'App.css must define kpi-danger-pulse for urgent attention cards'
+  execCssContent.includes('.ac-exec-card.accent-rose') || execCssContent.includes('.ac-exec-card-pill.is-danger'),
+  'AdminExecutiveHub.css must define danger accent/pill styles for urgent attention cards'
 );
 assert(
-  cssContent.includes('.ach-kpi-tag {'),
-  'App.css must define .ach-kpi-tag for contextual badges'
+  execCssContent.includes('.ac-exec-card-pill {'),
+  'AdminExecutiveHub.css must define .ac-exec-card-pill for contextual badges'
 );
 assert(
-  cssContent.includes('.ach-kpi-tag.tag-danger'),
-  'App.css must define .ach-kpi-tag.tag-danger'
+  execCssContent.includes('.ac-exec-card-pill.is-danger'),
+  'AdminExecutiveHub.css must define .ac-exec-card-pill.is-danger'
 );
 
 console.log('✓ App.css tests passed: rich styles, hover effects, and urgency badges confirmed');

@@ -74,8 +74,6 @@ export default function MegaPrintServiceOrderModal({
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const sheetRef = useRef(null);
 
-  if (!sale) return null;
-
   const isMegaFilmes =
     company === 'megafilmes' ||
     String(sale?.company || '').toLowerCase() === 'megafilmes' ||
@@ -112,13 +110,14 @@ export default function MegaPrintServiceOrderModal({
   const brandTitle = companyInfo.brandTitle;
   const brandShort = companyInfo.brandShort;
 
-  const authorizerName = currentUser?.name || sale.seller_name || linkedQuote?.seller_name || (isMegaFilmes ? 'Diretoria MegaFilmes' : 'Gestão Mega Print');
+  const authorizerName = currentUser?.name || sale?.seller_name || linkedQuote?.seller_name || (isMegaFilmes ? 'Diretoria MegaFilmes' : 'Gestão Mega Print');
   const authorizerRole =
     rawRole === 'ADMIN'
       ? 'Direção Comercial & Produção'
       : 'Coordenação Operacional & Vendas';
 
   const parsedItems = useMemo(() => {
+    if (!sale) return [];
     if (Array.isArray(sale.items) && sale.items.length > 0) return sale.items;
     if (typeof sale.items_json === 'string') {
       try {
@@ -141,6 +140,7 @@ export default function MegaPrintServiceOrderModal({
   }, [parsedItems]);
 
   const osHash = useMemo(() => {
+    if (!sale) return 'OS-AUTH-00000000';
     const totalNum = Number(sale.total) || 0;
     const str = `OS-${sale.code || 'MP'}-${totalNum.toFixed(2)}-${sale.sale_date || ''}-${authorizerName}`;
     let hash = 0;
@@ -158,6 +158,7 @@ export default function MegaPrintServiceOrderModal({
   }, [sale]);
 
   useEffect(() => {
+    if (!sale) return;
     const verifyUrl = `https://gestormf.shop/validar.php?code=${encodeURIComponent(
       sale.code || 'OS'
     )}&type=service_order&auth=${encodeURIComponent(osHash)}`;
@@ -174,7 +175,7 @@ export default function MegaPrintServiceOrderModal({
       .catch(() => { });
   }, [sale, osHash]);
 
-  const currentStage = sale.production_status || 'Aguardando Arte';
+  const currentStage = sale?.production_status || 'Aguardando Arte';
   const currentStageIdx = Math.max(0, OS_STAGES.indexOf(currentStage));
   const displayStage = isMegaFilmes
     ? (MF_STAGE_LABELS[currentStage] || currentStage)
@@ -221,6 +222,8 @@ export default function MegaPrintServiceOrderModal({
     osHash,
     parsedItems,
   ]);
+
+  if (!sale) return null;
 
   const rawPriority = String(sale.production_priority || 'normal').toLowerCase();
   const priorityMeta =

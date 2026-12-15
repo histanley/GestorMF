@@ -15,13 +15,13 @@ const settingsPhp = fs.readFileSync(path.join(__dirname, '..', 'public', 'api', 
 assert(settingsPhp.includes('$rolesJson = json_encode($cleanRoles, JSON_UNESCAPED_UNICODE)'), 
   'Falha: settings.php deve sanitizar e converter $cleanRoles em JSON');
 
-assert(settingsPhp.includes("':roles'     => $effectiveRoles"),
+assert(/':roles'\s*=>\s*\$effectiveRoles/.test(settingsPhp),
   'Falha: settings.php deve enviar o parâmetro :roles efetivo com as novas funções ou preservando as existentes');
 
 assert(settingsPhp.includes('roles = VALUES(roles)'),
   'Falha: settings.php deve atualizar a coluna roles atomicamente com VALUES(roles)');
 
-assert(settingsPhp.includes("SHOW COLUMNS FROM settings LIKE 'roles'"),
+assert(settingsPhp.includes('SHOW COLUMNS FROM settings') && settingsPhp.includes("'roles'"),
   'Falha: settings.php deve ter auto-recuperação da coluna roles na tabela settings');
 
 console.log('[PASS] 01. Backend (settings.php): Sanitização JSON, auto-recuperação de coluna e UPDATE condicional de roles verificados.');
