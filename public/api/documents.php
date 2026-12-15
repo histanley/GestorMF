@@ -192,38 +192,66 @@ function resolveServiceOrderVerificationMeta($db, $sale, $linkedQuote = null, $a
 }
 
 /**
- * Resolve o autorizador e o selo criptográfico (AUTH-MP-XXXXXXXX) de um Orçamento / Proposta Comercial.
+ * Resolve o autorizador e o selo criptográfico (AUTH-MF-XXXXXXXX ou AUTH-MP-XXXXXXXX) de um Orçamento / Proposta Comercial.
  */
 function resolveQuoteVerificationMeta($db, $quote, $authParam = '') {
     $quoteCode = trim((string) ($quote['code'] ?? 'MP'));
     $totalFixed = number_format((float) ($quote['total'] ?? 0), 2, '.', '');
     $issueDate = trim((string) ($quote['issue_date'] ?? ''));
     $cleanAuth = strtoupper(trim((string) $authParam));
+    $isMfQuote = strtolower(trim((string) ($quote['company'] ?? ''))) === 'megafilmes'
+        || stripos($quoteCode, 'MF-') === 0;
     $defaultAuthorizer = trim((string) ($quote['seller_name'] ?? '')) ?: 'Rodrigo Guedes';
+    $preferredPrefix = $isMfQuote ? 'AUTH-MF-' : 'AUTH-MP-';
 
-    if ($cleanAuth !== '' && preg_match('/^AUTH-MP-[0-9A-F]{8}$/', $cleanAuth)) {
+    // 1. Verifica se há registro explícito em issued_documents para este orçamento
+    try {
+        ensureIssuedDocumentsTable($db);
+        $stIssued = $db->prepare("SELECT authorizer_name, authorizer_role, auth_signature FROM issued_documents WHERE UPPER(TRIM(code)) = UPPER(TRIM(?)) LIMIT 1");
+        $stIssued->execute([$quoteCode]);
+        $issRow = $stIssued->fetch();
+        if ($issRow && !empty($issRow['auth_signature'])) {
+            $storedSig = strtoupper(trim((string) $issRow['auth_signature']));
+            if ($cleanAuth === '' || $cleanAuth === $storedSig) {
+                return [
+                    'authorizer' => !empty($issRow['authorizer_name']) ? $issRow['authorizer_name'] : $defaultAuthorizer,
+                    'authorizer_role' => $issRow['authorizer_role'] ?? '',
+                    'auth_hash' => $storedSig,
+                ];
+            }
+        }
+    } catch (Exception $e) {
+    }
+
+    // 2. Reconciliação determinística com o selo impresso no QR Code (AUTH-MF-* ou AUTH-MP-*)
+    if ($cleanAuth !== '' && preg_match('/^AUTH-(MF|MP)-[0-9A-F]{8}$/', $cleanAuth)) {
         $candidates = collectSystemAuthorizerCandidates($db, [
             $quote['seller_name'] ?? '',
             'Rodrigo Guedes',
         ]);
         foreach ($candidates as $cand) {
-            $computed = calculateJs32BitHexHash("{$quoteCode}-{$totalFixed}-{$issueDate}-{$cand}", 'AUTH-MP-');
-            if ($computed === $cleanAuth) {
-                return [
-                    'authorizer' => $cand,
-                    'auth_hash' => $cleanAuth,
-                ];
+            foreach ([$preferredPrefix, 'AUTH-MP-', 'AUTH-MF-'] as $prefix) {
+                $computed = calculateJs32BitHexHash("{$quoteCode}-{$totalFixed}-{$issueDate}-{$cand}", $prefix);
+                if ($computed === $cleanAuth) {
+                    return [
+                        'authorizer' => $cand,
+                        'authorizer_role' => '',
+                        'auth_hash' => $cleanAuth,
+                    ];
+                }
             }
         }
         return [
             'authorizer' => $defaultAuthorizer,
+            'authorizer_role' => '',
             'auth_hash' => $cleanAuth,
         ];
     }
 
     return [
         'authorizer' => $defaultAuthorizer,
-        'auth_hash' => calculateJs32BitHexHash("{$quoteCode}-{$totalFixed}-{$issueDate}-{$defaultAuthorizer}", 'AUTH-MP-'),
+        'authorizer_role' => '',
+        'auth_hash' => calculateJs32BitHexHash("{$quoteCode}-{$totalFixed}-{$issueDate}-{$defaultAuthorizer}", $preferredPrefix),
     ];
 }
 
@@ -625,6 +653,77 @@ function resolveIssuedDocumentForVerification($db, $code, $authParam = '') {
         }
     } catch (Exception $e) {
         // Tabela megaprint_sales pode ainda não estar inicializada
+    }
+
+    // 5. Fallback inteligente: Orçamento / Proposta Comercial (megaprint_quotes: MF-*, MP-*)
+    try {
+        $stmtQuote = $db->prepare("
+            SELECT *
+            FROM megaprint_quotes
+            WHERE UPPER(TRIM(code)) = ?
+               OR UPPER(TRIM(id)) = ?
+            LIMIT 1
+        ");
+        $stmtQuote->execute([$cleanCode, $cleanCode]);
+        $quoteRow = $stmtQuote->fetch();
+
+        if ($quoteRow) {
+            $quoteCode = $quoteRow['code'] ?: $cleanCode;
+            $isMfQuote = strtolower(trim((string) ($quoteRow['company'] ?? ''))) === 'megafilmes'
+                || stripos($quoteCode, 'MF-') === 0;
+            $meta = resolveQuoteVerificationMeta($db, $quoteRow, $cleanAuth);
+
+            $rawItems = !empty($quoteRow['items_json']) ? json_decode($quoteRow['items_json'], true) : [];
+            $parsedItems = is_array($rawItems) ? $rawItems : [];
+
+            $summary = [
+                ['label' => 'Cliente / Contratante', 'value' => $quoteRow['client_name'] ?: 'Cliente Comercial'],
+                ['label' => 'Situação da Proposta', 'value' => $quoteRow['status'] ?: 'Pendente'],
+            ];
+            if (!empty($quoteRow['expiry_date'])) {
+                $summary[] = ['label' => 'Validade da Proposta', 'value' => 'Até ' . date('d/m/Y', strtotime($quoteRow['expiry_date']))];
+            }
+            if (!empty($quoteRow['delivery_deadline'])) {
+                $summary[] = ['label' => 'Prazo de Entrega', 'value' => $quoteRow['delivery_deadline']];
+            }
+            foreach (array_slice($parsedItems, 0, 10) as $idx => $it) {
+                $itName = trim((string) ($it['name'] ?? ($isMfQuote ? 'Serviço Audiovisual' : 'Produto Gráfico')));
+                $itQty = (int) ($it['quantity'] ?? 1);
+                $itFin = !empty($it['finishing']) ? (' • ' . $it['finishing']) : '';
+                $summary[] = [
+                    'label' => 'Item ' . ($idx + 1) . ': ' . $itName,
+                    'value' => $itQty . ' un.' . $itFin,
+                ];
+            }
+
+            $issueDateFormatted = !empty($quoteRow['issue_date'])
+                ? date('d/m/Y', strtotime($quoteRow['issue_date']))
+                : date('d/m/Y');
+
+            return [
+                'id' => 'quote-' . $quoteRow['id'],
+                'code' => $quoteCode,
+                'doc_type' => 'quote',
+                'brand' => $isMfQuote ? 'megafilmes' : 'megaprint',
+                'title' => $isMfQuote
+                    ? 'Proposta Comercial de Serviços Audiovisuais & Produção'
+                    : 'Proposta Comercial de Fornecimento & Serviços Gráficos',
+                'holder_name' => $quoteRow['client_name'] ?: 'Cliente Comercial',
+                'holder_role' => !empty($quoteRow['seller_name']) ? ('Consultor: ' . $quoteRow['seller_name']) : 'Proposta Comercial',
+                'reference_period' => 'Emissão: ' . $issueDateFormatted . (!empty($quoteRow['expiry_date']) ? (' • Validade: ' . date('d/m/Y', strtotime($quoteRow['expiry_date']))) : ''),
+                'status_label' => $quoteRow['status'] ?: 'Pendente',
+                'total_amount' => isset($quoteRow['total']) ? (float) $quoteRow['total'] : null,
+                'authorizer_name' => $meta['authorizer'],
+                'authorizer_role' => $meta['authorizer_role'] ?: ($isMfQuote ? 'Direção Comercial • MegaFilmes' : 'Direção Comercial & Produção • Mega Print'),
+                'auth_signature' => $meta['auth_hash'],
+                'issued_at_label' => $issueDateFormatted,
+                'created_at' => $quoteRow['created_at'] ?? null,
+                'summary' => $summary,
+                'is_legacy_verified' => false,
+            ];
+        }
+    } catch (Exception $e) {
+        // Tabela megaprint_quotes pode ainda não estar inicializada
     }
 
     return null;

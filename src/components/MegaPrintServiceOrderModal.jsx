@@ -74,12 +74,38 @@ export default function MegaPrintServiceOrderModal({
     String(sale?.company || '').toLowerCase() === 'megafilmes' ||
     String(sale?.code || '').toUpperCase().startsWith('MF');
 
-  const brandTitle = isMegaFilmes
-    ? 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS'
-    : 'MEGA PRINT COMUNICAÇÃO VISUAL';
-  const brandShort = isMegaFilmes ? 'MegaFilmes' : 'Mega Print';
+  const companyInfo = isMegaFilmes
+    ? {
+        brandTitle: 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS',
+        brandShort: 'MegaFilmes',
+        legalName: 'RG DA SILVA - ME',
+        cnpj: '21.973.641/0001-00',
+        address: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - CEP: 69314-318 - Boa Vista / RR',
+        addressShort: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR',
+        phone: '(95) 99815-1738',
+        email: 'megafilmesefotografia@gmail.com',
+        pixPhone: '95998151738',
+        pixCnpj: '21.973.641/0001-00',
+        pixBeneficiary: 'RG DA SILVA - ME (Mega Filmes e Fotografia)',
+      }
+    : {
+        brandTitle: 'MEGA PRINT COMUNICAÇÃO VISUAL',
+        brandShort: 'Mega Print',
+        legalName: 'S. O. DO NASCIMENTO',
+        cnpj: '54.901.981/0001-77',
+        address: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR',
+        addressShort: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR',
+        phone: '(95) 98121-3537',
+        email: 'megaprintrr@gmail.com',
+        pixPhone: '95998151738',
+        pixCnpj: '54.901.981/0001-77',
+        pixBeneficiary: 'S. O. DO NASCIMENTO (Mega Print)',
+      };
 
-  const authorizerName = currentUser?.name || sale.seller_name || linkedQuote?.seller_name || 'Gestão Mega Print';
+  const brandTitle = companyInfo.brandTitle;
+  const brandShort = companyInfo.brandShort;
+
+  const authorizerName = currentUser?.name || sale.seller_name || linkedQuote?.seller_name || (isMegaFilmes ? 'Diretoria MegaFilmes' : 'Gestão Mega Print');
   const authorizerRole =
     rawRole === 'ADMIN'
       ? 'Direção Comercial & Produção'
@@ -438,10 +464,10 @@ ${itemsText}`;
 
             <div className="rc-header-center-info">
               <div className="rc-header-company-text">
-                <div className="rc-ci-row rc-ci-main">{brandTitle}</div>
-                <div className="rc-ci-row">S. O. DO NASCIMENTO • CNPJ: 54.901.981/0001-77</div>
-                <div className="rc-ci-row">Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR</div>
-                <div className="rc-ci-row">Fone / WhatsApp: (95) 98121-3537 • megaprintrr@gmail.com</div>
+                <div className="rc-ci-row rc-ci-main">{companyInfo.brandTitle}</div>
+                <div className="rc-ci-row">{companyInfo.legalName} • CNPJ: {companyInfo.cnpj}</div>
+                <div className="rc-ci-row">{companyInfo.address}</div>
+                <div className="rc-ci-row">Fone / WhatsApp: {companyInfo.phone} • {companyInfo.email}</div>
               </div>
             </div>
 
@@ -490,9 +516,13 @@ ${itemsText}`;
             }}
           >
             <h2 style={{ color: '#ffffff' }}>
-              {showValues
-                ? 'ORDEM DE SERVIÇO & EXECUÇÃO DE PRODUÇÃO — VIA DO CLIENTE / GESTÃO'
-                : 'ORDEM DE SERVIÇO TÉCNICA — FICHA DE PRODUÇÃO & ACABAMENTO (OFICINA)'}
+              {isMegaFilmes
+                ? (showValues
+                  ? 'ORDEM DE SERVIÇO & PRODUÇÃO AUDIOVISUAL — VIA DO CLIENTE / GESTÃO'
+                  : 'ORDEM DE SERVIÇO TÉCNICA — FICHA DE PRODUÇÃO & OPERAÇÃO (EQUIPE)')
+                : (showValues
+                  ? 'ORDEM DE SERVIÇO & EXECUÇÃO DE PRODUÇÃO — VIA DO CLIENTE / GESTÃO'
+                  : 'ORDEM DE SERVIÇO TÉCNICA — FICHA DE PRODUÇÃO & ACABAMENTO (OFICINA)')}
             </h2>
           </div>
 
@@ -698,7 +728,7 @@ ${itemsText}`;
             >
               {sale.server_link && !showValues && (
                 <div style={{ marginBottom: sale.production_notes || sale.notes ? '6px' : 0 }}>
-                  <strong style={{ color: '#92400e' }}>🖥️ Link do Servidor MegaPrint: </strong>
+                  <strong style={{ color: '#92400e' }}>🖥️ Link do Servidor {brandShort}: </strong>
                   <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{sale.server_link}</span>
                 </div>
               )}
@@ -734,8 +764,8 @@ ${itemsText}`;
             >
               <div style={{ fontSize: '0.75rem', color: '#334155' }}>
                 <strong style={{ color: '#0f172a' }}>Situação Financeira da O.S.: {sale.payment_status || 'Pendente'}</strong>
-                <div>Chave Pix p/ Quitação: <strong>95998151738</strong> ou CNPJ <strong>54.901.981/0001-77</strong></div>
-                <div>Favorecido: S. O. DO NASCIMENTO ({brandShort})</div>
+                <div>Chave Pix p/ Quitação: <strong>{companyInfo.pixPhone}</strong> ou CNPJ <strong>{companyInfo.pixCnpj}</strong></div>
+                <div>Favorecido: {companyInfo.pixBeneficiary}</div>
               </div>
 
               <div style={{ textAlign: 'right', minWidth: '235px' }}>
@@ -764,11 +794,19 @@ ${itemsText}`;
           {/* TERMOS DE EXECUÇÃO E CONFERÊNCIA DE ENTREGA */}
           <div className="rc-terms-box" style={{ marginTop: '10px' }}>
             <h4 className="rc-terms-title">TERMOS DE EXECUÇÃO &amp; PROTOCOLO DE ENTREGA DA ORDEM DE SERVIÇO</h4>
-            <ol className="rc-terms-list">
-              <li><strong>PRAZOS VÁLIDOS:</strong> O cronograma desta O.S. considera o início em <strong>{formatDateBR(startDate)}</strong> e previsão de conclusão/entrega até <strong>{formatDateBR(sale.delivery_date)}</strong> ({deadlineText}), condicionado à aprovação final da arte.</li>
-              <li><strong>CONFERÊNCIA NA RETIRADA:</strong> No ato da entrega/retirada, o cliente ou portador autorizado confere medidas, acabamento e quantidade dos itens descritos nesta Ordem de Serviço.</li>
-              <li><strong>PADRÃO GRÁFICO CMYK:</strong> Impressões seguem padrão industrial CMYK, podendo apresentar variação natural de até 10% em relação a telas luminosas (RGB).</li>
-            </ol>
+            {isMegaFilmes ? (
+              <ol className="rc-terms-list">
+                <li><strong>CRONOGRAMA &amp; PRAZOS:</strong> A execução desta O.S. observa o início programado em <strong>{formatDateBR(startDate)}</strong> e previsão de entrega até <strong>{formatDateBR(sale.delivery_date)}</strong> ({deadlineText}), condicionada à logística e às informações fornecidas pelo contratante.</li>
+                <li><strong>CONFERÊNCIA &amp; RECEBIMENTO:</strong> No ato da entrega dos arquivos digitais, transmissões ou serviços previstos nesta O.S., o contratante ou responsável designado confere a conformidade dos itens executados.</li>
+                <li><strong>REVISÕES &amp; PADRÃO TÉCNICO:</strong> Eventuais ajustes pontuais de pós-produção devem ser solicitados dentro do escopo contratado, respeitando o padrão técnico audiovisual e os prazos acordados.</li>
+              </ol>
+            ) : (
+              <ol className="rc-terms-list">
+                <li><strong>PRAZOS VÁLIDOS:</strong> O cronograma desta O.S. considera o início em <strong>{formatDateBR(startDate)}</strong> e previsão de conclusão/entrega até <strong>{formatDateBR(sale.delivery_date)}</strong> ({deadlineText}), condicionado à aprovação final da arte.</li>
+                <li><strong>CONFERÊNCIA NA RETIRADA:</strong> No ato da entrega/retirada, o cliente ou portador autorizado confere medidas, acabamento e quantidade dos itens descritos nesta Ordem de Serviço.</li>
+                <li><strong>PADRÃO GRÁFICO CMYK:</strong> Impressões seguem padrão industrial CMYK, podendo apresentar variação natural de até 10% em relação a telas luminosas (RGB).</li>
+              </ol>
+            )}
           </div>
 
           {/* ASSINATURA DE RECEBIMENTO + QR CODE DE VALIDAÇÃO */}

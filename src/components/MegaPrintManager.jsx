@@ -1084,12 +1084,21 @@ export default function MegaPrintManager({
       alert('Telefone do cliente não cadastrado.');
       return;
     }
+    const isMf =
+      activeCompany === 'megafilmes' ||
+      String(item?.company || '').toLowerCase() === 'megafilmes' ||
+      String(item?.code || '').toUpperCase().startsWith('MF');
+    const brandName = isMf ? 'Mega Filmes e Fotografia' : 'Mega Print Comunicação Visual';
+    const addressLine = isMf
+      ? 'Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista / RR'
+      : 'Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR';
+    const phoneLine = isMf ? '(95) 99815-1738' : '(95) 98121-3537';
     const msg = encodeURIComponent(
       `Olá, *${item.client_name}*! 👋\n\n` +
-      `Aqui é da equipe de produção da *Mega Print Comunicação Visual*.\n` +
+      `Aqui é da equipe de produção da *${brandName}*.\n` +
       `Informamos que o seu pedido *#${item.code}* está concluído e pronto para retirada! 📦✨\n\n` +
-      `📍 *Endereço:* Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR\n` +
-      `📞 *Telefone / WhatsApp:* (95) 98121-3537\n\n` +
+      `📍 *Endereço:* ${addressLine}\n` +
+      `📞 *Telefone / WhatsApp:* ${phoneLine}\n\n` +
       `Ficamos à disposição para a entrega!`
     );
     window.open(`https://wa.me/55${cleanPhone}?text=${msg}`, '_blank');
@@ -1955,7 +1964,11 @@ export default function MegaPrintManager({
   // Compartilhar Orçamento no WhatsApp
   const handleShareQuoteWhatsApp = (quote) => {
     const phone = (quote.client_phone || '').replace(/\D/g, '');
-    let text = `*ORÇAMENTO MEGA PRINT — #${quote.code}*\n`;
+    const isMf =
+      activeCompany === 'megafilmes' ||
+      String(quote?.company || '').toLowerCase() === 'megafilmes' ||
+      String(quote?.code || '').toUpperCase().startsWith('MF-');
+    let text = `*ORÇAMENTO ${isMf ? 'MEGAFILMES' : 'MEGA PRINT'} — #${quote.code}*\n`;
     text += `Olá, *${quote.client_name}*! Segue a proposta comercial solicitada:\n\n`;
 
     (quote.items || []).forEach((it, idx) => {
@@ -1975,7 +1988,7 @@ export default function MegaPrintManager({
     text += `💳 Condições: ${quote.payment_method || 'À vista Pix'}\n`;
     text += `⏱️ Prazo de Entrega: ${quote.delivery_deadline || '2 a 3 dias úteis'}\n`;
     text += `📅 Validade da Proposta: até ${formatDateBR(quote.expiry_date)}\n\n`;
-    text += `Ficamos à disposição para fecharmos o pedido! Equipe Mega Print.`;
+    text += `Ficamos à disposição para fecharmos o pedido! Equipe ${isMf ? 'MegaFilmes' : 'Mega Print'}.`;
 
     const encoded = encodeURI(text);
     const url = phone ? `https://wa.me/55${phone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;

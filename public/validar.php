@@ -141,14 +141,22 @@ if (!empty($code)) {
         }
 
         if (!$isValid) {
+            $isMfNotFound = (
+                stripos($code, 'MF-') === 0
+                || stripos($code, 'MFV-') === 0
+                || stripos($code, 'REL-MF-') === 0
+            );
             if (
-                stripos($code, 'MP-') !== false
-                || stripos($code, 'VND-') !== false
-                || stripos($code, 'REL-') !== false
-                || $type === 'quote'
-                || $type === 'service_order'
-                || $type === 'sale'
-                || $type === 'report'
+                !$isMfNotFound
+                && (
+                    stripos($code, 'MP-') !== false
+                    || stripos($code, 'VND-') !== false
+                    || (stripos($code, 'REL-') !== false && stripos($code, 'REL-MF-') !== 0)
+                    || $type === 'quote'
+                    || $type === 'service_order'
+                    || $type === 'sale'
+                    || $type === 'report'
+                )
             ) {
                 $errorMessage = 'O código informado (' . htmlspecialchars($code) . ') não corresponde a nenhum documento registrado no acervo oficial da Mega Print.';
             } else {
@@ -616,15 +624,21 @@ if ($isValid) {
             strtolower(trim((string)($sale['company'] ?? ''))) === 'megafilmes'
             || stripos((string)($sale['code'] ?? ''), 'MFV-') === 0
         );
+        $isNotFoundMegaFilmes = (
+            stripos($code, 'MF-') === 0
+            || stripos($code, 'MFV-') === 0
+            || stripos($code, 'REL-MF-') === 0
+        );
         $isMegaPrintBrand = (
             ($docCategory === 'megaprint_quote' && !$isQuoteMegaFilmes)
             || ($docCategory === 'megaprint_sale' && !$isSaleMegaFilmes)
             || ($docCategory === 'issued_document' && (($issuedDoc['brand'] ?? '') === 'megaprint'))
-            || (!$isValid && (
+            || (!$isValid && !$isNotFoundMegaFilmes && (
                 stripos($code, 'MP-') !== false
                 || stripos($code, 'VND-') !== false
-                || stripos($code, 'REL-') !== false
+                || (stripos($code, 'REL-') !== false && stripos($code, 'REL-MF-') !== 0)
                 || $type === 'report'
+                || $type === 'quote'
                 || ($type === 'service_order' && stripos($code, 'MFV-') !== 0)
             ))
         );
@@ -731,7 +745,8 @@ if ($isValid) {
       </main>
 
     <?php elseif ($isValid && $docCategory === 'megaprint_quote'): ?>
-      <!-- Cartão quando é ORÇAMENTO / PROPOSTA COMERCIAL MEGA PRINT -->
+      <?php $quoteAccent = $isQuoteMegaFilmes ? '#38bdf8' : '#ff8533'; ?>
+      <!-- Cartão quando é ORÇAMENTO / PROPOSTA COMERCIAL (MEGAFILMES OU MEGA PRINT) -->
       <main class="cert-card">
         <div class="cert-status-hero valid">
           <div class="status-icon-bubble">
@@ -740,11 +755,21 @@ if ($isValid) {
               <path d="m9 12 2 2 4-4"/>
             </svg>
           </div>
-          <span class="status-badge-pill" style="background: rgba(255, 102, 0, 0.2); color: #ff8533; border: 1px solid rgba(255, 102, 0, 0.4);">
-            Autenticidade Confirmada • Mega Print
+          <span
+            class="status-badge-pill"
+            style="<?= $isQuoteMegaFilmes
+              ? 'background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4);'
+              : 'background: rgba(255, 102, 0, 0.2); color: #ff8533; border: 1px solid rgba(255, 102, 0, 0.4);' ?>"
+          >
+            Autenticidade Confirmada • <?= $isQuoteMegaFilmes ? 'MegaFilmes' : 'Mega Print' ?>
           </span>
           <h1 class="cert-title">Proposta Comercial Autêntica &amp; Válida</h1>
-          <p class="cert-subtitle">Registro eletrônico confirmado na base de dados oficial da Mega Print Comunicação Visual &amp; Gráfica Rápida.</p>
+          <p class="cert-subtitle">
+            Registro eletrônico confirmado na base de dados oficial da
+            <?= $isQuoteMegaFilmes
+              ? 'MegaFilmes Produções Audiovisuais (RG DA SILVA - ME)'
+              : 'Mega Print Comunicação Visual &amp; Gráfica Rápida' ?>.
+          </p>
         </div>
 
         <div class="cert-body">
@@ -756,7 +781,7 @@ if ($isValid) {
 
             <div class="cert-field">
               <span class="field-lbl">Código do Orçamento</span>
-              <span class="field-val highlight" style="color: #ff8533;">#<?= htmlspecialchars($quote['code']) ?></span>
+              <span class="field-val highlight" style="color: <?= $quoteAccent ?>;">#<?= htmlspecialchars($quote['code']) ?></span>
             </div>
 
             <div class="cert-field">
@@ -821,27 +846,34 @@ if ($isValid) {
 
             <div class="cert-field">
               <span class="field-lbl">Chave de Autenticação Digital</span>
-              <span class="field-val code" style="color: #ff8533;"><?= htmlspecialchars($authHash) ?></span>
+              <span class="field-val code" style="color: <?= $quoteAccent ?>;"><?= htmlspecialchars($authHash) ?></span>
             </div>
           </div>
 
-          <!-- Relação de Itens / Materiais da Proposta -->
+          <!-- Relação de Itens / Materiais / Serviços da Proposta -->
           <?php if (!empty($items)): ?>
             <div class="items-card">
-              <div class="items-card-title" style="color: #ff8533;">
+              <div class="items-card-title" style="color: <?= $quoteAccent ?>;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="m7.5 4.27 9 5.15"/>
                   <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
                   <path d="m3.3 7 8.7 5 8.7-5"/>
                   <path d="M12 22V12"/>
                 </svg>
-                Produtos, Medidas e Acabamentos Constantes na Proposta (<?= count($items) ?> <?= count($items) === 1 ? 'item' : 'itens' ?>)
+                <?= $isQuoteMegaFilmes
+                  ? 'Serviços e Especificações Constantes na Proposta'
+                  : 'Produtos, Medidas e Acabamentos Constantes na Proposta' ?> (<?= count($items) ?> <?= count($items) === 1 ? 'item' : 'itens' ?>)
               </div>
               <?php foreach ($items as $it): ?>
                 <div class="item-row" style="flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 0;">
                   <div style="display: flex; justify-content: space-between; width: 100%; align-items: center; flex-wrap: wrap; gap: 6px;">
-                    <span class="item-name" style="font-size: 0.95rem;"><?= htmlspecialchars($it['name'] ?? 'Produto Gráfico') ?></span>
-                    <span class="item-qty" style="background: rgba(255, 102, 0, 0.15); color: #ff8533; border-color: rgba(255, 102, 0, 0.35);">
+                    <span class="item-name" style="font-size: 0.95rem;"><?= htmlspecialchars($it['name'] ?? ($isQuoteMegaFilmes ? 'Serviço Audiovisual' : 'Produto Gráfico')) ?></span>
+                    <span
+                      class="item-qty"
+                      style="<?= $isQuoteMegaFilmes
+                        ? 'background: rgba(56, 189, 248, 0.14); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);'
+                        : 'background: rgba(255, 102, 0, 0.15); color: #ff8533; border-color: rgba(255, 102, 0, 0.35);' ?>"
+                    >
                       <?= (int)($it['quantity'] ?? 1) ?> <?= ($it['calc_type'] ?? '') === 'm2' ? 'peça(s)' : 'un.' ?>
                     </span>
                   </div>
@@ -869,7 +901,7 @@ if ($isValid) {
 
           <?php if (!empty($quote['notes'])): ?>
             <div style="margin-bottom: 20px; padding: 12px 14px; background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.12); border-radius: 12px; font-size: 0.85rem; color: #cbd5e1;">
-              <strong style="color: #ff8533;">📝 Observações da Proposta Comercial:</strong><br>
+              <strong style="color: <?= $quoteAccent ?>;">📝 Observações da Proposta Comercial:</strong><br>
               <?= nl2br(htmlspecialchars($quote['notes'])) ?>
             </div>
           <?php endif; ?>

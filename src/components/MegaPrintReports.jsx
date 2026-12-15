@@ -1960,6 +1960,7 @@ export default function MegaPrintReports({
       {/* MODAL DE DOCUMENTO OFICIAL PDF (MESMA APARÊNCIA DOS DOCUMENTOS MEGA PRINT) */}
       {isDocModalOpen && (
         <MegaPrintReportDocumentModal
+          company={company}
           analytics={analytics}
           activeReport={activeReport}
           filterSummary={filterSummary}

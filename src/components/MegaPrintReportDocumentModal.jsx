@@ -32,12 +32,34 @@ const formatDateBR = (dateStr) => {
 };
 
 export default function MegaPrintReportDocumentModal({
+  company = 'megaprint',
   analytics,
   activeReport,
   filterSummary,
   currentUser,
   onClose
 }) {
+  const isMegaFilmes = company === 'megafilmes';
+  const companyInfo = isMegaFilmes
+    ? {
+        brandTitle: 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS',
+        brandShort: 'MegaFilmes',
+        legalName: 'RG DA SILVA - ME',
+        cnpj: '21.973.641/0001-00',
+        address: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - CEP: 69314-318 - Boa Vista / RR',
+        phone: '(95) 99815-1738',
+        email: 'megafilmesefotografia@gmail.com',
+      }
+    : {
+        brandTitle: 'MEGA PRINT COMUNICAÇÃO VISUAL',
+        brandShort: 'Mega Print',
+        legalName: 'S. O. DO NASCIMENTO',
+        cnpj: '54.901.981/0001-77',
+        address: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR',
+        phone: '(95) 98121-3537',
+        email: 'megaprintrr@gmail.com',
+      };
+
   const [docScope, setDocScope] = useState('full'); // 'full' | 'active'
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
@@ -47,14 +69,15 @@ export default function MegaPrintReportDocumentModal({
   const issueDateISO = useMemo(() => now.toISOString().split('T')[0], [now]);
   const docCode = useMemo(() => {
     const pad = (n) => String(n).padStart(2, '0');
-    return `REL-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-  }, [now]);
+    const prefix = isMegaFilmes ? 'REL-MF-' : 'REL-';
+    return `${prefix}${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  }, [now, isMegaFilmes]);
 
   const authorizerName = currentUser?.name || 'Rodrigo Guedes';
   const rawRole = String(currentUser?.role || '').toUpperCase();
   const authorizerRole = rawRole === 'ADMIN'
     ? 'Diretor Administrativo & Comercial'
-    : 'Gestor Comercial Mega Print';
+    : (isMegaFilmes ? 'Gestor Comercial MegaFilmes' : 'Gestor Comercial Mega Print');
 
   const docHash = useMemo(() => {
     const str = `${docCode}-${analytics.netRevenue.toFixed(2)}-${analytics.grossProfit.toFixed(2)}-${authorizerName}`;
@@ -63,8 +86,9 @@ export default function MegaPrintReportDocumentModal({
       hash = (hash << 5) - hash + str.charCodeAt(i);
       hash |= 0;
     }
-    return 'AUTH-MPR-' + Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
-  }, [docCode, analytics.netRevenue, analytics.grossProfit, authorizerName]);
+    const prefix = isMegaFilmes ? 'AUTH-MFR-' : 'AUTH-MPR-';
+    return prefix + Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
+  }, [docCode, analytics.netRevenue, analytics.grossProfit, authorizerName, isMegaFilmes]);
 
   useEffect(() => {
     const verifyUrl = `https://gestormf.shop/validar.php?code=${encodeURIComponent(docCode)}&type=report&auth=${encodeURIComponent(docHash)}`;
@@ -142,12 +166,13 @@ export default function MegaPrintReportDocumentModal({
       }
 
       const scopeTag = docScope === 'full' ? 'Completo' : activeReport;
-      const filename = `Relatorio_MegaPrint_${scopeTag}_${docCode}.pdf`;
+      const companyTag = isMegaFilmes ? 'MegaFilmes' : 'MegaPrint';
+      const filename = `Relatorio_${companyTag}_${scopeTag}_${docCode}.pdf`;
       pdf.save(filename);
 
       alertDialog({
         title: 'PDF Oficial Baixado!',
-        message: `O documento ${filename} foi gerado no padrão oficial Mega Print.`,
+        message: `O documento ${filename} foi gerado no padrão oficial ${companyInfo.brandShort}.`,
         variant: 'success'
       });
     } catch (err) {
@@ -179,10 +204,10 @@ export default function MegaPrintReportDocumentModal({
     if (!docCode || !docHash) return;
     apiRegisterIssuedDocument({
       code: docCode,
-      docType: 'megaprint_report',
-      brand: 'megaprint',
+      docType: isMegaFilmes ? 'megafilmes_report' : 'megaprint_report',
+      brand: isMegaFilmes ? 'megafilmes' : 'megaprint',
       title: reportTitle,
-      holderName: 'Mega Print Comunicação Visual',
+      holderName: companyInfo.brandTitle,
       holderRole: docScope === 'full' ? 'Relatório Executivo Completo' : 'Relatório Gerencial Filtrado',
       referencePeriod: filterSummary?.periodLabel || formatDateBR(issueDateISO),
       statusLabel: 'Auditado & Emitido Oficialmente',
@@ -213,6 +238,8 @@ export default function MegaPrintReportDocumentModal({
     authorizerName,
     authorizerRole,
     issueDateISO,
+    isMegaFilmes,
+    companyInfo.brandTitle,
   ]);
 
   return (
@@ -223,7 +250,7 @@ export default function MegaPrintReportDocumentModal({
           <div className="rc-topbar-left">
             <div className="rc-topbar-brand-badge">
               <FileText size={16} className="text-gold" />
-              <span>Documento Oficial Mega Print</span>
+              <span>Documento Oficial {companyInfo.brandShort}</span>
             </div>
 
             <div className="mpr-doc-scope-switch">
@@ -291,23 +318,23 @@ export default function MegaPrintReportDocumentModal({
           <div className="rc-doc-header-official rc-doc-header-megaprint">
             <div className="rc-header-logo-col rc-header-logo-col-megaprint">
               <img
-                src="/assets/megaprint-logo-light.png?v=20261130_4"
-                alt="Mega Print Comunicação Visual"
+                src={isMegaFilmes ? '/assets/megafilmes-logo-light.png' : '/assets/megaprint-logo-light.png?v=20261130_4'}
+                alt={companyInfo.brandTitle}
                 className="rc-header-logo-img rc-header-logo-img-megaprint"
                 onError={(e) => {
                   e.currentTarget.onerror = null;
-                  e.currentTarget.src = '/assets/megaprint-logo.jpg';
+                  e.currentTarget.src = isMegaFilmes ? '/logo-light.png' : '/assets/megaprint-logo.jpg';
                 }}
               />
             </div>
 
             <div className="rc-header-center-info">
               <div className="rc-header-company-text">
-                <div className="rc-ci-row rc-ci-main">MEGA PRINT COMUNICAÇÃO VISUAL</div>
-                <div className="rc-ci-row">S. O. DO NASCIMENTO: CNPJ: 54.901.981/0001-77</div>
-                <div className="rc-ci-row">Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR</div>
-                <div className="rc-ci-row">Fone / Whatsapp: (95) 98121-3537</div>
-                <div className="rc-ci-row rc-ci-email">megaprintrr@gmail.com</div>
+                <div className="rc-ci-row rc-ci-main">{companyInfo.brandTitle}</div>
+                <div className="rc-ci-row">{companyInfo.legalName}: CNPJ: {companyInfo.cnpj}</div>
+                <div className="rc-ci-row">{companyInfo.address}</div>
+                <div className="rc-ci-row">Fone / WhatsApp: {companyInfo.phone}</div>
+                <div className="rc-ci-row rc-ci-email">{companyInfo.email}</div>
               </div>
             </div>
 
@@ -334,7 +361,7 @@ export default function MegaPrintReportDocumentModal({
               <h3 className="rc-card-title">
                 <Building size={13} /> UNIDADE &amp; RESPONSÁVEL
               </h3>
-              <p><strong>Empresa:</strong> S. O. DO NASCIMENTO (Mega Print Comunicação Visual)</p>
+              <p><strong>Empresa:</strong> {companyInfo.legalName} ({companyInfo.brandTitle})</p>
               <p><strong>Emitido por:</strong> {authorizerName} ({authorizerRole})</p>
               <p><strong>Registros analisados:</strong> {analytics.totalSalesCount} venda(s) • {analytics.totalQuotesCount} orçamento(s)</p>
             </div>
@@ -644,8 +671,8 @@ export default function MegaPrintReportDocumentModal({
             <div className="rc-sig-client-box">
               <div className="rc-sig-line" />
               <span className="rc-sig-name">DIRETORIA / CONFERÊNCIA GERENCIAL</span>
-              <span className="rc-sig-role">MEGA PRINT COMUNICAÇÃO VISUAL</span>
-              <span className="rc-sig-doc">CNPJ: 54.901.981/0001-77</span>
+              <span className="rc-sig-role">{companyInfo.brandTitle}</span>
+              <span className="rc-sig-doc">CNPJ: {companyInfo.cnpj}</span>
               <small className="rc-sig-subtext">Documento emitido exclusivamente a partir dos registros do sistema</small>
             </div>
 
@@ -662,7 +689,7 @@ export default function MegaPrintReportDocumentModal({
                   <ShieldCheck size={11} /> AUTENTICAÇÃO DIGITAL SISTÊMICA
                 </span>
                 <strong className="rc-systemic-authorizer">{authorizerName}</strong>
-                <span className="rc-systemic-role">{authorizerRole} • Mega Print</span>
+                <span className="rc-systemic-role">{authorizerRole} • {companyInfo.brandShort}</span>
                 <span className="rc-systemic-hash">Registro: <code>{docHash}</code></span>
                 <span className="rc-systemic-validity">Emitido em {formatDateBR(issueDateISO)}</span>
               </div>

@@ -24,6 +24,7 @@ import QRCode from 'qrcode';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
+import { apiRegisterIssuedDocument } from '../utils/api';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return '';
@@ -47,8 +48,35 @@ export default function MegaPrintProposalModal({
   onClose,
 }) {
   const isMegaFilmes = company === 'megafilmes' || String(quote?.company || '').toLowerCase() === 'megafilmes' || String(quote?.code || '').toUpperCase().startsWith('MF-');
-  const brandTitle = isMegaFilmes ? 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS' : 'MEGA PRINT COMUNICAÇÃO VISUAL';
-  const brandShort = isMegaFilmes ? 'MegaFilmes' : 'Mega Print';
+  const companyInfo = isMegaFilmes
+    ? {
+        brandTitle: 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS',
+        brandShort: 'MegaFilmes',
+        legalName: 'RG DA SILVA - ME',
+        cnpj: '21.973.641/0001-00',
+        address: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - CEP: 69314-318 - Boa Vista / RR',
+        addressShort: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR',
+        phone: '(95) 99815-1738',
+        email: 'megafilmesefotografia@gmail.com',
+        pixPhone: '95998151738',
+        pixCnpj: '21.973.641/0001-00',
+        pixBeneficiary: 'RG DA SILVA - ME (Mega Filmes e Fotografia)',
+      }
+    : {
+        brandTitle: 'MEGA PRINT COMUNICAÇÃO VISUAL',
+        brandShort: 'Mega Print',
+        legalName: 'S. O. DO NASCIMENTO',
+        cnpj: '54.901.981/0001-77',
+        address: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR',
+        addressShort: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR',
+        phone: '(95) 98121-3537',
+        email: 'megaprintrr@gmail.com',
+        pixPhone: '95998151738',
+        pixCnpj: '54.901.981/0001-77',
+        pixBeneficiary: 'S. O. DO NASCIMENTO (Mega Print)',
+      };
+  const brandTitle = companyInfo.brandTitle;
+  const brandShort = companyInfo.brandShort;
   if (!quote) return null;
 
   const authorizerName = currentUser?.name || quote.seller_name || 'Rodrigo Guedes';
@@ -59,7 +87,7 @@ export default function MegaPrintProposalModal({
 
   // Hash determinístico de integridade do orçamento
   const quoteHash = useMemo(() => {
-    if (!quote) return 'AUTH-MP-000000';
+    if (!quote) return isMegaFilmes ? 'AUTH-MF-000000' : 'AUTH-MP-000000';
     const totalNum = Number(quote.total) || 0;
     const str = `${quote.code || 'MP'}-${totalNum.toFixed(2)}-${quote.issue_date || ''}-${authorizerName}`;
     let hash = 0;
@@ -67,8 +95,9 @@ export default function MegaPrintProposalModal({
       hash = (hash << 5) - hash + str.charCodeAt(i);
       hash |= 0;
     }
-    return 'AUTH-MP-' + Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
-  }, [quote, authorizerName]);
+    const prefix = isMegaFilmes ? 'AUTH-MF-' : 'AUTH-MP-';
+    return prefix + Math.abs(hash).toString(16).toUpperCase().padStart(8, '0');
+  }, [quote, authorizerName, isMegaFilmes]);
 
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const sheetRef = useRef(null);
@@ -95,7 +124,50 @@ export default function MegaPrintProposalModal({
     })
       .then((url) => setQrCodeDataUrl(url))
       .catch((e) => console.warn('Erro ao gerar QRCode do Orçamento:', e));
-  }, [quote]);
+  }, [quote, quoteHash]);
+
+  // Registra silenciosamente o orçamento emitido no acervo de validação pública
+  useEffect(() => {
+    if (!quote?.code || !quoteHash) return;
+    const issueDateUsed = quote.issue_date || new Date().toISOString().split('T')[0];
+    apiRegisterIssuedDocument({
+      code: quote.code,
+      docType: 'quote',
+      brand: isMegaFilmes ? 'megafilmes' : 'megaprint',
+      title: isMegaFilmes
+        ? 'Proposta Comercial de Serviços Audiovisuais & Produção'
+        : 'Proposta Comercial de Fornecimento & Serviços Gráficos',
+      holderName: quote.client_name || 'Cliente Comercial',
+      holderRole: quote.seller_name ? `Consultor: ${quote.seller_name}` : 'Proposta Comercial',
+      referencePeriod: `Emissão: ${formatDateBR(quote.issue_date)}${
+        quote.expiry_date ? ` • Validade: ${formatDateBR(quote.expiry_date)}` : ''
+      }`,
+      statusLabel: quote.status || 'Pendente',
+      totalAmount: Number(quote.total) || 0,
+      authorizerName,
+      authorizerRole: `${authorizerRole} • ${brandShort}`,
+      authSignature: quoteHash,
+      issuedAtLabel: formatDateBR(issueDateUsed),
+      summaryItems: (quote.items || []).slice(0, 10).map((it, idx) => ({
+        label: `Item ${idx + 1}: ${it.name || 'Item da Proposta'}`,
+        value: `${Number(it.quantity) || 1} un.${it.finishing ? ` • ${it.finishing}` : ''}`,
+      })),
+    }).catch(() => {});
+  }, [
+    quote?.code,
+    quote?.client_name,
+    quote?.seller_name,
+    quote?.issue_date,
+    quote?.expiry_date,
+    quote?.status,
+    quote?.total,
+    quote?.items,
+    isMegaFilmes,
+    authorizerName,
+    authorizerRole,
+    brandShort,
+    quoteHash,
+  ]);
 
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
@@ -155,8 +227,8 @@ export default function MegaPrintProposalModal({
 
       pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
 
-      const cleanCode = (quote.code || 'MP-0000').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const filename = `Orcamento_MegaPrint_${cleanCode}.pdf`;
+      const cleanCode = (quote.code || (isMegaFilmes ? 'MF-0000' : 'MP-0000')).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const filename = `Orcamento_${isMegaFilmes ? 'MegaFilmes' : 'MegaPrint'}_${cleanCode}.pdf`;
 
       pdf.save(filename);
 
@@ -211,8 +283,8 @@ ${quote.notes ? `\n📝 *Observações:* ${quote.notes}` : ''}
 • *QR Code:* Integrado ao documento PDF
 
 _${isMegaFilmes ? 'MegaFilmes — Audiovisual & Produção Executiva' : 'Mega Print Comunicação Visual & Gráfica Rápida'}_
-_Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR_
-_WhatsApp Comercial: (95) 98121-3537_`;
+_${companyInfo.address}_
+_WhatsApp Comercial: ${companyInfo.phone}_`;
 
     try {
       await navigator.clipboard.writeText(text);
@@ -335,11 +407,11 @@ _WhatsApp Comercial: (95) 98121-3537_`;
 
             <div className="rc-header-center-info">
               <div className="rc-header-company-text">
-                <div className="rc-ci-row rc-ci-main">{brandTitle}</div>
-                <div className="rc-ci-row">S. O. DO NASCIMENTO: CNPJ: 54.901.981/0001-77</div>
-                <div className="rc-ci-row">Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR</div>
-                <div className="rc-ci-row">Fone / Whatsapp: (95) 98121-3537</div>
-                <div className="rc-ci-row rc-ci-email">megaprintrr@gmail.com</div>
+                <div className="rc-ci-row rc-ci-main">{companyInfo.brandTitle}</div>
+                <div className="rc-ci-row">{companyInfo.legalName}: CNPJ: {companyInfo.cnpj}</div>
+                <div className="rc-ci-row">{companyInfo.address}</div>
+                <div className="rc-ci-row">Fone / WhatsApp: {companyInfo.phone}</div>
+                <div className="rc-ci-row rc-ci-email">{companyInfo.email}</div>
               </div>
             </div>
 
@@ -372,8 +444,8 @@ _WhatsApp Comercial: (95) 98121-3537_`;
               <h3 className="rc-card-title">
                 <Building size={13} /> EMPRESA FORNECEDORA
               </h3>
-              <p><strong>Razão:</strong> S. O. DO NASCIMENTO ({brandTitle})</p>
-              <p><strong>Sede:</strong> Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR</p>
+              <p><strong>Razão:</strong> {companyInfo.legalName} ({companyInfo.brandTitle})</p>
+              <p><strong>Sede:</strong> {companyInfo.addressShort}</p>
               <p><strong>Vendedor / Consultor:</strong> {authorizerName} ({authorizerRole})</p>
             </div>
 
@@ -490,8 +562,8 @@ _WhatsApp Comercial: (95) 98121-3537_`;
           }}>
             <div style={{ fontSize: '0.76rem', color: '#334155' }}>
               <strong style={{ color: '#0f172a' }}>Dados para Pagamento / Sinal via Pix:</strong>
-              <div>Chave Pix: <strong>95998151738</strong> (Telefone) ou <strong>54.901.981/0001-77</strong> (CNPJ)</div>
-              <div>Beneficiário: S. O. DO NASCIMENTO ({brandShort})</div>
+              <div>Chave Pix: <strong>{companyInfo.pixPhone}</strong> (Telefone) ou <strong>{companyInfo.pixCnpj}</strong> (CNPJ)</div>
+              <div>Beneficiário: {companyInfo.pixBeneficiary}</div>
             </div>
 
             <div style={{ textAlign: 'right', minWidth: '220px' }}>
@@ -511,13 +583,27 @@ _WhatsApp Comercial: (95) 98121-3537_`;
 
           {/* Cláusulas e Condições Comerciais */}
           <div className="rc-terms-box">
-            <h4 className="rc-terms-title">CONDIÇÕES GERAIS DE FORNECIMENTO &amp; PRODUÇÃO GRÁFICA</h4>
-            <ol className="rc-terms-list">
-              <li><strong>APROVAÇÃO DA ARTE:</strong> A produção somente será iniciada após aprovação formal do layout/arte digital pelo cliente e confirmação do pagamento do sinal/entrada acordado.</li>
-              <li><strong>FIDELIDADE DE CORES:</strong> Pequenas variações de tonalidade (até 10%) podem ocorrer entre a visualização em telas RGB e a impressão real em CMYK, o que é inerente ao processo gráfico industrial.</li>
-              <li><strong>DIREITOS &amp; RESPONSABILIDADE:</strong> O cliente declara possuir os direitos de uso das marcas, imagens e logotipos fornecidos para reprodução nos materiais encomendados.</li>
-              <li><strong>RETIRADA &amp; INSTALAÇÃO:</strong> O prazo de entrega informado passa a contar a partir do dia útil subsequente à aprovação final da arte e confirmação financeira.</li>
-            </ol>
+            {isMegaFilmes ? (
+              <>
+                <h4 className="rc-terms-title">CONDIÇÕES GERAIS DE PRESTAÇÃO DE SERVIÇOS AUDIOVISUAIS</h4>
+                <ol className="rc-terms-list">
+                  <li><strong>CONFIRMAÇÃO &amp; RESERVA DE DATA:</strong> A reserva da equipe, equipamentos e cronograma de captação somente é confirmada após o aceite formal desta proposta e o pagamento do sinal/entrada acordado.</li>
+                  <li><strong>EXECUÇÃO &amp; LOGÍSTICA TÉCNICA:</strong> O contratante compromete-se a garantir livre acesso da equipe ao local do evento/gravação, bem como pontos de energia elétrica compatíveis e autorizações necessárias para captação e transmissão.</li>
+                  <li><strong>PÓS-PRODUÇÃO &amp; ENTREGA:</strong> O prazo de edição e entrega final do material audiovisual passa a contar a partir da data de realização do último dia de gravação/evento ou entrega das referências solicitadas ao cliente.</li>
+                  <li><strong>DIREITOS &amp; USO DE IMAGEM:</strong> O contratante declara possuir as autorizações de imagem, voz e propriedade intelectual aplicáveis ao conteúdo gravado, respondendo pela respectiva exibição e divulgação.</li>
+                </ol>
+              </>
+            ) : (
+              <>
+                <h4 className="rc-terms-title">CONDIÇÕES GERAIS DE FORNECIMENTO &amp; PRODUÇÃO GRÁFICA</h4>
+                <ol className="rc-terms-list">
+                  <li><strong>APROVAÇÃO DA ARTE:</strong> A produção somente será iniciada após aprovação formal do layout/arte digital pelo cliente e confirmação do pagamento do sinal/entrada acordado.</li>
+                  <li><strong>FIDELIDADE DE CORES:</strong> Pequenas variações de tonalidade (até 10%) podem ocorrer entre a visualização em telas RGB e a impressão real em CMYK, o que é inerente ao processo gráfico industrial.</li>
+                  <li><strong>DIREITOS &amp; RESPONSABILIDADE:</strong> O cliente declara possuir os direitos de uso das marcas, imagens e logotipos fornecidos para reprodução nos materiais encomendados.</li>
+                  <li><strong>RETIRADA &amp; INSTALAÇÃO:</strong> O prazo de entrega informado passa a contar a partir do dia útil subsequente à aprovação final da arte e confirmação financeira.</li>
+                </ol>
+              </>
+            )}
           </div>
 
           {/* Campo de Assinaturas com Autenticação Digital Sistêmica e QR Code */}

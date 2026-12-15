@@ -36,9 +36,15 @@ export default function PublicDocumentVerifier({ code = '', auth = '' }) {
     fetchDoc();
   }, [code, auth]);
 
+  const rawBrand = String(docData?.brand || '').toLowerCase();
+  const upperCode = String(docData?.code || code || '').toUpperCase();
   const isMegaPrintDoc =
-    String(docData?.brand || '').toLowerCase().includes('megaprint') ||
-    /^(MP-|VND-|REL-)/i.test(String(docData?.code || code || ''));
+    rawBrand === 'megafilmes'
+      ? false
+      : rawBrand === 'megaprint' || rawBrand.includes('megaprint')
+        ? true
+        : /^(MP-|VND-)/i.test(upperCode) ||
+          (/^REL-/i.test(upperCode) && !/^REL-MF-/i.test(upperCode));
 
   return (
     <div className="public-verifier-page">
