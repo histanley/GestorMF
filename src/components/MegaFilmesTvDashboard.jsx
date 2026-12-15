@@ -824,25 +824,32 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
             key={k.key}
             className={`mftv-kpi tone-${k.tone} ${k.livePulse ? 'is-live-active' : ''} ${k.alertBadge ? 'has-alert' : ''}`}
           >
-            <div className="mftv-kpi-top">
-              <span className="mftv-kpi-label">{k.label}</span>
-              <div className="mftv-kpi-icon">{k.icon}</div>
-            </div>
-
-            <div className="mftv-kpi-value-row">
+            <div className="mftv-kpi-num-wrap">
               <strong className="mftv-kpi-val">{k.value}</strong>
-              {k.livePulse && (
-                <span className="mftv-kpi-mini-pill is-live">
-                  <span className="mftv-kpi-live-dot" /> AO VIVO
-                </span>
-              )}
-              {k.alertBadge && (
-                <span className="mftv-kpi-mini-pill is-alert">{k.alertBadge}</span>
-              )}
             </div>
 
-            <div className={`mftv-kpi-sub ${k.subHighlight ? 'is-highlight' : ''}`}>
-              {k.sub}
+            <div className="mftv-kpi-content">
+              <div className="mftv-kpi-top">
+                <span className="mftv-kpi-label">{k.label}</span>
+                <div className="mftv-kpi-icon">{k.icon}</div>
+              </div>
+
+              {(k.livePulse || k.alertBadge) && (
+                <div className="mftv-kpi-pills">
+                  {k.livePulse && (
+                    <span className="mftv-kpi-mini-pill is-live">
+                      <span className="mftv-kpi-live-dot" /> AO VIVO
+                    </span>
+                  )}
+                  {k.alertBadge && (
+                    <span className="mftv-kpi-mini-pill is-alert">{k.alertBadge}</span>
+                  )}
+                </div>
+              )}
+
+              <div className={`mftv-kpi-sub ${k.subHighlight ? 'is-highlight' : ''}`}>
+                {k.sub}
+              </div>
             </div>
           </div>
         ))}
