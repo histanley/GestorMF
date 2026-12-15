@@ -331,7 +331,7 @@
 }
 
 .mftv-kpi-label {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -355,32 +355,58 @@
 
 .mftv-kpi-value-row {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
-  margin: 1px 0 2px;
+  gap: 10px;
+  margin: 4px 0 4px;
 }
 
 .mftv-kpi-val {
-  font-size: 2.05rem;
+  font-size: clamp(3.15rem, 3.4vw, 4.1rem);
   font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: #f8fafc;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+  background: linear-gradient(
+    180deg,
+    #ffffff 28%,
+    color-mix(in srgb, var(--kc, #e2e8f0) 60%, #ffffff) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter:
+    drop-shadow(0 4px 16px color-mix(in srgb, var(--kc, #94a3b8) 46%, transparent))
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
   font-variant-numeric: tabular-nums;
 }
 
+.mftv-root.is-large .mftv-kpi-val {
+  font-size: clamp(3.65rem, 4vw, 4.65rem);
+}
+
+.mftv-kpi.is-live-active .mftv-kpi-val {
+  filter:
+    drop-shadow(0 4px 20px color-mix(in srgb, var(--kc, #fb7185) 60%, transparent))
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+
 .mftv-kpi.has-alert .mftv-kpi-val {
-  color: #fda4af;
+  background: linear-gradient(180deg, #fff1f2 15%, #fb7185 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 18px rgba(244, 63, 94, 0.56));
 }
 
 .mftv-kpi-mini-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 4px 10px;
+  margin-bottom: 4px;
   border-radius: 999px;
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -450,11 +476,23 @@
 }
 
 .theme-light .mftv-kpi-val {
-  color: #0f172a;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  color: color-mix(in srgb, var(--kc, #0f172a) 22%, #0f172a);
+  filter: none;
+  text-shadow: 0 2px 10px color-mix(in srgb, var(--kc, #0f172a) 18%, transparent);
 }
 
 .theme-light .mftv-kpi.has-alert .mftv-kpi-val {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
   color: #be123c;
+  filter: none;
+  text-shadow: 0 2px 12px rgba(190, 18, 60, 0.2);
 }
 
 .theme-light .mftv-kpi-sub {
@@ -718,6 +756,7 @@
 @media (max-width: 720px) {
   .mftv-board { grid-template-columns: 1fr; }
   .mftv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mftv-kpi-val { font-size: 2.6rem; }
 }
 
 /* Tema claro */
