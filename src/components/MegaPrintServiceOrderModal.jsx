@@ -48,6 +48,14 @@ const OS_STAGES = [
   'Entregue',
 ];
 
+const MF_STAGE_LABELS = {
+  'Aguardando Arte': 'Aprovada / Programada',
+  'Em Produção': 'Em Execução',
+  'Acabamento': 'Pós-Produção',
+  'Pronto para Retirada': 'Pronta p/ Entrega',
+  'Entregue': 'Concluída / Entregue',
+};
+
 export default function MegaPrintServiceOrderModal({
   company = 'megaprint',
   sale,
@@ -167,6 +175,13 @@ export default function MegaPrintServiceOrderModal({
       .catch(() => { });
   }, [sale, osHash]);
 
+  const currentStage = sale.production_status || 'Aguardando Arte';
+  const currentStageIdx = Math.max(0, OS_STAGES.indexOf(currentStage));
+  const displayStage = isMegaFilmes
+    ? (MF_STAGE_LABELS[currentStage] || currentStage)
+    : currentStage;
+  const showDimensionsCol = !isMegaFilmes || totalM2 > 0;
+
   // Registra silenciosamente a O.S. emitida no acervo de validação pública (preserva autorizador e selo OS-AUTH-*)
   useEffect(() => {
     if (!sale?.code || !osHash) return;
@@ -180,7 +195,7 @@ export default function MegaPrintServiceOrderModal({
       referencePeriod: `Emissão: ${formatDateBR(sale.sale_date)}${
         sale.delivery_date ? ` • Entrega: ${formatDateBR(sale.delivery_date)}` : ''
       }`,
-      statusLabel: sale.production_status || 'Aguardando Arte',
+      statusLabel: displayStage,
       totalAmount: Number(sale.total) || 0,
       authorizerName,
       authorizerRole: `${authorizerRole} • ${brandShort}`,
@@ -199,6 +214,7 @@ export default function MegaPrintServiceOrderModal({
     sale?.delivery_date,
     sale?.production_status,
     sale?.total,
+    displayStage,
     isMegaFilmes,
     authorizerName,
     authorizerRole,
@@ -206,9 +222,6 @@ export default function MegaPrintServiceOrderModal({
     osHash,
     parsedItems,
   ]);
-
-  const currentStage = sale.production_status || 'Aguardando Arte';
-  const currentStageIdx = Math.max(0, OS_STAGES.indexOf(currentStage));
 
   const rawPriority = String(sale.production_priority || 'normal').toLowerCase();
   const priorityMeta =
@@ -313,13 +326,11 @@ export default function MegaPrintServiceOrderModal({
     let text = `🛠️ *${brandTitle} — ORDEM DE SERVIÇO OFICIAL*
 📋 *O.S. Nº:* #${sale.code}${linkedQuote?.code ? ` (Ref. Orçamento #${linkedQuote.code})` : ''}
 👤 *Cliente:* ${sale.client_name}
-⚡ *Prioridade:* ${priorityMeta.emoji} ${priorityMeta.label}
-📌 *Status Atual:* ${currentStage}
+${!isMegaFilmes || rawPriority === 'urgent' ? `⚡ *Prioridade:* ${priorityMeta.emoji} ${priorityMeta.label}\n` : ''}📌 *Status Atual:* ${displayStage}
 
-📅 *CRONOGRAMA DE EXECUÇÃO:*
+📅 *${isMegaFilmes ? 'PRAZOS DO SERVIÇO:' : 'CRONOGRAMA DE EXECUÇÃO:'}*
 • *Aprovação / Emissão:* ${formatDateBR(sale.sale_date)}
-• *Início na Fila de Produção:* ${formatDateBR(startDate)}
-• *Prazo de Execução:* ${deadlineText}
+${!isMegaFilmes ? `• *Início na Fila de Produção:* ${formatDateBR(startDate)}\n` : ''}• *Prazo Contratado:* ${deadlineText}
 • *Previsão / Limite de Entrega:* *${formatDateBR(sale.delivery_date)}*
 
 📦 *Itens & Especificações da O.S.:*
@@ -366,7 +377,7 @@ ${itemsText}`;
               <span>Ordem de Serviço</span>
             </div>
             <span className="rc-topbar-status-chip">
-              #{sale.code} • {currentStage}
+              #{sale.code} • {displayStage}
             </span>
           </div>
 
@@ -483,27 +494,29 @@ ${itemsText}`;
                   {linkedQuote?.code ? `Ref. Orçamento #${linkedQuote.code}` : 'Documento Oficial de Execução'}
                 </span>
                 <span className="rc-meta-issue-date">
-                  Aprovação: {formatDateBR(sale.sale_date)}
+                  Emissão: {formatDateBR(sale.sale_date)}
                 </span>
                 <span className="rc-meta-date" style={{ color: '#0369a1', fontWeight: 700 }}>
-                  Status: {currentStage}
+                  Status: {displayStage}
                 </span>
-                <span
-                  style={{
-                    marginTop: '4px',
-                    display: 'inline-block',
-                    padding: '2px 8px',
-                    borderRadius: '999px',
-                    fontSize: '0.66rem',
-                    fontWeight: 800,
-                    letterSpacing: '0.04em',
-                    background: priorityMeta.bg,
-                    border: `1px solid ${priorityMeta.border}`,
-                    color: priorityMeta.color,
-                  }}
-                >
-                  PRIORIDADE: {priorityMeta.label}
-                </span>
+                {(!isMegaFilmes || rawPriority === 'urgent') && (
+                  <span
+                    style={{
+                      marginTop: '4px',
+                      display: 'inline-block',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      fontSize: '0.66rem',
+                      fontWeight: 800,
+                      letterSpacing: '0.04em',
+                      background: priorityMeta.bg,
+                      border: `1px solid ${priorityMeta.border}`,
+                      color: priorityMeta.color,
+                    }}
+                  >
+                    PRIORIDADE: {priorityMeta.label}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -526,94 +539,98 @@ ${itemsText}`;
             </h2>
           </div>
 
-          {/* CRONOGRAMA OFICIAL DE PRAZOS VÁLIDOS (4 COLUNAS) */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '8px',
-              margin: '10px 0 12px',
-            }}
-          >
-            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px' }}>
-              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
-                1. Aprovação / Venda
-              </span>
-              <strong style={{ fontSize: '0.84rem', color: '#0f172a' }}>
-                <Calendar size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#0284c7' }} />
-                {formatDateBR(sale.sale_date)}
-              </strong>
-            </div>
+          {/* CRONOGRAMA OFICIAL DE PRAZOS VÁLIDOS (4 COLUNAS — EXCLUSIVO MEGA PRINT) */}
+          {!isMegaFilmes && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                gap: '8px',
+                margin: '10px 0 12px',
+              }}
+            >
+              <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px' }}>
+                <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
+                  1. Aprovação / Venda
+                </span>
+                <strong style={{ fontSize: '0.84rem', color: '#0f172a' }}>
+                  <Calendar size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#0284c7' }} />
+                  {formatDateBR(sale.sale_date)}
+                </strong>
+              </div>
 
-            <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '8px 10px' }}>
-              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>
-                2. Início na Fila (Produção)
-              </span>
-              <strong style={{ fontSize: '0.84rem', color: '#1e3a8a' }}>
-                <Play size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#2563eb' }} />
-                {formatDateBR(startDate)}
-              </strong>
-            </div>
+              <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '8px 10px' }}>
+                <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase' }}>
+                  2. Início na Fila (Produção)
+                </span>
+                <strong style={{ fontSize: '0.84rem', color: '#1e3a8a' }}>
+                  <Play size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#2563eb' }} />
+                  {formatDateBR(startDate)}
+                </strong>
+              </div>
 
-            <div style={{ background: '#fefce8', border: '1px solid #fde047', borderRadius: '8px', padding: '8px 10px' }}>
-              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#a16207', textTransform: 'uppercase' }}>
-                3. Prazo Contratado
-              </span>
-              <strong style={{ fontSize: '0.8rem', color: '#713f12' }}>
-                <Clock size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#ca8a04' }} />
-                {deadlineText}
-              </strong>
-            </div>
+              <div style={{ background: '#fefce8', border: '1px solid #fde047', borderRadius: '8px', padding: '8px 10px' }}>
+                <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#a16207', textTransform: 'uppercase' }}>
+                  3. Prazo Contratado
+                </span>
+                <strong style={{ fontSize: '0.8rem', color: '#713f12' }}>
+                  <Clock size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#ca8a04' }} />
+                  {deadlineText}
+                </strong>
+              </div>
 
-            <div style={{ background: '#ecfdf5', border: '1.5px solid #34d399', borderRadius: '8px', padding: '8px 10px' }}>
-              <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>
-                4. Data Limite / Entrega
-              </span>
-              <strong style={{ fontSize: '0.88rem', color: '#065f46' }}>
-                <CheckCircle size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#059669' }} />
-                {formatDateBR(sale.delivery_date)}
-              </strong>
+              <div style={{ background: '#ecfdf5', border: '1.5px solid #34d399', borderRadius: '8px', padding: '8px 10px' }}>
+                <span style={{ display: 'block', fontSize: '0.63rem', fontWeight: 800, color: '#047857', textTransform: 'uppercase' }}>
+                  4. Data Limite / Entrega
+                </span>
+                <strong style={{ fontSize: '0.88rem', color: '#065f46' }}>
+                  <CheckCircle size={12} style={{ verticalAlign: '-2px', marginRight: 4, color: '#059669' }} />
+                  {formatDateBR(sale.delivery_date)}
+                </strong>
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* ESTEIRA DE ETAPAS DA ORDEM DE SERVIÇO */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(5, 1fr)',
-              gap: '6px',
-              marginBottom: '12px',
-              padding: '7px 10px',
-              borderRadius: '8px',
-              background: '#f1f5f9',
-              border: '1px solid #cbd5e1',
-            }}
-          >
-            {OS_STAGES.map((st, idx) => {
-              const isDone = idx <= currentStageIdx;
-              const isCurrent = idx === currentStageIdx;
-              return (
-                <div
-                  key={st}
-                  style={{
-                    textAlign: 'center',
-                    padding: '4px 6px',
-                    borderRadius: '6px',
-                    fontSize: '0.67rem',
-                    fontWeight: isCurrent ? 900 : 700,
-                    background: isCurrent ? '#0284c7' : isDone ? '#dbeafe' : '#ffffff',
-                    color: isCurrent ? '#ffffff' : isDone ? '#1e40af' : '#64748b',
-                    border: `1px solid ${isCurrent ? '#0369a1' : isDone ? '#93c5fd' : '#e2e8f0'}`,
-                  }}
-                >
-                  {idx + 1}. {st}
-                </div>
-              );
-            })}
-          </div>
+          {/* ESTEIRA DE ETAPAS DA ORDEM DE SERVIÇO (EXCLUSIVO MEGA PRINT) */}
+          {!isMegaFilmes && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(5, 1fr)',
+                gap: '6px',
+                marginBottom: '12px',
+                padding: '7px 10px',
+                borderRadius: '8px',
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+              }}
+            >
+              {OS_STAGES.map((st, idx) => {
+                const isDone = idx <= currentStageIdx;
+                const isCurrent = idx === currentStageIdx;
+                return (
+                  <div
+                    key={st}
+                    style={{
+                      textAlign: 'center',
+                      padding: '4px 6px',
+                      borderRadius: '6px',
+                      fontSize: '0.67rem',
+                      fontWeight: isCurrent ? 900 : 700,
+                      background: isCurrent ? '#0284c7' : isDone ? '#dbeafe' : '#ffffff',
+                      color: isCurrent ? '#ffffff' : isDone ? '#1e40af' : '#64748b',
+                      border: `1px solid ${isCurrent ? '#0369a1' : isDone ? '#93c5fd' : '#e2e8f0'}`,
+                    }}
+                  >
+                    {idx + 1}. {st}
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* DADOS DO CLIENTE E UNIDADE EXECUTORA */}
-          <div className="rc-parties-grid">
+          <div className="rc-parties-grid" style={isMegaFilmes ? { marginTop: '10px' } : undefined}>
             <div className="rc-party-card">
               <h3 className="rc-card-title">
                 <User size={13} /> DADOS DO CLIENTE / SOLICITANTE
@@ -633,10 +650,22 @@ ${itemsText}`;
               </h3>
               <p><strong>Unidade Executora:</strong> {brandTitle}</p>
               <p><strong>Consultor / Emissor:</strong> {sale.seller_name || authorizerName}</p>
-              <p>
-                <strong>Volume Técnico:</strong> {parsedItems.length} item(ns)
-                {totalM2 > 0 ? ` • Área Total: ${totalM2.toFixed(2)} m²` : ''}
-              </p>
+              {isMegaFilmes ? (
+                <>
+                  <p>
+                    <strong>Serviços Contratados:</strong> {parsedItems.length} item(ns)
+                  </p>
+                  <p>
+                    <strong>Prazo / Entrega:</strong> {deadlineText}
+                    {sale.delivery_date ? ` • Previsão: ${formatDateBR(sale.delivery_date)}` : ''}
+                  </p>
+                </>
+              ) : (
+                <p>
+                  <strong>Volume Técnico:</strong> {parsedItems.length} item(ns)
+                  {totalM2 > 0 ? ` • Área Total: ${totalM2.toFixed(2)} m²` : ''}
+                </p>
+              )}
               {showValues && (
                 <p>
                   <strong>Condição de Pagamento:</strong> <CreditCard size={11} style={{ verticalAlign: '-1px' }} /> {paymentMethod}
@@ -650,13 +679,19 @@ ${itemsText}`;
             <table className="rc-items-table">
               <thead>
                 <tr>
-                  <th style={{ width: showValues ? '38%' : '48%' }}>Produto / Material / Serviço a Executar</th>
-                  <th style={{ width: showValues ? '22%' : '26%' }}>Medidas / Área (m²)</th>
-                  <th style={{ width: '10%', textAlign: 'center' }}>Qtd</th>
-                  {!showValues && <th style={{ width: '16%' }}>Acabamento</th>}
+                  <th style={{ width: showDimensionsCol ? (showValues ? '38%' : '48%') : (showValues ? '58%' : '88%') }}>
+                    {isMegaFilmes ? 'Serviço a Executar' : 'Produto / Material / Serviço a Executar'}
+                  </th>
+                  {showDimensionsCol && (
+                    <th style={{ width: showValues ? '22%' : '26%' }}>Medidas / Área (m²)</th>
+                  )}
+                  <th style={{ width: showDimensionsCol ? '10%' : '12%', textAlign: 'center' }}>Qtd</th>
+                  {!showValues && showDimensionsCol && <th style={{ width: '16%' }}>Acabamento</th>}
                   {showValues && (
                     <>
-                      <th style={{ width: '15%', textAlign: 'right' }}>Unit. / m²</th>
+                      <th style={{ width: '15%', textAlign: 'right' }}>
+                        {showDimensionsCol ? 'Unit. / m²' : 'Valor Unit.'}
+                      </th>
                       <th style={{ width: '15%', textAlign: 'right' }}>Subtotal</th>
                     </>
                   )}
@@ -683,17 +718,19 @@ ${itemsText}`;
                           </div>
                         )}
                       </td>
-                      <td>
-                        {hasDim ? (
-                          <span>
-                            <strong>{it.width}m × {it.height}m</strong> ({itemM2} m²/peça)
-                          </span>
-                        ) : (
-                          <span>Unidade / Serviço</span>
-                        )}
-                      </td>
+                      {showDimensionsCol && (
+                        <td>
+                          {hasDim ? (
+                            <span>
+                              <strong>{it.width}m × {it.height}m</strong> ({itemM2} m²/peça)
+                            </span>
+                          ) : (
+                            <span>Unidade / Serviço</span>
+                          )}
+                        </td>
+                      )}
                       <td style={{ textAlign: 'center', fontWeight: 800 }}>{it.quantity || 1}</td>
-                      {!showValues && (
+                      {!showValues && showDimensionsCol && (
                         <td>
                           <strong>{it.finishing || 'Padrão'}</strong>
                         </td>
