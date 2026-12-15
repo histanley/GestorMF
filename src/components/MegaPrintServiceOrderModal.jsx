@@ -21,10 +21,9 @@ import {
   Play,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
 import { apiRegisterIssuedDocument } from '../utils/api';
+import { exportElementToMultipagePdf } from '../utils/pdfExport';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return 'A definir';
@@ -255,47 +254,11 @@ export default function MegaPrintServiceOrderModal({
     if (!sheetRef.current || isDownloadingPdf) return;
     setIsDownloadingPdf(true);
     try {
-      const element = sheetRef.current;
-      const images = Array.from(element.querySelectorAll('img'));
-      await Promise.all(
-        images.map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      const prevMinHeight = element.style.minHeight;
-      const targetMinHeight = Math.max(element.offsetHeight, Math.round(element.offsetWidth * 1.4142));
-      element.style.minHeight = `${targetMinHeight}px`;
-
-      const canvas = await html2canvas(element, {
-        scale: 2.2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-      });
-
-      element.style.minHeight = prevMinHeight;
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
-
       const cleanCode = String(sale.code || 'OS').replace(/[^a-zA-Z0-9_-]/g, '_');
       const suffix = showValues ? 'Completa' : 'Producao';
       const filename = `Ordem_de_Servico_${cleanCode}_${suffix}.pdf`;
-      pdf.save(filename);
+
+      await exportElementToMultipagePdf(sheetRef.current, filename);
 
       alertDialog({
         title: 'Ordem de Serviço Baixada!',

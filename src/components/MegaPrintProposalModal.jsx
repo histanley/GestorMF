@@ -21,10 +21,9 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
 import { apiRegisterIssuedDocument } from '../utils/api';
+import { exportElementToMultipagePdf } from '../utils/pdfExport';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return '';
@@ -50,31 +49,31 @@ export default function MegaPrintProposalModal({
   const isMegaFilmes = company === 'megafilmes' || String(quote?.company || '').toLowerCase() === 'megafilmes' || String(quote?.code || '').toUpperCase().startsWith('MF-');
   const companyInfo = isMegaFilmes
     ? {
-        brandTitle: 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS',
-        brandShort: 'MegaFilmes',
-        legalName: 'RG DA SILVA - ME',
-        cnpj: '21.973.641/0001-00',
-        address: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - CEP: 69314-318 - Boa Vista / RR',
-        addressShort: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR',
-        phone: '(95) 99815-1738',
-        email: 'megafilmesefotografia@gmail.com',
-        pixPhone: '95998151738',
-        pixCnpj: '21.973.641/0001-00',
-        pixBeneficiary: 'RG DA SILVA - ME (Mega Filmes e Fotografia)',
-      }
+      brandTitle: 'MEGAFILMES PRODUÇÕES AUDIOVISUAIS',
+      brandShort: 'MegaFilmes',
+      legalName: 'RG DA SILVA - ME',
+      cnpj: '21.973.641/0001-00',
+      address: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - CEP: 69314-318 - Boa Vista / RR',
+      addressShort: 'Alameda dos Tatus, 155 - Dr. Silvio Leite - Boa Vista, RR',
+      phone: '(95) 99815-1738',
+      email: 'megafilmesefotografia@gmail.com',
+      pixPhone: '95998151738',
+      pixCnpj: '21.973.641/0001-00',
+      pixBeneficiary: 'RG DA SILVA - ME (Mega Filmes e Fotografia)',
+    }
     : {
-        brandTitle: 'MEGA PRINT COMUNICAÇÃO VISUAL',
-        brandShort: 'Mega Print',
-        legalName: 'S. O. DO NASCIMENTO',
-        cnpj: '54.901.981/0001-77',
-        address: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR',
-        addressShort: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR',
-        phone: '(95) 98121-3537',
-        email: 'megaprintrr@gmail.com',
-        pixPhone: '95998151738',
-        pixCnpj: '54.901.981/0001-77',
-        pixBeneficiary: 'S. O. DO NASCIMENTO (Mega Print)',
-      };
+      brandTitle: 'MEGA PRINT COMUNICAÇÃO VISUAL',
+      brandShort: 'Mega Print',
+      legalName: 'S. O. DO NASCIMENTO',
+      cnpj: '54.901.981/0001-77',
+      address: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista / RR',
+      addressShort: 'Rua Sardinha, 1051, Santa Tereza - Boa Vista, RR',
+      phone: '(95) 98121-3537',
+      email: 'megaprintrr@gmail.com',
+      pixPhone: '95998151738',
+      pixCnpj: '54.901.981/0001-77',
+      pixBeneficiary: 'S. O. DO NASCIMENTO (Mega Print)',
+    };
   const brandTitle = companyInfo.brandTitle;
   const brandShort = companyInfo.brandShort;
   if (!quote) return null;
@@ -139,9 +138,8 @@ export default function MegaPrintProposalModal({
         : 'Proposta Comercial de Fornecimento & Serviços Gráficos',
       holderName: quote.client_name || 'Cliente Comercial',
       holderRole: quote.seller_name ? `Consultor: ${quote.seller_name}` : 'Proposta Comercial',
-      referencePeriod: `Emissão: ${formatDateBR(quote.issue_date)}${
-        quote.expiry_date ? ` • Validade: ${formatDateBR(quote.expiry_date)}` : ''
-      }`,
+      referencePeriod: `Emissão: ${formatDateBR(quote.issue_date)}${quote.expiry_date ? ` • Validade: ${formatDateBR(quote.expiry_date)}` : ''
+        }`,
       statusLabel: quote.status || 'Pendente',
       totalAmount: Number(quote.total) || 0,
       authorizerName,
@@ -152,7 +150,7 @@ export default function MegaPrintProposalModal({
         label: `Item ${idx + 1}: ${it.name || 'Item da Proposta'}`,
         value: `${Number(it.quantity) || 1} un.${it.finishing ? ` • ${it.finishing}` : ''}`,
       })),
-    }).catch(() => {});
+    }).catch(() => { });
   }, [
     quote?.code,
     quote?.client_name,
@@ -187,50 +185,10 @@ export default function MegaPrintProposalModal({
     setIsDownloadingPdf(true);
 
     try {
-      const element = sheetRef.current;
-
-      // Garantir carregamento das imagens antes da captura
-      const images = Array.from(element.querySelectorAll('img'));
-      await Promise.all(
-        images.map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      const prevMinHeight = element.style.minHeight;
-      const targetMinHeight = Math.max(element.offsetHeight, Math.round(element.offsetWidth * 1.4142));
-      element.style.minHeight = `${targetMinHeight}px`;
-
-      const canvas = await html2canvas(element, {
-        scale: 2.2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-      });
-
-      element.style.minHeight = prevMinHeight;
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
-
       const cleanCode = (quote.code || (isMegaFilmes ? 'MF-0000' : 'MP-0000')).replace(/[^a-zA-Z0-9_-]/g, '_');
       const filename = `Orcamento_${isMegaFilmes ? 'MegaFilmes' : 'MegaPrint'}_${cleanCode}.pdf`;
 
-      pdf.save(filename);
+      await exportElementToMultipagePdf(sheetRef.current, filename);
 
       alertDialog({
         title: 'PDF Baixado com Sucesso!',

@@ -15,10 +15,9 @@ import {
   Loader,
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { formatCurrency, formatDateBR } from '../utils/rentalsData';
 import { alertDialog } from '../utils/dialog';
+import { exportElementToMultipagePdf } from '../utils/pdfExport';
 
 export default function RentalContractModal({ rental, currentUser = null, onClose }) {
   if (!rental) return null;
@@ -91,46 +90,12 @@ export default function RentalContractModal({ rental, currentUser = null, onClos
     setIsDownloadingPdf(true);
 
     try {
-      const element = sheetRef.current;
-
-      // Garantir carregamento das imagens antes da captura
-      const images = Array.from(element.querySelectorAll('img'));
-      await Promise.all(
-        images.map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      const canvas = await html2canvas(element, {
-        scale: 2.2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.98);
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 297));
-
       const cleanCode = (rental.code || 'DOC').replace(/[^a-zA-Z0-9_-]/g, '_');
       const filename = isReserved
         ? `Reserva_${cleanCode}.pdf`
         : `Contrato_Locacao_${cleanCode}.pdf`;
 
-      pdf.save(filename);
+      await exportElementToMultipagePdf(sheetRef.current, filename);
 
       alertDialog({
         title: 'PDF Baixado com Sucesso!',

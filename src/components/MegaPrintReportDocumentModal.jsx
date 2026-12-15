@@ -14,10 +14,9 @@ import {
   Filter
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { alertDialog } from '../utils/dialog';
 import { apiRegisterIssuedDocument } from '../utils/api';
+import { exportElementToMultipagePdf } from '../utils/pdfExport';
 
 const formatBRL = (val) => {
   const num = Number(val) || 0;
@@ -115,60 +114,11 @@ export default function MegaPrintReportDocumentModal({
     setIsDownloadingPdf(true);
 
     try {
-      const element = sheetRef.current;
-      const images = Array.from(element.querySelectorAll('img'));
-      await Promise.all(
-        images.map((img) => {
-          if (img.complete) return Promise.resolve();
-          return new Promise((resolve) => {
-            img.onload = resolve;
-            img.onerror = resolve;
-          });
-        })
-      );
-
-      const prevMinHeight = element.style.minHeight;
-      const targetMinHeight = Math.max(element.offsetHeight, Math.round(element.offsetWidth * 1.4142));
-      element.style.minHeight = `${targetMinHeight}px`;
-
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff'
-      });
-
-      element.style.minHeight = prevMinHeight;
-
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4'
-      });
-
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const imgData = canvas.toDataURL('image/jpeg', 0.96);
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
-
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 2) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
-        heightLeft -= pageHeight;
-      }
-
       const scopeTag = docScope === 'full' ? 'Completo' : activeReport;
       const companyTag = isMegaFilmes ? 'MegaFilmes' : 'MegaPrint';
       const filename = `Relatorio_${companyTag}_${scopeTag}_${docCode}.pdf`;
-      pdf.save(filename);
+
+      await exportElementToMultipagePdf(sheetRef.current, filename);
 
       alertDialog({
         title: 'PDF Oficial Baixado!',

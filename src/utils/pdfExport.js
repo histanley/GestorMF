@@ -3,13 +3,18 @@ import { jsPDF } from 'jspdf';
 
 const SAFE_BREAK_SELECTOR = [
   '.rc-contract-header',
+  '.rc-doc-header-official',
   '.rc-title-banner',
+  '.rc-title-bar',
   '.rc-parties-grid',
   '.rc-dates-bar',
+  '.rc-schedule-strip',
   '.rc-items-section-title',
+  '.mpr-doc-section-title',
   'tr',
   '.rc-financial-summary',
   '.rc-clauses-box',
+  '.rc-terms-box',
   '.rc-signatures-grid-v2',
 ].join(', ');
 
@@ -44,20 +49,29 @@ const OVERLAY_EXPAND_CSS = `
   }
 `;
 
-async function waitForImages(element) {
+async function waitForImages(element, timeoutMs = 3000) {
   const images = Array.from(element.querySelectorAll('img'));
-  await Promise.all(
-    images.map((img) => {
-      if (img.complete) return Promise.resolve();
-      return new Promise((resolve) => {
-        img.onload = resolve;
-        img.onerror = resolve;
-      });
-    })
-  );
+  const imgPromises = images.map((img) => {
+    if (img.complete) return Promise.resolve();
+    return new Promise((resolve) => {
+      img.addEventListener('load', resolve, { once: true });
+      img.addEventListener('error', resolve, { once: true });
+    });
+  });
+
+  if (imgPromises.length > 0) {
+    await Promise.race([
+      Promise.all(imgPromises),
+      new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+  }
   if (document.fonts && typeof document.fonts.ready?.then === 'function') {
     await document.fonts.ready;
   }
+}
+
+function nextAnimationFrame() {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 function collectSafeBreakOffsetsCss(element) {
@@ -247,5 +261,277 @@ export async function printOfficialSheet(element) {
   } catch (err) {
     cleanup();
     throw err;
+  }
+}
+
+function collectAtomicBlocks(clone, maxSlicePx) {
+  const cloneRect = clone.getBoundingClientRect();
+  const blocks = [];
+
+  const selectors = [
+    'table thead tr',
+    'table tbody tr',
+    '.rc-doc-header-official',
+    '.rc-title-bar',
+    '.rc-parties-grid',
+    '.rc-schedule-strip',
+    '.rc-terms-box',
+    '.rc-signatures-grid-v2',
+    '.mpr-doc-section-title',
+  ];
+
+  const seen = new Set();
+  const register = (el) => {
+    if (!el || seen.has(el)) return;
+    seen.add(el);
+    const r = el.getBoundingClientRect();
+    const top = Math.max(0, r.top - cloneRect.top);
+    const bottom = Math.max(top, r.bottom - cloneRect.top);
+    const height = bottom - top;
+    if (height > 0 && height <= maxSlicePx * 0.85) {
+      blocks.push({ top, bottom, height });
+    }
+  };
+
+  clone.querySelectorAll(selectors.join(', ')).forEach(register);
+
+  Array.from(clone.children).forEach((child) => {
+    if (child.tagName !== 'DIV') return;
+    if (
+      child.classList.contains('rc-items-section') ||
+      child.classList.contains('mpr-doc-section') ||
+      child.querySelector('.rc-items-table')
+    ) {
+      return;
+    }
+    register(child);
+  });
+
+  return blocks;
+}
+
+function computePageSlices(totalHeightPx, firstPageMaxPx, nextPageMaxPx, blocks) {
+  const slices = [];
+  let currentY = 0;
+
+  while (currentY < totalHeightPx - 1) {
+    const isFirst = slices.length === 0;
+    const maxSlicePx = isFirst ? firstPageMaxPx : nextPageMaxPx;
+    const idealCut = currentY + maxSlicePx;
+
+    if (idealCut >= totalHeightPx) {
+      slices.push({ startPx: currentY, endPx: totalHeightPx });
+      break;
+    }
+
+    let cutY = idealCut;
+    let earliestTop = Infinity;
+
+    for (const b of blocks) {
+      if (b.top < idealCut && b.bottom > idealCut) {
+        if (b.top < earliestTop) {
+          earliestTop = b.top;
+        }
+      }
+    }
+
+    if (Number.isFinite(earliestTop)) {
+      const safeCut = Math.floor(earliestTop) - 4;
+      if (safeCut > currentY + maxSlicePx * 0.25) {
+        cutY = safeCut;
+      }
+    }
+
+    if (cutY <= currentY) {
+      cutY = idealCut;
+    }
+
+    slices.push({ startPx: currentY, endPx: cutY });
+    currentY = cutY;
+  }
+
+  return slices;
+}
+
+/**
+ * Exporta um elemento de documento A4 (Proposta, Ordem de Serviço, Relatório ou Contrato)
+ * capturando 100% do conteúdo sem cortes de scroll/overflow e paginando automaticamente em múltiplas páginas A4.
+ */
+export async function exportElementToMultipagePdf(element, filename) {
+  if (!element) throw new Error('Elemento do documento não encontrado.');
+
+  await waitForImages(element);
+
+  const captureWidth = Math.max(element.clientWidth || element.offsetWidth || 860, 794);
+  const a4PagePx = Math.round(captureWidth * (297 / 210));
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'rental-contract-modal';
+  wrapper.style.position = 'fixed';
+  wrapper.style.left = '-10000px';
+  wrapper.style.top = '0';
+  wrapper.style.zIndex = '-1';
+  wrapper.style.width = `${captureWidth}px`;
+  wrapper.style.maxWidth = 'none';
+  wrapper.style.maxHeight = 'none';
+  wrapper.style.height = 'auto';
+  wrapper.style.overflow = 'visible';
+  wrapper.style.background = '#ffffff';
+  wrapper.style.border = 'none';
+  wrapper.style.boxShadow = 'none';
+  wrapper.style.borderRadius = '0';
+  wrapper.style.pointerEvents = 'none';
+
+  const clone = element.cloneNode(true);
+  clone.style.width = `${captureWidth}px`;
+  clone.style.maxWidth = 'none';
+  clone.style.overflow = 'visible';
+  clone.style.overflowY = 'visible';
+  clone.style.maxHeight = 'none';
+  clone.style.height = 'auto';
+  clone.style.minHeight = 'auto';
+  clone.style.boxSizing = 'border-box';
+
+  clone.querySelectorAll('*').forEach((node) => {
+    const styleAttr = node.getAttribute('style') || '';
+    if (styleAttr.includes('overflow') || styleAttr.includes('max-height')) {
+      node.style.overflow = 'visible';
+      node.style.overflowY = 'visible';
+      node.style.maxHeight = 'none';
+    }
+  });
+
+  wrapper.appendChild(clone);
+  document.body.appendChild(wrapper);
+
+  try {
+    await waitForImages(clone);
+    await nextAnimationFrame();
+    await nextAnimationFrame();
+
+    const naturalHeightPx = Math.ceil(clone.scrollHeight);
+
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = pdf.internal.pageSize.getHeight();
+
+    if (naturalHeightPx <= a4PagePx + 4) {
+      clone.style.minHeight = `${a4PagePx}px`;
+      await nextAnimationFrame();
+
+      const singleHeightPx = Math.max(Math.ceil(clone.scrollHeight), a4PagePx);
+      const canvas = await html2canvas(clone, {
+        scale: 2.2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        width: captureWidth,
+        height: singleHeightPx,
+        windowWidth: captureWidth,
+        windowHeight: singleHeightPx,
+        scrollX: 0,
+        scrollY: 0,
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const imgHeight = Math.min(pdfHeight, (canvas.height * pdfWidth) / canvas.width);
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, imgHeight);
+      pdf.save(filename);
+      return { pageCount: 1 };
+    }
+
+    clone.style.minHeight = 'auto';
+    const sigBox = clone.querySelector('.rc-signatures-megaprint');
+    if (sigBox) {
+      sigBox.style.setProperty('margin-top', '16px', 'important');
+    }
+    await nextAnimationFrame();
+    await nextAnimationFrame();
+
+    const totalHeightPx = Math.ceil(clone.scrollHeight);
+    const bottomMarginMm = 10;
+    const topMarginMmNext = 10;
+    const pxPerMm = captureWidth / pdfWidth;
+
+    const firstPageMaxPx = Math.floor((pdfHeight - bottomMarginMm) * pxPerMm);
+    const nextPageMaxPx = Math.floor((pdfHeight - topMarginMmNext - bottomMarginMm) * pxPerMm);
+
+    const atomicBlocks = collectAtomicBlocks(clone, nextPageMaxPx);
+    const slices = computePageSlices(totalHeightPx, firstPageMaxPx, nextPageMaxPx, atomicBlocks);
+
+    const scale = Math.min(
+      2,
+      Math.max(1.2, Math.floor((14000 / Math.max(1, totalHeightPx)) * 100) / 100)
+    );
+
+    const fullCanvas = await html2canvas(clone, {
+      scale,
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+      width: captureWidth,
+      height: totalHeightPx,
+      windowWidth: captureWidth,
+      windowHeight: totalHeightPx,
+      scrollX: 0,
+      scrollY: 0,
+    });
+
+    const ratioY = fullCanvas.height / totalHeightPx;
+
+    slices.forEach((slice, idx) => {
+      if (idx > 0) {
+        pdf.addPage();
+      }
+
+      const srcY = Math.max(0, Math.floor(slice.startPx * ratioY));
+      const srcEnd = Math.min(fullCanvas.height, Math.ceil(slice.endPx * ratioY));
+      const srcH = Math.max(1, srcEnd - srcY);
+
+      const pageCanvas = document.createElement('canvas');
+      pageCanvas.width = fullCanvas.width;
+      pageCanvas.height = srcH;
+      const ctx = pageCanvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+      ctx.drawImage(
+        fullCanvas,
+        0,
+        srcY,
+        fullCanvas.width,
+        srcH,
+        0,
+        0,
+        fullCanvas.width,
+        srcH
+      );
+
+      const pageImg = pageCanvas.toDataURL('image/jpeg', 0.96);
+      const yOffsetMm = idx === 0 ? 0 : topMarginMmNext;
+      const maxSliceMm = pdfHeight - yOffsetMm - bottomMarginMm;
+      const sliceMm = Math.min(maxSliceMm, (srcH * pdfWidth) / fullCanvas.width);
+
+      pdf.addImage(pageImg, 'JPEG', 0, yOffsetMm, pdfWidth, sliceMm);
+
+      pdf.setFontSize(8);
+      pdf.setTextColor(100, 116, 139);
+      pdf.text(`Página ${idx + 1} de ${slices.length}`, pdfWidth - 10, pdfHeight - 4.5, {
+        align: 'right',
+      });
+    });
+
+    pdf.save(filename);
+    return { pageCount: slices.length };
+  } finally {
+    if (wrapper.parentNode) {
+      wrapper.parentNode.removeChild(wrapper);
+    }
   }
 }
