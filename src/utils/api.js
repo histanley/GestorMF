@@ -892,6 +892,14 @@ export async function apiConvertQuoteToSale(quoteId, extraData = {}, company = '
   });
 }
 
+export async function apiCreateDirectSale(saleData, company = 'megaprint') {
+  const target = saleData?.company || company || 'megaprint';
+  return await apiRequest(`/megaprint.php?action=save_direct_sale&company=${encodeURIComponent(target)}`, {
+    method: 'POST',
+    body: JSON.stringify({ ...saleData, company: target }),
+  });
+}
+
 export async function apiUpdateSaleStatus(saleId, statusData = {}, company = 'megaprint') {
   const target = statusData?.company || company || 'megaprint';
   return await apiRequest(`/megaprint.php?action=update_sale_status&company=${encodeURIComponent(target)}`, {

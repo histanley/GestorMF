@@ -72,7 +72,8 @@ import {
   Film,
   Tv,
   Server,
-  Copy
+  Copy,
+  Zap
 } from 'lucide-react';
 import { ROLES, normalizeRole } from '../utils/auth';
 import {
@@ -220,7 +221,9 @@ export default function MegaPrintManager({
   controlledSubTab = null,
   onChangeSubTab = null,
   hideSubNavTabs = false,
-  onDataSync = null
+  onDataSync = null,
+  onOpenQuickSale = null,
+  refreshToken = 0
 }) {
   const activeCompany = company === 'megafilmes' ? 'megafilmes' : 'megaprint';
   const isMegaFilmes = activeCompany === 'megafilmes';
@@ -576,6 +579,12 @@ export default function MegaPrintManager({
     loadData(activeCompany);
   }, [activeCompany]);
 
+  useEffect(() => {
+    if (refreshToken > 0) {
+      loadData(activeCompany);
+    }
+  }, [refreshToken, activeCompany]);
+
   const lowStockCount = useMemo(
     () => (stock || []).filter((st) => st.stock_status === 'out' || st.stock_status === 'low').length,
     [stock]
@@ -625,7 +634,7 @@ export default function MegaPrintManager({
     return {
       totalQuotes,
       pendingCount: pendingQuotes.length,
-      approvedCount: approvedQuotes.length,
+      approvedCount: sales.length,
       expiredCount: expiredQuotes.length,
       totalPotential,
       approvedRevenue,
@@ -2150,14 +2159,27 @@ export default function MegaPrintManager({
           )}
 
           {isManagerOrAdmin ? (
-            <button
-              type="button"
-              className="mp-btn-action-primary"
-              onClick={() => handleOpenNewQuote()}
-            >
-              <Plus size={16} />
-              <span>Novo Orçamento</span>
-            </button>
+            <div className="mp-header-actions-group" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {!isMegaFilmes && typeof onOpenQuickSale === 'function' && (
+                <button
+                  type="button"
+                  className="mp-btn-quick-sale"
+                  onClick={onOpenQuickSale}
+                  title="Registrar Venda Rápida / Balcão sem precisar emitir orçamento"
+                >
+                  <Zap size={16} />
+                  <span>Venda Rápida</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="mp-btn-action-primary"
+                onClick={() => handleOpenNewQuote()}
+              >
+                <Plus size={16} />
+                <span>Novo Orçamento</span>
+              </button>
+            </div>
           ) : (
             <div className="mp-collab-badge">
               <Flame size={15} className="text-orange" />
@@ -4172,8 +4194,19 @@ export default function MegaPrintManager({
           <div className="mp-section-intro">
             <div>
               <h3>Vendas &amp; Ordens de Produção</h3>
-              <p>Acompanhe os pedidos aprovados e o fluxo de acabamento da Mega Print.</p>
+              <p>Acompanhe os pedidos aprovados, vendas rápidas e o fluxo de acabamento da Mega Print.</p>
             </div>
+            {!isMegaFilmes && typeof onOpenQuickSale === 'function' && (
+              <button
+                type="button"
+                className="mp-btn-quick-sale"
+                onClick={onOpenQuickSale}
+                title="Registrar venda direta no balcão sem precisar emitir orçamento"
+              >
+                <Zap size={15} />
+                <span>Nova Venda Rápida</span>
+              </button>
+            )}
           </div>
 
           {sales.length === 0 ? (
@@ -4211,7 +4244,7 @@ export default function MegaPrintManager({
                           >
                             <Eye size={13} className="text-blue" /> <strong className="mp-code-tag">#{s.code}</strong>
                           </span>
-                          {s.quote_id && (
+                          {s.quote_id ? (
                             <button
                               type="button"
                               className="mp-ref-pill mp-ref-pill-clickable"
@@ -4220,6 +4253,13 @@ export default function MegaPrintManager({
                             >
                               <FileText size={10} /> Ref. Orçamento
                             </button>
+                          ) : (
+                            <span
+                              className="mp-ref-pill is-direct-sale"
+                              title="Venda direta registrada sem emissão de orçamento prévio"
+                            >
+                              <Zap size={10} /> Venda Rápida
+                            </span>
                           )}
                         </div>
                       </td>

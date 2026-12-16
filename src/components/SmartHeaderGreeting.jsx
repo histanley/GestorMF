@@ -147,6 +147,7 @@ export default function SmartHeaderGreeting({
   onOpenDetailMission = null,
   isMegaPrintOnly = false,
   megaPrintStats = null,
+  onOpenQuickSale = null,
   megaAvatarModel = 'model1',
   megaDockMode = 'floating',
   onWakeMegaFromHeader = null,
@@ -610,8 +611,25 @@ export default function SmartHeaderGreeting({
           </div>
         )}
 
-        {/* CÁPSULA C: ATALHO DE AÇÃO RÁPIDA (ADMIN / MEU ESPAÇO) */}
+        {/* CÁPSULA C: ATALHO DE AÇÃO RÁPIDA (ADMIN / MEU ESPAÇO / VENDA RÁPIDA MEGA PRINT) */}
         <div className="sh-action-wrap">
+          {isMegaPrintOnly && typeof onOpenQuickSale === 'function' && (
+            <button
+              type="button"
+              className="sh-hero-action-btn quick-sale-mode"
+              onClick={onOpenQuickSale}
+              title="Registrar Venda Rápida / Balcão na Mega Print sem precisar emitir orçamento"
+            >
+              <div className="sh-action-icon-circle">
+                <Zap size={15} />
+              </div>
+              <div className="sh-action-text-col">
+                <span className="sh-action-primary">Venda Rápida</span>
+                <span className="sh-action-secondary">Balcão / Direta</span>
+              </div>
+            </button>
+          )}
+
           {isAdminUser ? (
             activeTab !== 'admin' ? (
               <button

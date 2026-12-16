@@ -60,6 +60,7 @@ export default function MegaPrintWarehouseSection({
   // Modal de Cadastro / Edição de Item do Almoxarifado (com Estoque Mínimo e Vínculo ao Catálogo)
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
   const [isSavingStock, setIsSavingStock] = useState(false);
+  const [catalogLinkSearch, setCatalogLinkSearch] = useState('');
   const [stockForm, setStockForm] = useState({
     id: '',
     name: '',
@@ -198,7 +199,35 @@ export default function MegaPrintWarehouseSection({
     );
   }, [stockMovements, search]);
 
+  const normalizeSearchText = (str) =>
+    String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+  const filteredLinkCatalogItems = useMemo(() => {
+    const list = Array.isArray(items) ? items : [];
+    const q = normalizeSearchText(catalogLinkSearch).trim();
+    const linkedSet = new Set(stockForm.linked_catalog_ids || []);
+    const matched = q
+      ? list.filter((it) => {
+          const name = normalizeSearchText(it.name);
+          const cat = normalizeSearchText(it.category);
+          const desc = normalizeSearchText(it.description);
+          return name.includes(q) || cat.includes(q) || desc.includes(q);
+        })
+      : list;
+
+    return [...matched].sort((a, b) => {
+      const aLinked = linkedSet.has(a.id) ? 0 : 1;
+      const bLinked = linkedSet.has(b.id) ? 0 : 1;
+      if (aLinked !== bLinked) return aLinked - bLinked;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+    });
+  }, [items, catalogLinkSearch, stockForm.linked_catalog_ids]);
+
   const handleOpenNewStock = () => {
+    setCatalogLinkSearch('');
     setStockForm({
       id: '',
       name: '',
@@ -215,6 +244,7 @@ export default function MegaPrintWarehouseSection({
   };
 
   const handleOpenEditStock = (st) => {
+    setCatalogLinkSearch('');
     const linked = (linkedCatalogByStockId.get(String(st.id)) || []).map((c) => c.id);
     setStockForm({
       id: st.id,
@@ -1197,7 +1227,7 @@ export default function MegaPrintWarehouseSection({
 
       {/* MODAL 1: CADASTRAR / EDITAR INSUMO DO ALMOXARIFADO & ESTOQUE MÍNIMO */}
       {isStockModalOpen && (
-        <div className="mp-modal-overlay" onClick={() => setIsStockModalOpen(false)}>
+        <div className="mp-modal-overlay">
           <div className="mp-modal-card mp-item-modal-card mp-exec-modal-wide" onClick={(e) => e.stopPropagation()}>
             <div className="mp-modal-header mp-item-modal-header">
               <div className="mp-modal-title">
@@ -1376,29 +1406,86 @@ export default function MegaPrintWarehouseSection({
                         Produtos / Serviços do Catálogo que consomem este insumo ({stockForm.linked_catalog_ids.length} vinculado(s))
                       </span>
                     </label>
+
+                    {stockForm.linked_catalog_ids.length > 0 && (
+                      <div className="mp-wh-linked-summary">
+                        {stockForm.linked_catalog_ids.map((linkedId) => {
+                          const catObj = items.find((it) => it.id === linkedId);
+                          if (!catObj) return null;
+                          return (
+                            <span key={linkedId} className="mp-wh-linked-pill">
+                              <span>✓ {catObj.name}</span>
+                              <button
+                                type="button"
+                                aria-label={`Desvincular ${catObj.name}`}
+                                onClick={() =>
+                                  setStockForm((prev) => ({
+                                    ...prev,
+                                    linked_catalog_ids: prev.linked_catalog_ids.filter((id) => id !== linkedId),
+                                  }))
+                                }
+                              >
+                                <X size={11} />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="mp-wh-catalog-search-bar">
+                      <Search size={14} className="mp-wh-catalog-search-icon" />
+                      <input
+                        type="text"
+                        className="mp-wh-catalog-search-input"
+                        placeholder="Digite para filtrar e carregar produtos/serviços do catálogo..."
+                        value={catalogLinkSearch}
+                        onChange={(e) => setCatalogLinkSearch(e.target.value)}
+                      />
+                      {catalogLinkSearch && (
+                        <button
+                          type="button"
+                          className="mp-wh-catalog-search-clear"
+                          title="Limpar busca"
+                          onClick={() => setCatalogLinkSearch('')}
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                      <span className="mp-wh-catalog-search-count">
+                        {filteredLinkCatalogItems.length} de {items.length}
+                      </span>
+                    </div>
+
                     <div className="mp-wh-catalog-link-grid">
-                      {items.map((catIt) => {
-                        const isChecked = stockForm.linked_catalog_ids.includes(catIt.id);
-                        return (
-                          <button
-                            key={catIt.id}
-                            type="button"
-                            className={`mp-wh-cat-chip ${isChecked ? 'is-selected' : ''}`}
-                            onClick={() => {
-                              setStockForm((prev) => {
-                                const exists = prev.linked_catalog_ids.includes(catIt.id);
-                                const next = exists
-                                  ? prev.linked_catalog_ids.filter((id) => id !== catIt.id)
-                                  : [...prev.linked_catalog_ids, catIt.id];
-                                return { ...prev, linked_catalog_ids: next };
-                              });
-                            }}
-                          >
-                            <span>{isChecked ? '✓' : '+'}</span>
-                            <span>{catIt.name}</span>
-                          </button>
-                        );
-                      })}
+                      {filteredLinkCatalogItems.length === 0 ? (
+                        <div className="mp-wh-catalog-empty">
+                          Nenhum produto ou serviço encontrado para &ldquo;{catalogLinkSearch}&rdquo;.
+                        </div>
+                      ) : (
+                        filteredLinkCatalogItems.map((catIt) => {
+                          const isChecked = stockForm.linked_catalog_ids.includes(catIt.id);
+                          return (
+                            <button
+                              key={catIt.id}
+                              type="button"
+                              className={`mp-wh-cat-chip ${isChecked ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                setStockForm((prev) => {
+                                  const exists = prev.linked_catalog_ids.includes(catIt.id);
+                                  const next = exists
+                                    ? prev.linked_catalog_ids.filter((id) => id !== catIt.id)
+                                    : [...prev.linked_catalog_ids, catIt.id];
+                                  return { ...prev, linked_catalog_ids: next };
+                                });
+                              }}
+                            >
+                              <span>{isChecked ? '✓' : '+'}</span>
+                              <span>{catIt.name}</span>
+                            </button>
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1423,7 +1510,7 @@ export default function MegaPrintWarehouseSection({
 
       {/* MODAL 2: ENTRADA / REPOSIÇÃO OU BAIXA AVULSA DE ESTOQUE */}
       {adjustModal && (
-        <div className="mp-modal-overlay" onClick={() => setAdjustModal(null)}>
+        <div className="mp-modal-overlay">
           <div className="mp-modal-card mp-item-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="mp-modal-header mp-item-modal-header">
               <div className="mp-modal-title">

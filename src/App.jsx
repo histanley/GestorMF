@@ -60,6 +60,7 @@ import MegaPrintManager from './components/MegaPrintManager';
 import MegaPrintCollaboratorSpace from './components/MegaPrintCollaboratorSpace';
 import MegaPrintTvDashboard from './components/MegaPrintTvDashboard';
 import MegaFilmesTvDashboard from './components/MegaFilmesTvDashboard';
+import MegaPrintQuickSaleModal from './components/MegaPrintQuickSaleModal';
 import SmartHeaderGreeting from './components/SmartHeaderGreeting';
 import MissionModal from './components/MissionModal';
 import MissionDetailModal from './components/MissionDetailModal';
@@ -440,6 +441,48 @@ export default function App() {
   });
 
   const knownMegaPrintSalesRef = useRef(null);
+  const [isQuickSaleModalOpen, setIsQuickSaleModalOpen] = useState(false);
+  const [megaPrintRefreshToken, setMegaPrintRefreshToken] = useState(0);
+
+  const refreshMegaPrintSnapshotNow = useCallback(() => {
+    if (!currentUser || !canAccessMegaPrint) return Promise.resolve(null);
+    return apiGetMegaPrintData('megaprint')
+      .then((res) => {
+        if (!res || !res.success) return null;
+        const salesArr = res.sales || [];
+        const stockArr = res.stock || [];
+        const lowStockCount = stockArr.filter(
+          (st) => st.stock_status === 'out' || st.stock_status === 'low'
+        ).length;
+        const activeQueueCount = salesArr.filter(
+          (s) => (s.production_status || 'Aguardando Arte') !== 'Entregue'
+        ).length;
+        setMegaPrintSnapshot({
+          quotes: res.quotes || [],
+          sales: salesArr,
+          items: res.items || [],
+          clients: res.clients || [],
+          stock: stockArr,
+          lowStockCount,
+          activeQueueCount,
+        });
+        return res;
+      })
+      .catch(() => null);
+  }, [currentUser, canAccessMegaPrint]);
+
+  const handleOpenQuickSale = useCallback(() => {
+    if (!canAccessMegaPrint) return;
+    if (!megaPrintSnapshot?.items || megaPrintSnapshot.items.length === 0) {
+      refreshMegaPrintSnapshotNow();
+    }
+    setIsQuickSaleModalOpen(true);
+  }, [canAccessMegaPrint, megaPrintSnapshot?.items, refreshMegaPrintSnapshotNow]);
+
+  const handleQuickSaleCreated = useCallback(() => {
+    refreshMegaPrintSnapshotNow();
+    setMegaPrintRefreshToken((prev) => prev + 1);
+  }, [refreshMegaPrintSnapshotNow]);
 
   // Carrega dados da Mega Print periodicamente para contadores, Almoxarifado (alertas de estoque) e Notificações em tempo real
   useEffect(() => {
@@ -4785,6 +4828,7 @@ export default function App() {
             onNewMission={canManageFleetAndTeams ? () => handleOpenNewMission() : null}
             onOpenDetailMission={(m) => setDetailMissionId(typeof m === 'object' ? m.id : m)}
             isMegaPrintOnly={isMegaPrintOnlyUser}
+            onOpenQuickSale={isMegaPrintOnlyUser ? handleOpenQuickSale : null}
             megaPrintStats={{
               activeQueueCount: megaPrintSnapshot.activeQueueCount,
               quotesCount: megaPrintSnapshot.quotes.length
@@ -5180,6 +5224,8 @@ export default function App() {
             onChangeSubTab={isMegaPrintOnlyUser ? setMegaPrintSubTab : setAdminCommercialSubTab}
             hideSubNavTabs={isMegaPrintOnlyUser}
             onDataSync={setMegaPrintSnapshot}
+            onOpenQuickSale={canAccessMegaPrint ? handleOpenQuickSale : null}
+            refreshToken={megaPrintRefreshToken}
           />
         )}
       </main>
@@ -5410,6 +5456,20 @@ export default function App() {
           onRestInHeader={handleSendMegaToStandby}
         />
       )}
+      {/* Modal de Venda Rápida Direta (Mega Print) */}
+      {canAccessMegaPrint && (
+        <MegaPrintQuickSaleModal
+          isOpen={isQuickSaleModalOpen}
+          onClose={() => setIsQuickSaleModalOpen(false)}
+          company="megaprint"
+          currentUser={currentUser}
+          items={megaPrintSnapshot.items}
+          clients={megaPrintSnapshot.clients}
+          stock={megaPrintSnapshot.stock}
+          onSaleCreated={handleQuickSaleCreated}
+        />
+      )}
+
       {/* Modal e Diálogo Global de Confirmação & Alertas Modernos */}
       <ConfirmModal dialog={activeDialog} onClose={() => setActiveDialog(null)} />
     </div>
