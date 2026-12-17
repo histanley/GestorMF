@@ -52,7 +52,9 @@ import {
   isMissionEligibleForPayout,
   isMemberEligibleForExtraHours,
   calculateExtraHoursRemuneration,
-  isMemberTotemInMission
+  isMemberTotemInMission,
+  isMemberPlataforma360InMission,
+  getMemberEventEquipmentType
 } from '../utils/workHours';
 import {
   PAYROLL_CARRYOVER_START_MONTH,
@@ -556,10 +558,13 @@ export default function TeamPayoutsDashboard({
           const inHoursWorked = offHoursInfo.inHours;
 
           const isTotem = isMemberTotemInMission(m, member);
-          const isTotemOffHours = isTotem && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
+          const isP360 = isMemberPlataforma360InMission(m, member);
+          const isEventEquip = isTotem || isP360;
+          const equipType = getMemberEventEquipmentType(m, member);
+          const isEventEquipOffHours = isEventEquip && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
 
           // Modalidade de remuneração (individual do colaborador ou padrão da missão)
-          const memberRemunType = isTotem
+          const memberRemunType = isEventEquip
             ? 'custom'
             : ((m.memberRemunerationTypes && m.memberRemunerationTypes[member.id])
               || m.remunerationType
@@ -569,8 +574,8 @@ export default function TeamPayoutsDashboard({
           const rawCustomRate = (m.customRates && m.customRates[member.id] !== undefined && m.customRates[member.id] !== null && m.customRates[member.id] !== '')
             ? Number(m.customRates[member.id])
             : null;
-          const customRate = isTotem
-            ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
+          const customRate = isEventEquip
+            ? (isEventEquipOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
             : rawCustomRate;
           const effectiveHourlyRate = customRate !== null ? customRate : hourlyRate;
           const effectiveDailyRate = customRate !== null ? customRate : (dailyRate > 0 ? dailyRate : 200);
@@ -582,11 +587,21 @@ export default function TeamPayoutsDashboard({
           if (memberRemunType === 'custom') {
             // Modalidade 3: Personalizada (Cachê ou valor fechado acordado diretamente)
             itemAmount = customRate !== null ? customRate : 0;
-            extraFormulaText = isTotem
-              ? (isTotemOffHours
+            if (equipType === 'totem') {
+              extraFormulaText = isEventEquipOffHours
                 ? `📸 Totem fora do expediente: R$ ${itemAmount.toFixed(2)}`
-                : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)')
-              : `Cachê / Valor fixo acordado: R$ ${itemAmount.toFixed(2)}`;
+                : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)';
+            } else if (equipType === 'plataforma360') {
+              extraFormulaText = isEventEquipOffHours
+                ? `🔄 Plataforma 360º fora do expediente: R$ ${itemAmount.toFixed(2)}`
+                : '🔄 Plataforma 360º em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)';
+            } else if (equipType === 'both') {
+              extraFormulaText = isEventEquipOffHours
+                ? `📸🔄 Totem + Plataforma 360º fora do expediente: R$ ${itemAmount.toFixed(2)}`
+                : '📸🔄 Totem + Plataforma 360º em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)';
+            } else {
+              extraFormulaText = `Cachê / Valor fixo acordado: R$ ${itemAmount.toFixed(2)}`;
+            }
 
             const isPostClosureDay5 = m._cycleOrigin === 'post_closure_day5';
 
@@ -2188,7 +2203,7 @@ export default function TeamPayoutsDashboard({
                           <div className="pmc-v2-prod-row" onClick={() => handleOpenStatement(member, 'custom')}>
                             <div className="pmc-v2-prod-left">
                               <strong className="text-purple">{member.totalCustomCount}x</strong>
-                              <span>Cachês / Totem ({formatBRL(member.totalCustomAmount)})</span>
+                              <span>Cachês / Totem / 360º ({formatBRL(member.totalCustomAmount)})</span>
                             </div>
                             <span className="pmc-v2-prod-tag tag-purple"><Sparkles size={10} /> Raio-X</span>
                           </div>

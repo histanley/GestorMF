@@ -780,7 +780,7 @@ export default function App() {
     const saved = localStorage.getItem('gestormf_roles');
     const parsed = saved ? JSON.parse(saved) : DEFAULT_ROLES;
     const baseList = Array.isArray(parsed) ? parsed : DEFAULT_ROLES;
-    const requiredExtras = ['Operador de Totem', ...MP_COMPANY_ROLES];
+    const requiredExtras = ['Operador de Totem', 'Operador de Plataforma 360º', ...MP_COMPANY_ROLES];
     const nextList = [...baseList];
     requiredExtras.forEach((r) => {
       if (!nextList.includes(r)) nextList.push(r);
@@ -1910,7 +1910,7 @@ export default function App() {
         if (sRes.success && sRes.settings) {
           setSettings((prev) => ({ ...prev, ...sRes.settings }));
           if (Array.isArray(sRes.roles) && sRes.roles.length > 0) {
-            const requiredExtras = ['Operador de Totem', ...MP_COMPANY_ROLES];
+            const requiredExtras = ['Operador de Totem', 'Operador de Plataforma 360º', ...MP_COMPANY_ROLES];
             const merged = [...sRes.roles];
             requiredExtras.forEach((r) => {
               if (!merged.includes(r)) merged.push(r);

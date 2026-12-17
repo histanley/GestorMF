@@ -4,7 +4,9 @@ import {
   isMemberEligibleForExtraHours,
   calculateExtraHoursRemuneration,
   isTotemOutsideBusinessHours,
-  isMemberTotemInMission
+  isMemberTotemInMission,
+  isMemberPlataforma360InMission,
+  getMemberEventEquipmentType
 } from './workHours.js';
 import { getMissionCode } from './geo.js';
 
@@ -370,8 +372,11 @@ export function computeMissionMemberDetails(member, m) {
   const isCompleted = isMissionEligibleForPayout(m);
   const isMDay = Boolean(m.isMultiDay || (m.endDate && m.endDate !== m.date));
   const isTotem = isMemberTotemInMission(m, member);
+  const isP360 = isMemberPlataforma360InMission(m, member);
+  const isEventEquip = isTotem || isP360;
+  const equipType = getMemberEventEquipmentType(m, member);
   const offHoursInfo = calculateEventOnlyOffHours(m);
-  const isTotemOffHours = isTotem && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
+  const isEventEquipOffHours = isEventEquip && Boolean(offHoursInfo?.isOffHours && (offHoursInfo.offHours || 0) > 0);
 
   const rawCustomRate =
     m.customRates &&
@@ -381,11 +386,11 @@ export function computeMissionMemberDetails(member, m) {
       ? Number(m.customRates[member.id])
       : null;
 
-  const customRate = isTotem
-    ? (isTotemOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
+  const customRate = isEventEquip
+    ? (isEventEquipOffHours ? (rawCustomRate !== null && rawCustomRate > 0 ? rawCustomRate : 200) : 0)
     : rawCustomRate;
 
-  const memberMode = isTotem
+  const memberMode = isEventEquip
     ? 'custom'
     : (m.memberRemunerationTypes && m.memberRemunerationTypes[member.id]) ||
       m.remunerationType ||
@@ -404,6 +409,36 @@ export function computeMissionMemberDetails(member, m) {
 
   if (memberMode === 'custom') {
     const val = customRate !== null ? customRate : 0;
+    let equipCategoryLabel = 'Cachê / Fixo';
+    let equipDetail = 'Valor fixo acordado individualmente';
+    let equipFormulaText = `Cachê / Valor fixo acordado: R$ ${val.toFixed(2)}`;
+
+    if (equipType === 'totem') {
+      equipCategoryLabel = isEventEquipOffHours ? 'Totem (Fora Exped.)' : 'Totem (Expediente)';
+      equipDetail = isEventEquipOffHours
+        ? 'Totem fora do expediente comercial (adicional R$ 200,00)'
+        : 'Totem em expediente comercial — sem adicional de R$ 200,00';
+      equipFormulaText = isEventEquipOffHours
+        ? `📸 Totem fora do expediente: R$ ${val.toFixed(2)}`
+        : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)';
+    } else if (equipType === 'plataforma360') {
+      equipCategoryLabel = isEventEquipOffHours ? 'Plataforma 360º (Fora Exped.)' : 'Plataforma 360º (Expediente)';
+      equipDetail = isEventEquipOffHours
+        ? 'Plataforma 360º fora do expediente comercial (adicional R$ 200,00)'
+        : 'Plataforma 360º em expediente comercial — sem adicional de R$ 200,00';
+      equipFormulaText = isEventEquipOffHours
+        ? `🔄 Plataforma 360º fora do expediente: R$ ${val.toFixed(2)}`
+        : '🔄 Plataforma 360º em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)';
+    } else if (equipType === 'both') {
+      equipCategoryLabel = isEventEquipOffHours ? 'Totem + 360º (Fora Exped.)' : 'Totem + 360º (Expediente)';
+      equipDetail = isEventEquipOffHours
+        ? 'Totem + Plataforma 360º fora do expediente comercial (adicional R$ 200,00)'
+        : 'Totem + Plataforma 360º em expediente comercial — sem adicional de R$ 200,00';
+      equipFormulaText = isEventEquipOffHours
+        ? `📸🔄 Totem + Plataforma 360º fora do expediente: R$ ${val.toFixed(2)}`
+        : '📸🔄 Totem + Plataforma 360º em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)';
+    }
+
     return {
       isCancelled: false,
       isCompleted,
@@ -413,19 +448,11 @@ export function computeMissionMemberDetails(member, m) {
       days: 0,
       customCount: 1,
       category: 'custom',
-      categoryLabel: isTotem ? (isTotemOffHours ? 'Totem (Fora Exped.)' : 'Totem (Expediente)') : 'Cachê / Fixo',
+      categoryLabel: equipCategoryLabel,
       badgeColor: '#a855f7',
       title: m.title || m.description || 'Serviço com Remuneração Personalizada',
-      detail: isTotem
-        ? (isTotemOffHours
-            ? 'Totem fora do expediente comercial (adicional R$ 200,00)'
-            : 'Totem em expediente comercial — sem adicional de R$ 200,00')
-        : 'Valor fixo acordado individualmente',
-      formulaText: isTotem
-        ? (isTotemOffHours
-            ? `📸 Totem fora do expediente: R$ ${val.toFixed(2)}`
-            : '📸 Totem em expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se apenas fora do expediente)')
-        : `Cachê / Valor fixo acordado: R$ ${val.toFixed(2)}`,
+      detail: equipDetail,
+      formulaText: equipFormulaText,
       isOnlyEditor,
       isEligibleForExtras: false,
       offHoursInfo,

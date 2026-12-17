@@ -85,6 +85,7 @@ function runDatabaseInstallation($db) {
         'Fotógrafo(a)',
         'Editor de Vídeo',
         'Operador de Totem',
+        'Operador de Plataforma 360º',
         'Técnico de Instalação (Mega Print)',
         'Motorista / Produção',
         'Assistente Geral',

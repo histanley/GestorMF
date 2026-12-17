@@ -3258,7 +3258,7 @@ export default function CollaboratorSpace({
               <div className="cs-xp-section-title-row">
                 <h4 className="cs-xp-modal-heading">
                   <Target size={18} className="text-amber" />
-                  Detalhamento de Pontos pelas 12 Funções Oficiais
+                  Detalhamento de Pontos pelas {OFFICIAL_COMPANY_ROLES.length} Funções Oficiais
                 </h4>
                 <span className="cs-xp-modal-heading-sub">
                   Cada especialidade técnica possui seu valor de pontuação por missão concluída

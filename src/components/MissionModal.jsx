@@ -55,6 +55,11 @@ import {
   memberHasTotemRoleInMission,
   isStandaloneTotemMission,
   missionHasAnyTotem,
+  isPlataforma360RoleName,
+  memberHasPlataforma360RoleInMission,
+  isStandalonePlataforma360Mission,
+  missionHasAnyPlataforma360,
+  isEventEquipmentRoleName,
 } from '../utils/workHours';
 import {
   RECURRENCE_DAYS,
@@ -379,11 +384,15 @@ export default function MissionModal({
   const [recurrenceEndDate, setRecurrenceEndDate] = useState(() => addWeeksToDate(getLocalTodayStr(), 4));
   const [updateSeries, setUpdateSeries] = useState(false);
 
-  // Modelo / Template de Pauta Rápida ('totem' | 'custom') + Mesclagem com TOTEM em outras missões
+  // Modelo / Template de Pauta Rápida ('totem' | 'plataforma360' | 'custom') + Mesclagem em outras missões
   const [missionTypeTemplate, setMissionTypeTemplate] = useState('custom');
   const [totemLocation, setTotemLocation] = useState('');
   const [includeTotemInMission, setIncludeTotemInMission] = useState(false);
+  const [plataforma360Location, setPlataforma360Location] = useState('');
+  const [includePlataforma360InMission, setIncludePlataforma360InMission] = useState(false);
   const isTotemMission = missionTypeTemplate === 'totem' || isStandaloneTotemMission(formData);
+  const isPlataforma360Mission = missionTypeTemplate === 'plataforma360' || isStandalonePlataforma360Mission(formData);
+  const isEventEquipStandalone = isTotemMission || isPlataforma360Mission;
 
   // Estado e Carregamento do Acervo de Equipamentos da Produtora
   const [equipmentList, setEquipmentList] = useState([]);
@@ -646,22 +655,22 @@ export default function MissionModal({
         dailyEventEndTime: editingMission.dailyEventEndTime || editingMission.eventEndTime || '18:00',
         dailyEventSchedules: Array.isArray(editingMission.dailyEventSchedules) ? editingMission.dailyEventSchedules : [],
         remunerationType: (() => {
-          const isTotemEdit = isStandaloneTotemMission(editingMission);
-          if (isTotemEdit) return 'custom';
+          const isEventEquipEdit = isStandaloneTotemMission(editingMission) || isStandalonePlataforma360Mission(editingMission);
+          if (isEventEquipEdit) return 'custom';
           if (!isAdmin) return 'off_hours';
           if (editingMission.remunerationType) return editingMission.remunerationType;
           return Boolean(editingMission.isMultiDay || (editingMission.endDate && editingMission.endDate !== editingMission.date)) ? 'daily' : 'off_hours';
         })(),
         memberRemunerationTypes: (() => {
-          const isTotemEdit = isStandaloneTotemMission(editingMission);
-          if (isTotemEdit) {
+          const isEventEquipEdit = isStandaloneTotemMission(editingMission) || isStandalonePlataforma360Mission(editingMission);
+          if (isEventEquipEdit) {
             const types = {};
             (editingMission.teamIds || []).forEach((id) => { types[id] = 'custom'; });
             return types;
           }
           const types = !isAdmin ? {} : { ...(editingMission.memberRemunerationTypes || {}) };
           (editingMission.teamIds || []).forEach((id) => {
-            if (memberHasTotemRoleInMission(editingMission, id)) {
+            if (memberHasTotemRoleInMission(editingMission, id) || memberHasPlataforma360RoleInMission(editingMission, id)) {
               types[id] = 'custom';
             }
           });
@@ -669,9 +678,9 @@ export default function MissionModal({
         })(),
         memberRoles: editingMission.memberRoles || {},
         customRates: (() => {
-          const isTotemEdit = isStandaloneTotemMission(editingMission);
+          const isEventEquipEdit = isStandaloneTotemMission(editingMission) || isStandalonePlataforma360Mission(editingMission);
           const isOutside = isTotemOutsideBusinessHours(editingMission);
-          if (isTotemEdit) {
+          if (isEventEquipEdit) {
             const rates = {};
             (editingMission.teamIds || []).forEach((id) => {
               const raw = (editingMission.customRates && editingMission.customRates[id] !== undefined)
@@ -683,7 +692,7 @@ export default function MissionModal({
           }
           const rates = !isAdmin ? {} : { ...(editingMission.customRates || {}) };
           (editingMission.teamIds || []).forEach((id) => {
-            if (memberHasTotemRoleInMission(editingMission, id)) {
+            if (memberHasTotemRoleInMission(editingMission, id) || memberHasPlataforma360RoleInMission(editingMission, id)) {
               const raw = (editingMission.customRates && editingMission.customRates[id] !== undefined)
                 ? Number(editingMission.customRates[id])
                 : null;
@@ -718,17 +727,29 @@ export default function MissionModal({
       const isMDay = Boolean(editingMission.isMultiDay || (editingMission.endDate && editingMission.endDate !== editingMission.date));
       setIsMultiDay(isMDay);
 
-      // Detecta se a missão editada é modelo TOTEM Fotográfico ou mesclada com TOTEM
+      // Detecta se a missão editada é modelo TOTEM Fotográfico, Plataforma 360º ou mesclada
       const isTotemStandaloneEdit = isStandaloneTotemMission(editingMission);
+      const isP360StandaloneEdit = isStandalonePlataforma360Mission(editingMission);
       if (isTotemStandaloneEdit) {
         setMissionTypeTemplate('totem');
         const extracted = (editingMission.description || '').replace(/^TOTEM\s+FOTOGR[ÁA]FICO\s*[-—:]\s*/i, '').trim();
         setTotemLocation(extracted);
         setIncludeTotemInMission(true);
+        setPlataforma360Location('');
+        setIncludePlataforma360InMission(missionHasAnyPlataforma360(editingMission));
+      } else if (isP360StandaloneEdit) {
+        setMissionTypeTemplate('plataforma360');
+        const extracted = (editingMission.description || '').replace(/^PLATAFORMA\s*360[º°]?\s*[-—:]\s*/i, '').trim();
+        setPlataforma360Location(extracted);
+        setIncludePlataforma360InMission(true);
+        setTotemLocation('');
+        setIncludeTotemInMission(missionHasAnyTotem(editingMission));
       } else {
         setMissionTypeTemplate('custom');
         setTotemLocation('');
         setIncludeTotemInMission(missionHasAnyTotem(editingMission));
+        setPlataforma360Location('');
+        setIncludePlataforma360InMission(missionHasAnyPlataforma360(editingMission));
       }
 
       const isRec = Boolean(editingMission.isRecurring || editingMission.recurrenceId);
@@ -826,17 +847,19 @@ export default function MissionModal({
       setMissionTypeTemplate('custom');
       setTotemLocation('');
       setIncludeTotemInMission(false);
+      setPlataforma360Location('');
+      setIncludePlataforma360InMission(false);
     }
     setTeamSearchQuery('');
     setTeamFilterTab('ALL');
   }, [isOpen, editingMission, initialCoords]);
 
-  // Manipuladores de Template de Pauta (TOTEM Fotográfico x Outra Missão)
+  // Manipuladores de Template de Pauta (TOTEM Fotográfico x Plataforma 360º x Outra Missão)
   const handleSelectMissionTemplate = (type) => {
     setMissionTypeTemplate(type);
     if (type === 'totem') {
       setIncludeTotemInMission(true);
-      const loc = totemLocation.trim() || formData.destinationName?.trim() || '';
+      const loc = totemLocation.trim() || plataforma360Location.trim() || formData.destinationName?.trim() || '';
       if (!totemLocation && loc) {
         setTotemLocation(loc);
       }
@@ -844,12 +867,41 @@ export default function MissionModal({
       setFormData((prev) => {
         const nextRates = { ...(prev.customRates || {}) };
         const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-        // Regra Oficial MegaFilmes: Adicional de R$ 200,00 do TOTEM aplica-se SOMENTE fora do expediente comercial
+        // Regra Oficial MegaFilmes: Adicional de R$ 200,00 aplica-se SOMENTE fora do expediente comercial
         const isOutside = Boolean(missionOffHours.isOffHours && (missionOffHours.offHours || 0) > 0);
         (prev.teamIds || []).forEach((mId) => {
           nextTypes[mId] = 'custom';
           nextRates[mId] = isOutside ? 200 : 0;
         });
+        const hasExplicitP360 = (prev.teamIds || []).some((mId) => memberHasPlataforma360RoleInMission(prev, mId));
+        setIncludePlataforma360InMission(hasExplicitP360);
+        return {
+          ...prev,
+          description: newDesc,
+          destinationName: prev.destinationName || loc,
+          remunerationType: 'custom',
+          memberRemunerationTypes: nextTypes,
+          customRates: nextRates,
+        };
+      });
+    } else if (type === 'plataforma360') {
+      setIncludePlataforma360InMission(true);
+      const loc = plataforma360Location.trim() || totemLocation.trim() || formData.destinationName?.trim() || '';
+      if (!plataforma360Location && loc) {
+        setPlataforma360Location(loc);
+      }
+      const newDesc = loc ? `PLATAFORMA 360º — ${loc}` : 'PLATAFORMA 360º';
+      setFormData((prev) => {
+        const nextRates = { ...(prev.customRates || {}) };
+        const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+        // Segue exatamente a mesma política do Totem: R$ 200,00 SOMENTE fora do expediente comercial
+        const isOutside = Boolean(missionOffHours.isOffHours && (missionOffHours.offHours || 0) > 0);
+        (prev.teamIds || []).forEach((mId) => {
+          nextTypes[mId] = 'custom';
+          nextRates[mId] = isOutside ? 200 : 0;
+        });
+        const hasExplicitTotem = (prev.teamIds || []).some((mId) => memberHasTotemRoleInMission(prev, mId));
+        setIncludeTotemInMission(hasExplicitTotem);
         return {
           ...prev,
           description: newDesc,
@@ -861,20 +913,25 @@ export default function MissionModal({
       });
     } else {
       // Quando alterna para Outra Missão / Pauta Livre:
-      // Limpa automaticamente a descrição se continha texto gerado do Totem para não obrigar o usuário a apagar manualmente
+      // Limpa automaticamente a descrição se continha texto gerado de Totem ou Plataforma 360º
       setIncludeTotemInMission(false);
+      setIncludePlataforma360InMission(false);
       setFormData((prev) => {
         const descUpper = (prev.description || '').trim().toUpperCase();
-        const wasTotemGenerated =
+        const wasTemplateGenerated =
           descUpper.startsWith('TOTEM FOTOGRÁFICO') ||
           descUpper.startsWith('TOTEM FOTOGRAFICO') ||
-          descUpper === 'TOTEM';
+          descUpper === 'TOTEM' ||
+          descUpper.startsWith('PLATAFORMA 360');
 
         const nextRates = { ...(prev.customRates || {}) };
         const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-        // Restaura colaboradores que estavam com valor automático do totem (exceto quem continuar como Operador de Totem)
+        // Restaura colaboradores que estavam com valor automático (exceto quem continuar com função oficial Totem/Plataforma 360º)
         (prev.teamIds || []).forEach((mId) => {
-          if (!memberHasTotemRoleInMission(prev, mId) && nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
+          const keepsEventEquipRole =
+            memberHasTotemRoleInMission(prev, mId) ||
+            memberHasPlataforma360RoleInMission(prev, mId);
+          if (!keepsEventEquipRole && nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
             delete nextRates[mId];
             delete nextTypes[mId];
           }
@@ -882,13 +939,14 @@ export default function MissionModal({
 
         return {
           ...prev,
-          description: wasTotemGenerated ? '' : prev.description,
+          description: wasTemplateGenerated ? '' : prev.description,
           remunerationType: prev.remunerationType === 'custom' ? (isMultiDay ? 'daily' : 'off_hours') : prev.remunerationType,
           memberRemunerationTypes: nextTypes,
           customRates: nextRates,
         };
       });
       setTotemLocation('');
+      setPlataforma360Location('');
     }
   };
 
@@ -897,6 +955,19 @@ export default function MissionModal({
     const newDesc = val.trim() ? `TOTEM FOTOGRÁFICO — ${val.trim()}` : 'TOTEM FOTOGRÁFICO';
     setFormData((prev) => {
       const shouldSyncDest = !prev.destinationName || prev.destinationName === totemLocation;
+      return {
+        ...prev,
+        description: newDesc,
+        ...(shouldSyncDest ? { destinationName: val } : {}),
+      };
+    });
+  };
+
+  const handlePlataforma360LocationChange = (val) => {
+    setPlataforma360Location(val);
+    const newDesc = val.trim() ? `PLATAFORMA 360º — ${val.trim()}` : 'PLATAFORMA 360º';
+    setFormData((prev) => {
+      const shouldSyncDest = !prev.destinationName || prev.destinationName === plataforma360Location;
       return {
         ...prev,
         description: newDesc,
@@ -1399,7 +1470,12 @@ export default function MissionModal({
       const nextTeam = isNewMember ? [...prev.teamIds, newDriverId] : prev.teamIds;
       const nextRates = { ...(prev.customRates || {}) };
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
-      if (isNewMember && (missionTypeTemplate === 'totem' || (prev.description || '').toUpperCase().includes('TOTEM'))) {
+      if (isNewMember && (
+        missionTypeTemplate === 'totem' ||
+        missionTypeTemplate === 'plataforma360' ||
+        (prev.description || '').toUpperCase().includes('TOTEM') ||
+        (prev.description || '').toUpperCase().includes('PLATAFORMA 360')
+      )) {
         nextTypes[newDriverId] = 'custom';
         nextRates[newDriverId] = isTotemOffHours ? 200 : 0;
       }
@@ -1474,21 +1550,40 @@ export default function MissionModal({
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       const nextRoles = { ...(prev.memberRoles || {}) };
       const isTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const isP360 = missionTypeTemplate === 'plataforma360' || isStandalonePlataforma360Mission(prev);
       const addedMemberObj = members.find((m) => String(m.id) === String(memberId));
       const addedPrimaryRole = normalizeToOfficialRole(addedMemberObj?.role);
       const isProfileTotem = !existsNow && addedPrimaryRole === 'Operador de Totem';
+      const isProfileP360 = !existsNow && addedPrimaryRole === 'Operador de Plataforma 360º';
 
-      if (!existsNow && (isTotem || isProfileTotem || memberHasTotemRoleInMission(prev, memberId))) {
+      if (!existsNow && (
+        isTotem ||
+        isP360 ||
+        isProfileTotem ||
+        isProfileP360 ||
+        memberHasTotemRoleInMission(prev, memberId) ||
+        memberHasPlataforma360RoleInMission(prev, memberId)
+      )) {
         nextTypes[memberId] = 'custom';
         nextRates[memberId] = isTotemOffHours ? 200 : 0;
         if (!nextRoles[memberId] || (Array.isArray(nextRoles[memberId]) && nextRoles[memberId].length === 0)) {
-          nextRoles[memberId] = ['Operador de Totem'];
+          nextRoles[memberId] = [isP360 || isProfileP360 ? 'Operador de Plataforma 360º' : 'Operador de Totem'];
         }
         if (isProfileTotem && !isTotem) {
           setTimeout(() => setIncludeTotemInMission(true), 0);
         }
+        if (isProfileP360 && !isP360) {
+          setTimeout(() => setIncludePlataforma360InMission(true), 0);
+        }
       } else if (existsNow) {
-        if (isTotem || memberHasTotemRoleInMission(prev, memberId) || isProfileTotem) {
+        if (
+          isTotem ||
+          isP360 ||
+          memberHasTotemRoleInMission(prev, memberId) ||
+          memberHasPlataforma360RoleInMission(prev, memberId) ||
+          isProfileTotem ||
+          isProfileP360
+        ) {
           delete nextRates[memberId];
           delete nextTypes[memberId];
         }
@@ -1623,13 +1718,23 @@ export default function MissionModal({
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       const nextRoles = { ...(prev.memberRoles || {}) };
       const isTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const isP360 = missionTypeTemplate === 'plataforma360' || isStandalonePlataforma360Mission(prev);
       const driverMem = members.find((m) => String(m.id) === String(memberId));
-      const isProfileTotem = driverMem && normalizeToOfficialRole(driverMem.role) === 'Operador de Totem';
-      if (isNewMember && (isTotem || isProfileTotem || memberHasTotemRoleInMission(prev, memberId))) {
+      const driverNormRole = driverMem ? normalizeToOfficialRole(driverMem.role) : '';
+      const isProfileTotem = driverNormRole === 'Operador de Totem';
+      const isProfileP360 = driverNormRole === 'Operador de Plataforma 360º';
+      if (isNewMember && (
+        isTotem ||
+        isP360 ||
+        isProfileTotem ||
+        isProfileP360 ||
+        memberHasTotemRoleInMission(prev, memberId) ||
+        memberHasPlataforma360RoleInMission(prev, memberId)
+      )) {
         nextTypes[memberId] = 'custom';
         nextRates[memberId] = isTotemOffHours ? 200 : 0;
         if (!nextRoles[memberId] || (Array.isArray(nextRoles[memberId]) && nextRoles[memberId].length === 0)) {
-          nextRoles[memberId] = ['Operador de Totem'];
+          nextRoles[memberId] = [isP360 || isProfileP360 ? 'Operador de Plataforma 360º' : 'Operador de Totem'];
         }
       }
 
@@ -1742,20 +1847,33 @@ export default function MissionModal({
     return false;
   };
 
+  // Verifica se um colaborador específico atua como Operador de Plataforma 360º nesta missão
+  const isMemberPlataforma360Operator = (mId, rolesMap = formData.memberRoles) => {
+    if (isPlataforma360Mission) return true;
+    if (memberHasPlataforma360RoleInMission({ memberRoles: rolesMap }, mId)) return true;
+    const raw = rolesMap?.[mId] ?? rolesMap?.[String(mId)];
+    if (!raw || (Array.isArray(raw) && raw.length === 0)) {
+      const mem = members.find((x) => String(x.id) === String(mId));
+      return Boolean(mem && normalizeToOfficialRole(mem.role) === 'Operador de Plataforma 360º');
+    }
+    return false;
+  };
+
   const hasAnyTotemOperatorInForm = useMemo(() => {
-    if (isTotemMission || includeTotemInMission) return true;
+    if (isTotemMission || isPlataforma360Mission || includeTotemInMission || includePlataforma360InMission) return true;
     return (formData.teamIds || []).some((mId) => {
-      if (memberHasTotemRoleInMission(formData, mId)) return true;
+      if (memberHasTotemRoleInMission(formData, mId) || memberHasPlataforma360RoleInMission(formData, mId)) return true;
       const raw = formData.memberRoles?.[mId] ?? formData.memberRoles?.[String(mId)];
       if (!raw || (Array.isArray(raw) && raw.length === 0)) {
         const mem = members.find((x) => String(x.id) === String(mId));
-        return Boolean(mem && normalizeToOfficialRole(mem.role) === 'Operador de Totem');
+        const normRole = mem ? normalizeToOfficialRole(mem.role) : '';
+        return normRole === 'Operador de Totem' || normRole === 'Operador de Plataforma 360º';
       }
       return false;
     });
-  }, [isTotemMission, includeTotemInMission, formData.teamIds, formData.memberRoles, members]);
+  }, [isTotemMission, isPlataforma360Mission, includeTotemInMission, includePlataforma360InMission, formData.teamIds, formData.memberRoles, members]);
 
-  // Mantém a taxa automática do TOTEM sincronizada ao alterar data/horário ou função Operador de Totem
+  // Mantém a taxa automática do TOTEM / Plataforma 360º sincronizada ao alterar data/horário ou função
   useEffect(() => {
     if (!isOpen || !hasAnyTotemOperatorInForm) return;
     setFormData((prev) => {
@@ -1766,20 +1884,30 @@ export default function MissionModal({
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       const nextRoles = { ...(prev.memberRoles || {}) };
       const standaloneTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const standaloneP360 = missionTypeTemplate === 'plataforma360' || isStandalonePlataforma360Mission(prev);
 
       ids.forEach((mId) => {
         const rawRole = nextRoles[mId] ?? nextRoles[String(mId)];
         const memObj = members.find((x) => String(x.id) === String(mId));
-        const profileIsTotem = Boolean(
-          (!rawRole || (Array.isArray(rawRole) && rawRole.length === 0)) &&
-          memObj &&
-          normalizeToOfficialRole(memObj.role) === 'Operador de Totem'
-        );
-        const memberIsTotem = standaloneTotem || memberHasTotemRoleInMission(prev, mId) || profileIsTotem;
-        if (!memberIsTotem) return;
+        const profileNorm = memObj ? normalizeToOfficialRole(memObj.role) : '';
+        const noExplicitRole = !rawRole || (Array.isArray(rawRole) && rawRole.length === 0);
+        const profileIsTotem = Boolean(noExplicitRole && profileNorm === 'Operador de Totem');
+        const profileIsP360 = Boolean(noExplicitRole && profileNorm === 'Operador de Plataforma 360º');
+        const memberIsEventEquip =
+          standaloneTotem ||
+          standaloneP360 ||
+          memberHasTotemRoleInMission(prev, mId) ||
+          memberHasPlataforma360RoleInMission(prev, mId) ||
+          profileIsTotem ||
+          profileIsP360;
+        if (!memberIsEventEquip) return;
 
-        if (profileIsTotem && (!rawRole || (Array.isArray(rawRole) && rawRole.length === 0))) {
-          nextRoles[mId] = ['Operador de Totem'];
+        if (noExplicitRole && (profileIsTotem || profileIsP360 || standaloneTotem || standaloneP360)) {
+          nextRoles[mId] = [
+            profileIsP360 || (standaloneP360 && !profileIsTotem)
+              ? 'Operador de Plataforma 360º'
+              : 'Operador de Totem',
+          ];
           changed = true;
         }
         if (nextTypes[mId] !== 'custom') {
@@ -1853,21 +1981,30 @@ export default function MissionModal({
   const handleMemberRoleChange = (memberId, roleName) => {
     const nextList = Array.isArray(roleName) ? roleName : [roleName];
     const hasTotem = nextList.some((r) => isTotemRoleName(r));
+    const hasP360 = nextList.some((r) => isPlataforma360RoleName(r));
+    const hasEventEquip = hasTotem || hasP360;
     if (hasTotem) setIncludeTotemInMission(true);
+    if (hasP360) setIncludePlataforma360InMission(true);
 
     setFormData((prev) => {
-      const hadTotem = memberHasTotemRoleInMission(prev, memberId);
+      const hadEventEquip =
+        memberHasTotemRoleInMission(prev, memberId) ||
+        memberHasPlataforma360RoleInMission(prev, memberId);
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       const nextRates = { ...(prev.customRates || {}) };
-      const standaloneTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
+      const standaloneEquip =
+        missionTypeTemplate === 'totem' ||
+        missionTypeTemplate === 'plataforma360' ||
+        isStandaloneTotemMission(prev) ||
+        isStandalonePlataforma360Mission(prev);
 
-      if (hasTotem) {
+      if (hasEventEquip) {
         nextTypes[memberId] = 'custom';
         const cur = nextRates[memberId];
         if (cur === undefined || cur === null || cur === '' || (isTotemOffHours && Number(cur) === 0) || (!isTotemOffHours && Number(cur) === 200)) {
           nextRates[memberId] = isTotemOffHours ? 200 : 0;
         }
-      } else if (hadTotem && !standaloneTotem) {
+      } else if (hadEventEquip && !standaloneEquip) {
         if (nextTypes[memberId] === 'custom' && (nextRates[memberId] === 200 || nextRates[memberId] === 0 || nextRates[memberId] === undefined)) {
           delete nextTypes[memberId];
           delete nextRates[memberId];
@@ -1888,8 +2025,8 @@ export default function MissionModal({
 
   const handleAddMemberRole = (memberId, roleName) => {
     if (!roleName) return;
-    const addedTotem = isTotemRoleName(roleName);
-    if (addedTotem) setIncludeTotemInMission(true);
+    if (isTotemRoleName(roleName)) setIncludeTotemInMission(true);
+    if (isPlataforma360RoleName(roleName)) setIncludePlataforma360InMission(true);
 
     setFormData((prev) => {
       const mem = members.find((m) => String(m.id) === String(memberId));
@@ -1912,7 +2049,7 @@ export default function MissionModal({
 
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       const nextRates = { ...(prev.customRates || {}) };
-      if (currentList.some((r) => isTotemRoleName(r))) {
+      if (currentList.some((r) => isEventEquipmentRoleName(r))) {
         nextTypes[memberId] = 'custom';
         const cur = nextRates[memberId];
         if (cur === undefined || cur === null || cur === '' || (isTotemOffHours && Number(cur) === 0) || (!isTotemOffHours && Number(cur) === 200)) {
@@ -1953,10 +2090,14 @@ export default function MissionModal({
 
       const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
       const nextRates = { ...(prev.customRates || {}) };
-      const standaloneTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(prev);
-      const stillHasTotem = nextList.some((r) => isTotemRoleName(r));
+      const standaloneEquip =
+        missionTypeTemplate === 'totem' ||
+        missionTypeTemplate === 'plataforma360' ||
+        isStandaloneTotemMission(prev) ||
+        isStandalonePlataforma360Mission(prev);
+      const stillHasEventEquip = nextList.some((r) => isEventEquipmentRoleName(r));
 
-      if (isTotemRoleName(roleName) && !stillHasTotem && !standaloneTotem) {
+      if (isEventEquipmentRoleName(roleName) && !stillHasEventEquip && !standaloneEquip) {
         if (nextTypes[memberId] === 'custom' && (nextRates[memberId] === 200 || nextRates[memberId] === 0 || nextRates[memberId] === undefined)) {
           delete nextTypes[memberId];
           delete nextRates[memberId];
@@ -2004,7 +2145,8 @@ export default function MissionModal({
               nextRoles[mId] = [memSec];
             }
           }
-          if (nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
+          const keepsP360 = Array.isArray(nextRoles[mId]) && nextRoles[mId].some((r) => isPlataforma360RoleName(r));
+          if (!keepsP360 && nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
             delete nextTypes[mId];
             delete nextRates[mId];
           }
@@ -2049,6 +2191,83 @@ export default function MissionModal({
       await toggleTeamMember(memberId);
     }
     handleAddMemberRole(memberId, 'Operador de Totem');
+  };
+
+  // Mesclagem rápida de Plataforma 360º: alterna inclusão na missão ou designação direta de Operador de Plataforma 360º
+  const handleToggleIncludePlataforma360InMission = (enabled) => {
+    setIncludePlataforma360InMission(enabled);
+    if (!enabled) {
+      setFormData((prev) => {
+        const nextRoles = { ...(prev.memberRoles || {}) };
+        const nextTypes = { ...(prev.memberRemunerationTypes || {}) };
+        const nextRates = { ...(prev.customRates || {}) };
+
+        (prev.teamIds || []).forEach((mId) => {
+          const existing = nextRoles[mId];
+          let list = [];
+          if (Array.isArray(existing)) {
+            list = existing.filter((r) => !isPlataforma360RoleName(r));
+          } else if (typeof existing === 'string' && existing.trim()) {
+            list = existing.split(',').map((s) => s.trim()).filter((r) => r && !isPlataforma360RoleName(r));
+          }
+          if (list.length > 0) {
+            nextRoles[mId] = list;
+          } else {
+            const mem = members.find((x) => String(x.id) === String(mId));
+            const memSec = Array.isArray(mem?.secondaryRoles) ? mem.secondaryRoles.map(normalizeToOfficialRole).find((r) => !isPlataforma360RoleName(r)) : null;
+            const memPrim = mem ? normalizeToOfficialRole(mem.role) : null;
+            if (memPrim && !isPlataforma360RoleName(memPrim)) {
+              nextRoles[mId] = [memPrim];
+            } else if (memSec) {
+              nextRoles[mId] = [memSec];
+            }
+          }
+          const keepsTotem = Array.isArray(nextRoles[mId]) && nextRoles[mId].some((r) => isTotemRoleName(r));
+          if (!keepsTotem && nextTypes[mId] === 'custom' && (nextRates[mId] === 200 || nextRates[mId] === 0)) {
+            delete nextTypes[mId];
+            delete nextRates[mId];
+          }
+        });
+
+        return {
+          ...prev,
+          memberRoles: nextRoles,
+          memberRemunerationTypes: nextTypes,
+          customRates: nextRates,
+        };
+      });
+    }
+  };
+
+  const handleTogglePlataforma360Operator = async (memberId) => {
+    const alreadyInTeam = formData.teamIds.includes(memberId);
+    const currentlyP360 = alreadyInTeam && isMemberPlataforma360Operator(memberId);
+
+    if (currentlyP360) {
+      const rawRole = formData.memberRoles?.[memberId];
+      let currentList = [];
+      if (Array.isArray(rawRole)) {
+        currentList = [...rawRole];
+      } else if (typeof rawRole === 'string' && rawRole.trim()) {
+        currentList = rawRole.split(',').map((s) => s.trim()).filter(Boolean);
+      } else {
+        const mem = members.find((x) => String(x.id) === String(memberId));
+        if (mem) currentList = [normalizeToOfficialRole(mem.role)];
+      }
+      const nonP360Roles = currentList.filter((r) => !isPlataforma360RoleName(r));
+      if (nonP360Roles.length > 0) {
+        await handleRemoveMemberRole(memberId, 'Operador de Plataforma 360º');
+      } else {
+        await toggleTeamMember(memberId);
+      }
+      return;
+    }
+
+    setIncludePlataforma360InMission(true);
+    if (!alreadyInTeam) {
+      await toggleTeamMember(memberId);
+    }
+    handleAddMemberRole(memberId, 'Operador de Plataforma 360º');
   };
 
   const handleMemberRemunerationTypeChange = (memberId, type) => {
@@ -2269,7 +2488,7 @@ export default function MissionModal({
     const generatedCode = generateNextMissionCode(formData.date, missions, editingMission);
 
     // Higienização de Permissão: Apenas Administradores podem salvar valores de hora extra personalizados ou modalidades alternativas
-    // EXCEÇÃO OFICIAL: Pauta de TOTEM Fotográfico (ou colaborador com função Operador de Totem em missão mesclada)
+    // EXCEÇÃO OFICIAL: Pauta de TOTEM Fotográfico ou Plataforma 360º (ou operador marcado em missão mesclada)
     // possui remuneração oficial de R$ 200,00 (fora do expediente) / R$ 0,00 (expediente) autorizada para todos
     let finalCustomRates = { ...(formData.customRates || {}) };
     let finalMemberRemunTypes = { ...(formData.memberRemunerationTypes || {}) };
@@ -2277,11 +2496,12 @@ export default function MissionModal({
     let finalRemunType = formData.remunerationType || 'off_hours';
 
     const isTotem = missionTypeTemplate === 'totem' || isStandaloneTotemMission(formData);
-    if (isTotem) {
+    const isP360 = missionTypeTemplate === 'plataforma360' || isStandalonePlataforma360Mission(formData);
+    if (isTotem || isP360) {
       finalRemunType = 'custom';
       (formData.teamIds || []).forEach((mId) => {
         if (!finalMemberRoles[mId] || (Array.isArray(finalMemberRoles[mId]) && finalMemberRoles[mId].length === 0)) {
-          finalMemberRoles[mId] = ['Operador de Totem'];
+          finalMemberRoles[mId] = [isP360 ? 'Operador de Plataforma 360º' : 'Operador de Totem'];
         }
         finalMemberRemunTypes[mId] = 'custom';
         if (isTotemOffHours) {
@@ -2300,18 +2520,22 @@ export default function MissionModal({
         finalCustomRates = {};
       }
 
-      // Garante modalidade e valor automático de Totem exclusivamente para quem tiver função Operador de Totem nesta missão
+      // Garante modalidade e valor automático de Totem / Plataforma 360º para quem tiver a função nesta missão
       (formData.teamIds || []).forEach((mId) => {
         const memObj = members.find((x) => String(x.id) === String(mId));
         const rawR = finalMemberRoles[mId];
         const hasExplicitRoles = Array.isArray(rawR) ? rawR.length > 0 : Boolean(typeof rawR === 'string' && rawR.trim());
+        const profileNorm = memObj ? normalizeToOfficialRole(memObj.role) : '';
         const isTotemOp =
           memberHasTotemRoleInMission({ memberRoles: finalMemberRoles }, mId) ||
-          (!hasExplicitRoles && memObj && normalizeToOfficialRole(memObj.role) === 'Operador de Totem');
+          (!hasExplicitRoles && profileNorm === 'Operador de Totem');
+        const isP360Op =
+          memberHasPlataforma360RoleInMission({ memberRoles: finalMemberRoles }, mId) ||
+          (!hasExplicitRoles && profileNorm === 'Operador de Plataforma 360º');
 
-        if (isTotemOp) {
+        if (isTotemOp || isP360Op) {
           if (!hasExplicitRoles) {
-            finalMemberRoles[mId] = ['Operador de Totem'];
+            finalMemberRoles[mId] = [isP360Op ? 'Operador de Plataforma 360º' : 'Operador de Totem'];
           }
           finalMemberRemunTypes[mId] = 'custom';
           if (isTotemOffHours) {
@@ -2560,6 +2784,23 @@ export default function MissionModal({
 
                 <button
                   type="button"
+                  className={`mm-template-card-btn ${missionTypeTemplate === 'plataforma360' ? 'active is-p360' : ''}`}
+                  onClick={() => handleSelectMissionTemplate('plataforma360')}
+                >
+                  <div className="mm-tpl-badge-icon">🔄</div>
+                  <div className="mm-tpl-content">
+                    <strong className="mm-tpl-title">Plataforma 360º</strong>
+                    <span className="mm-tpl-sub">Colocação &amp; Operação de Plataforma 360º em Eventos</span>
+                  </div>
+                  {missionTypeTemplate === 'plataforma360' && (
+                    <span className="mm-tpl-selected-check">
+                      <Check size={14} />
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   className={`mm-template-card-btn ${missionTypeTemplate === 'custom' ? 'active' : ''}`}
                   onClick={() => handleSelectMissionTemplate('custom')}
                 >
@@ -2577,9 +2818,9 @@ export default function MissionModal({
               </div>
             </div>
 
-            {missionTypeTemplate === 'custom' && (() => {
+            {missionTypeTemplate !== 'totem' && (() => {
               const activeTotemOps = (formData.teamIds || [])
-                .filter((id) => isMemberTotemOperator(id))
+                .filter((id) => memberHasTotemRoleInMission(formData, id) || (!formData.memberRoles?.[id] && isMemberTotemOperator(id)))
                 .map((id) => members.find((m) => String(m.id) === String(id)))
                 .filter(Boolean);
               const quickCandidateIds = Array.from(new Set([
@@ -2677,6 +2918,106 @@ export default function MissionModal({
               );
             })()}
 
+            {missionTypeTemplate !== 'plataforma360' && (() => {
+              const activeP360Ops = (formData.teamIds || [])
+                .filter((id) => memberHasPlataforma360RoleInMission(formData, id) || (!formData.memberRoles?.[id] && isMemberPlataforma360Operator(id)))
+                .map((id) => members.find((m) => String(m.id) === String(id)))
+                .filter(Boolean);
+              const quickP360CandidateIds = Array.from(new Set([
+                ...(formData.teamIds || []),
+                ...members
+                  .filter((m) => {
+                    if (!m || m.active === false) return false;
+                    const rNorm = normalizeToOfficialRole(m.role);
+                    const secList = Array.isArray(m.secondaryRoles) ? m.secondaryRoles.map(normalizeToOfficialRole) : [];
+                    return rNorm === 'Operador de Plataforma 360º' || secList.includes('Operador de Plataforma 360º');
+                  })
+                  .map((m) => m.id),
+              ]));
+
+              return (
+                <div className={`mm-totem-merge-card is-p360 ${includePlataforma360InMission ? 'is-enabled' : ''}`}>
+                  <div className="mm-totem-merge-head">
+                    <div className="mm-totem-merge-title-wrap">
+                      <span className="mm-totem-merge-icon">🔄</span>
+                      <div>
+                        <strong className="mm-totem-merge-title">
+                          Incluir Plataforma 360º nesta missão (Mesclar Pauta)
+                        </strong>
+                        <p className="mm-totem-merge-sub">
+                          Mescla a operação da Plataforma 360º nesta cobertura. Quem for marcado como <strong>Operador de Plataforma 360º</strong> recebe automaticamente o mesmo valor do Totem (fora do expediente) e pontua na função.
+                        </p>
+                      </div>
+                    </div>
+                    <label className="mm-rec-switch-wrapper" title="Ativar / Desativar Plataforma 360º nesta missão">
+                      <input
+                        type="checkbox"
+                        checked={includePlataforma360InMission}
+                        onChange={(e) => handleToggleIncludePlataforma360InMission(e.target.checked)}
+                      />
+                      <span className="mm-rec-switch-slider"></span>
+                    </label>
+                  </div>
+
+                  {includePlataforma360InMission && (
+                    <div className="mm-totem-merge-body">
+                      <div className="mm-totem-merge-status-row">
+                        <span className={`mm-totem-rate-pill ${isTotemOffHours ? 'is-offhours' : 'is-business'}`}>
+                          {isTotemOffHours
+                            ? '🌙 Fora do expediente: R$ 200,00 automático para Operador de Plataforma 360º'
+                            : '☀️ Expediente comercial: R$ 0,00 (adicional R$ 200 aplica-se fora do expediente)'}
+                        </span>
+                      </div>
+
+                      <div className="mm-totem-ops-label">
+                        🔄 Quem vai operar a Plataforma 360º nesta missão?
+                      </div>
+
+                      <div className="mm-totem-quick-ops">
+                        {quickP360CandidateIds.map((candId) => {
+                          const mem = members.find((x) => String(x.id) === String(candId));
+                          if (!mem) return null;
+                          const isOp = formData.teamIds.includes(mem.id) && isMemberPlataforma360Operator(mem.id);
+                          const opRate = isTotemOffHours
+                            ? (formData.customRates?.[mem.id] !== undefined && Number(formData.customRates[mem.id]) > 0
+                                ? Number(formData.customRates[mem.id])
+                                : 200)
+                            : 0;
+                          return (
+                            <button
+                              key={`p360-${mem.id}`}
+                              type="button"
+                              className={`mm-totem-op-chip ${isOp ? 'is-active' : ''}`}
+                              onClick={() => handleTogglePlataforma360Operator(mem.id)}
+                              title={
+                                isOp
+                                  ? `Remover função Operador de Plataforma 360º de ${mem.name}`
+                                  : `Escalar ${mem.name} como Operador de Plataforma 360º (R$ ${opRate.toFixed(2)})`
+                              }
+                            >
+                              <span>{isOp ? '🔄' : '+'}</span>
+                              <span>{mem.name}</span>
+                              {isOp && (
+                                <span className="mm-totem-op-val">
+                                  R$ {opRate.toFixed(2)}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {activeP360Ops.length === 0 && (
+                        <div className="mm-totem-empty-hint">
+                          Selecione acima o colaborador que operará a Plataforma 360º ou marque a função <strong>Operador de Plataforma 360º</strong> na etapa de equipe abaixo.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {missionTypeTemplate === 'totem' ? (
               <div className="form-group mm-totem-input-group">
                 <label>
@@ -2698,6 +3039,33 @@ export default function MissionModal({
                 <div className="mm-totem-helper-row">
                   <span className="mm-totem-preview-badge">
                     <strong>Pauta Gerada:</strong> {formData.description || 'TOTEM FOTOGRÁFICO'}
+                  </span>
+                  <span className="mm-totem-hint">
+                    💡 O local de colocação é automaticamente sincronizado com o destino da missão.
+                  </span>
+                </div>
+              </div>
+            ) : missionTypeTemplate === 'plataforma360' ? (
+              <div className="form-group mm-totem-input-group">
+                <label>
+                  <span>📍 Local / Evento de Colocação da Plataforma 360º</span>
+                  <span className="req-star">*</span>
+                </label>
+                <div className="mm-totem-input-wrapper is-p360">
+                  <span className="mm-totem-prefix-pill is-p360">PLATAFORMA 360º —</span>
+                  <input
+                    type="text"
+                    required
+                    className="mm-totem-loc-input"
+                    placeholder="Ex: Espaço Jardins, Pátio Roraima Shopping, Recepção do Hotel, Formatura..."
+                    value={plataforma360Location}
+                    onChange={(e) => handlePlataforma360LocationChange(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+                <div className="mm-totem-helper-row">
+                  <span className="mm-totem-preview-badge is-p360">
+                    <strong>Pauta Gerada:</strong> {formData.description || 'PLATAFORMA 360º'}
                   </span>
                   <span className="mm-totem-hint">
                     💡 O local de colocação é automaticamente sincronizado com o destino da missão.
@@ -5242,14 +5610,18 @@ export default function MissionModal({
                         <div className="mm-offhours-rates-title-wrap">
                           <Briefcase size={16} className="text-amber" />
                           <strong>Funções nesta Missão &amp; Remuneração da Equipe</strong>
-                          {isTotemMission ? (
+                          {isEventEquipStandalone ? (
                             isTotemOffHours ? (
                               <span className="mm-offhours-rates-badge" style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.4)', fontWeight: 700 }}>
-                                📸 Pauta Totem (Fora do Expediente): R$ 200,00 por Integrante
+                                {isPlataforma360Mission
+                                  ? '🔄 Pauta Plataforma 360º (Fora do Expediente): R$ 200,00 por Integrante'
+                                  : '📸 Pauta Totem (Fora do Expediente): R$ 200,00 por Integrante'}
                               </span>
                             ) : (
                               <span className="mm-offhours-rates-badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', border: '1px solid rgba(16, 185, 129, 0.3)', fontWeight: 700 }}>
-                                📸 Pauta Totem (Expediente Comercial): R$ 0,00
+                                {isPlataforma360Mission
+                                  ? '🔄 Pauta Plataforma 360º (Expediente Comercial): R$ 0,00'
+                                  : '📸 Pauta Totem (Expediente Comercial): R$ 0,00'}
                               </span>
                             )
                           ) : isMultiDay ? (
@@ -5268,10 +5640,10 @@ export default function MissionModal({
                           )}
                         </div>
                         <p className="mm-offhours-rates-subtitle">
-                          {isTotemMission
+                          {isEventEquipStandalone
                             ? (isTotemOffHours
-                                ? 'Missão de Totem Fotográfico fora do expediente: cachê oficial de R$ 200,00 aplicável a cada membro escalado.'
-                                : 'Missão de Totem Fotográfico dentro do expediente comercial: o adicional de R$ 200,00 aplica-se apenas fora do expediente, portanto não há valor correspondente a receber.')
+                                ? `Missão de ${isPlataforma360Mission ? 'Plataforma 360º' : 'Totem Fotográfico'} fora do expediente: cachê oficial de R$ 200,00 aplicável a cada membro escalado.`
+                                : `Missão de ${isPlataforma360Mission ? 'Plataforma 360º' : 'Totem Fotográfico'} dentro do expediente comercial: o adicional de R$ 200,00 aplica-se apenas fora do expediente, portanto não há valor correspondente a receber.`)
                             : isMultiDay
                               ? 'Como esta missão é uma viagem com mais de um dia fora, a modalidade de remuneração é obrigatoriamente por Diária. Especifique a função desempenhada por cada colaborador e ajuste as diárias se necessário.'
                               : 'Defina a função específica exercida por cada colaborador nesta missão (essencial para as métricas e ranking da empresa) e selecione a modalidade de remuneração.'}
@@ -5283,16 +5655,16 @@ export default function MissionModal({
                           <button
                             type="button"
                             onClick={() => handleRemunerationTypeChange('off_hours')}
-                            className={`btn-rate-mode ${(formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isTotemMission)) ? 'active' : ''}`}
+                            className={`btn-rate-mode ${(formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isEventEquipStandalone)) ? 'active' : ''}`}
                             style={{
                               padding: '5px 12px',
                               borderRadius: '8px',
                               fontSize: '0.8rem',
                               fontWeight: 600,
                               cursor: 'pointer',
-                              border: (formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isTotemMission)) ? '1px solid #f59e0b' : '1px solid rgba(255,255,255,0.1)',
-                              background: (formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isTotemMission)) ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255,255,255,0.03)',
-                              color: (formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isTotemMission)) ? '#fbbf24' : '#94a3b8',
+                              border: (formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isEventEquipStandalone)) ? '1px solid #f59e0b' : '1px solid rgba(255,255,255,0.1)',
+                              background: (formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isEventEquipStandalone)) ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255,255,255,0.03)',
+                              color: (formData.remunerationType === 'off_hours' || (!formData.remunerationType && !isMultiDay && !isEventEquipStandalone)) ? '#fbbf24' : '#94a3b8',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '6px'
@@ -5326,20 +5698,20 @@ export default function MissionModal({
                             </button>
                           )}
 
-                          {(isAdmin || isTotemMission) && (
+                          {(isAdmin || isEventEquipStandalone) && (
                             <button
                               type="button"
                               onClick={() => handleRemunerationTypeChange('custom')}
-                              className={`btn-rate-mode ${(formData.remunerationType === 'custom' || isTotemMission) ? 'active' : ''}`}
+                              className={`btn-rate-mode ${(formData.remunerationType === 'custom' || isEventEquipStandalone) ? 'active' : ''}`}
                               style={{
                                 padding: '5px 12px',
                                 borderRadius: '8px',
                                 fontSize: '0.8rem',
                                 fontWeight: 600,
                                 cursor: 'pointer',
-                                border: (formData.remunerationType === 'custom' || isTotemMission) ? '1px solid #a855f7' : '1px solid rgba(255,255,255,0.1)',
-                                background: (formData.remunerationType === 'custom' || isTotemMission) ? 'rgba(168, 85, 247, 0.25)' : 'rgba(255,255,255,0.03)',
-                                color: (formData.remunerationType === 'custom' || isTotemMission) ? '#c084fc' : '#94a3b8',
+                                border: (formData.remunerationType === 'custom' || isEventEquipStandalone) ? '1px solid #a855f7' : '1px solid rgba(255,255,255,0.1)',
+                                background: (formData.remunerationType === 'custom' || isEventEquipStandalone) ? 'rgba(168, 85, 247, 0.25)' : 'rgba(255,255,255,0.03)',
+                                color: (formData.remunerationType === 'custom' || isEventEquipStandalone) ? '#c084fc' : '#94a3b8',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '6px'
@@ -5347,7 +5719,7 @@ export default function MissionModal({
                               title="Remuneração Personalizada com valor fixo acordado (Cachê)"
                             >
                               <Sparkles size={13} />
-                              3. Personalizada {isTotemMission ? (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)') : ''}
+                              3. Personalizada {isEventEquipStandalone ? (isPlataforma360Mission ? (isTotemOffHours ? '(360º R$ 200)' : '(360º Exped. R$ 0)') : (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)')) : ''}
                             </button>
                           )}
                         </div>
@@ -5365,9 +5737,14 @@ export default function MissionModal({
                               ? (rawMemberRole.includes(',') ? rawMemberRole.split(',').map((s) => s.trim()).filter(Boolean) : [rawMemberRole.trim()])
                               : [normalizeToOfficialRole(mem.role)]);
                           const isThisMemberTotem = isTotemMission || selectedRoles.some((r) => isTotemRoleName(r));
+                          const isThisMemberP360 = isPlataforma360Mission || selectedRoles.some((r) => isPlataforma360RoleName(r));
+                          const isThisMemberEventEquip = isThisMemberTotem || isThisMemberP360;
+                          const equipShortLabel = isThisMemberP360 && isThisMemberTotem ? 'Totem + 360º' : isThisMemberP360 ? 'Plataforma 360º' : 'Totem';
+                          const equipIcon = isThisMemberP360 && !isThisMemberTotem ? '🔄' : '📸';
+                          const equipRoleDisplay = isThisMemberP360 && isThisMemberTotem ? 'Operador de Totem / 360º' : isThisMemberP360 ? 'Operador de Plataforma 360º' : 'Operador de Totem';
 
-                          // Modalidade ativa deste colaborador: para o gestor é sempre Hora Extra com valores oficiais, EXCETO em Totem ou Operador de Totem
-                          const memberMode = isThisMemberTotem
+                          // Modalidade ativa deste colaborador: para o gestor é sempre Hora Extra com valores oficiais, EXCETO em Totem ou Plataforma 360º
+                          const memberMode = isThisMemberEventEquip
                             ? 'custom'
                             : (!isAdmin
                               ? 'off_hours'
@@ -5380,10 +5757,10 @@ export default function MissionModal({
 
                           const currentVal = formData.customRates && formData.customRates[mId] !== undefined
                             ? formData.customRates[mId]
-                            : (isThisMemberTotem ? (isTotemOffHours ? 200 : 0) : '');
+                            : (isThisMemberEventEquip ? (isTotemOffHours ? 200 : 0) : '');
 
-                          // Apenas administradores podem aplicar taxas customizadas em missões gerais; para Totem/Operador de Totem vale R$ 200 apenas fora do expediente
-                          const effectiveRate = isThisMemberTotem
+                          // Apenas administradores podem aplicar taxas customizadas em missões gerais; para Totem/Plataforma 360º vale R$ 200 apenas fora do expediente
+                          const effectiveRate = isThisMemberEventEquip
                             ? (isTotemOffHours ? (currentVal !== '' && Number(currentVal) > 0 ? Number(currentVal) : 200) : 0)
                             : ((!isAdmin || currentVal === '')
                               ? (isDailyMode ? defaultDailyRate : isCustomMode ? 0 : defaultHourlyRate)
@@ -5402,7 +5779,7 @@ export default function MissionModal({
                             subtotalLabel = `Total (${travelDays} diária${travelDays !== 1 ? 's' : ''}):`;
                           } else if (isCustomMode) {
                             estimatedSubtotal = effectiveRate.toFixed(2);
-                            subtotalLabel = isThisMemberTotem ? 'Total Fixado Totem:' : 'Total Acordado (Cachê):';
+                            subtotalLabel = isThisMemberEventEquip ? `Total Fixado ${equipShortLabel}:` : 'Total Acordado (Cachê):';
                           } else {
                             estimatedSubtotal = missionOffHours.isOffHours ? extraRemun.amount.toFixed(2) : '0.00';
                             subtotalLabel = missionOffHours.isOffHours
@@ -5559,7 +5936,7 @@ export default function MissionModal({
                                       📅 Diária
                                     </button>
                                   )}
-                                  {(isAdmin || isThisMemberTotem) && (
+                                  {(isAdmin || isThisMemberEventEquip) && (
                                     <button
                                       type="button"
                                       onClick={() => handleMemberRemunerationTypeChange(mId, 'custom')}
@@ -5575,7 +5952,7 @@ export default function MissionModal({
                                       }}
                                       title="Remuneração Personalizada com valor total fixo acordado (Cachê)"
                                     >
-                                      🎯 Personalizada {isThisMemberTotem ? (isTotemOffHours ? '(Totem R$ 200)' : '(Totem Exped. R$ 0)') : ''}
+                                      🎯 Personalizada {isThisMemberEventEquip ? `(${equipShortLabel} ${isTotemOffHours ? 'R$ 200' : 'Exped. R$ 0'})` : ''}
                                     </button>
                                   )}
                                 </div>
@@ -5589,8 +5966,8 @@ export default function MissionModal({
                                       {isDailyMode
                                         ? '📅 Valor da Diária (por dia):'
                                         : isCustomMode
-                                          ? (isThisMemberTotem
-                                              ? (isTotemOffHours ? '📸 Cachê Operador de Totem (Fora do Expediente):' : '📸 Operador de Totem em Expediente Comercial:')
+                                          ? (isThisMemberEventEquip
+                                              ? (isTotemOffHours ? `${equipIcon} Cachê ${equipRoleDisplay} (Fora do Expediente):` : `${equipIcon} ${equipRoleDisplay} em Expediente Comercial:`)
                                               : '🎯 Valor Fixo Acordado / Cachê (R$ Total):')
                                           : '⏱️ Valor da Hora Extra (por hora):'}
                                     </span>
@@ -5598,10 +5975,10 @@ export default function MissionModal({
                                       <button
                                         type="button"
                                         className="rcf-btn-reset"
-                                        onClick={() => handleCustomRateChange(mId, isThisMemberTotem ? (isTotemOffHours ? 200 : 0) : '')}
-                                        title={isThisMemberTotem ? (isTotemOffHours ? 'Restaurar R$ 200,00 padrão do Totem' : 'Definir R$ 0,00 (expediente comercial)') : 'Restaurar valor padrão do perfil'}
+                                        onClick={() => handleCustomRateChange(mId, isThisMemberEventEquip ? (isTotemOffHours ? 200 : 0) : '')}
+                                        title={isThisMemberEventEquip ? (isTotemOffHours ? `Restaurar R$ 200,00 padrão (${equipShortLabel})` : 'Definir R$ 0,00 (expediente comercial)') : 'Restaurar valor padrão do perfil'}
                                       >
-                                        <X size={11} /> {isThisMemberTotem ? (isTotemOffHours ? 'Restaurar R$ 200' : 'Zerar (Expediente)') : 'Restaurar Padrão'}
+                                        <X size={11} /> {isThisMemberEventEquip ? (isTotemOffHours ? 'Restaurar R$ 200' : 'Zerar (Expediente)') : 'Restaurar Padrão'}
                                       </button>
                                     )}
                                   </div>
@@ -5616,7 +5993,7 @@ export default function MissionModal({
                                         placeholder={
                                           isDailyMode
                                             ? defaultDailyRate.toFixed(2)
-                                            : isThisMemberTotem
+                                            : isThisMemberEventEquip
                                               ? (isTotemOffHours ? '200.00' : '0.00')
                                               : isCustomMode
                                                 ? '0.00'
@@ -5660,27 +6037,27 @@ export default function MissionModal({
                                     <div
                                       className="rcf-locked-display"
                                       title={
-                                        isThisMemberTotem
+                                        isThisMemberEventEquip
                                           ? (isTotemOffHours
-                                              ? 'Remuneração oficial fixa de R$ 200,00 para Operador de Totem fora do expediente'
-                                              : 'Totem em expediente comercial: não gera o valor adicional de R$ 200,00')
+                                              ? `Remuneração oficial fixa de R$ 200,00 para ${equipRoleDisplay} fora do expediente`
+                                              : `${equipShortLabel} em expediente comercial: não gera o valor adicional de R$ 200,00`)
                                           : 'Valor fixado pelo Administrador para este colaborador'
                                       }
                                     >
-                                      <div className="rcf-locked-pill" style={isThisMemberTotem ? { borderColor: isTotemOffHours ? '#a855f7' : '#10b981', background: isTotemOffHours ? 'rgba(168, 85, 247, 0.15)' : 'rgba(16, 185, 129, 0.12)' } : undefined}>
-                                        <Lock size={13} className={isThisMemberTotem ? (isTotemOffHours ? 'text-purple' : 'text-emerald') : 'text-amber'} />
+                                      <div className="rcf-locked-pill" style={isThisMemberEventEquip ? { borderColor: isTotemOffHours ? '#a855f7' : '#10b981', background: isTotemOffHours ? 'rgba(168, 85, 247, 0.15)' : 'rgba(16, 185, 129, 0.12)' } : undefined}>
+                                        <Lock size={13} className={isThisMemberEventEquip ? (isTotemOffHours ? 'text-purple' : 'text-emerald') : 'text-amber'} />
                                         <span className="rcf-locked-prefix">R$</span>
-                                        <span className="rcf-locked-val" style={isThisMemberTotem ? { color: isTotemOffHours ? '#c084fc' : '#34d399', fontWeight: 700 } : undefined}>
+                                        <span className="rcf-locked-val" style={isThisMemberEventEquip ? { color: isTotemOffHours ? '#c084fc' : '#34d399', fontWeight: 700 } : undefined}>
                                           {effectiveRate.toFixed(2)}
                                         </span>
                                         <span className="rcf-locked-unit">
-                                          {isThisMemberTotem ? (isTotemOffHours ? 'fixo (Totem Fora Exped.)' : 'expediente comercial') : isCustomMode ? 'fixo (Cachê)' : isDailyMode ? '/ diária' : '/ hora extra'}
+                                          {isThisMemberEventEquip ? (isTotemOffHours ? `fixo (${equipShortLabel} Fora Exped.)` : 'expediente comercial') : isCustomMode ? 'fixo (Cachê)' : isDailyMode ? '/ diária' : '/ hora extra'}
                                         </span>
                                       </div>
                                       <span className="rcf-locked-notice">
-                                        {isThisMemberTotem
+                                        {isThisMemberEventEquip
                                           ? (isTotemOffHours
-                                              ? '📸 Remuneração Oficial: R$ 200,00 (fora do expediente)'
+                                              ? `${equipIcon} Remuneração Oficial: R$ 200,00 (fora do expediente)`
                                               : '🕒 Dentro do expediente comercial (sem adicional de R$ 200,00)')
                                           : '🔒 Tabela Oficial fixada pelo Administrador'}
                                       </span>

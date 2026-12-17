@@ -11,7 +11,7 @@ const {
   computeMemberRoleCounts,
 } = require('../src/utils/companyRoles.js');
 
-assert.strictEqual(OFFICIAL_COMPANY_ROLES.length, 12, 'Devem existir exatamente 12 funções oficiais');
+assert.strictEqual(OFFICIAL_COMPANY_ROLES.length, 13, 'Devem existir exatamente 13 funções oficiais');
 
 const expectedRoles = [
   'Diretor(a) de Cena',
@@ -26,12 +26,13 @@ const expectedRoles = [
   'Social Mídia',
   'Transmissão (Streamer)',
   'Operador de Totem',
+  'Operador de Plataforma 360º',
 ];
 
 expectedRoles.forEach((r) => {
-  assert(OFFICIAL_COMPANY_ROLES.includes(r), `A função ${r} deve estar entre as 12 oficiais`);
+  assert(OFFICIAL_COMPANY_ROLES.includes(r), `A função ${r} deve estar entre as 13 oficiais`);
 });
-console.log('[PASS] 01. 12 Funções Oficiais da Empresa validadas com sucesso.');
+console.log('[PASS] 01. 13 Funções Oficiais da Empresa validadas com sucesso.');
 
 // 2. Normalização
 assert.strictEqual(normalizeToOfficialRole('Cinegrafista / Câmera'), 'Cinegrafista');
@@ -40,6 +41,8 @@ assert.strictEqual(normalizeToOfficialRole('Piloto de Drone'), 'Piloto de Drone'
 assert.strictEqual(normalizeToOfficialRole('Streamer'), 'Transmissão (Streamer)');
 assert.strictEqual(normalizeToOfficialRole('Social Media'), 'Social Mídia');
 assert.strictEqual(normalizeToOfficialRole('Motorista'), 'Motorista / Produção');
+assert.strictEqual(normalizeToOfficialRole('Operador de Plataforma 360º'), 'Operador de Plataforma 360º');
+assert.strictEqual(normalizeToOfficialRole('Plataforma 360'), 'Operador de Plataforma 360º');
 console.log('[PASS] 02. Normalização inteligente de cargos e funções aprovada.');
 
 // 3. Contagem fiel de funções exercidas

@@ -330,6 +330,22 @@ function ensureMegaPrintTables($db)
         } catch (Exception $e) {
         }
     });
+
+    // Migração V11: Dados cadastrais completos do cliente nas vendas / O.S.
+    runVersionedMigration($db, 'schema_megaprint_v9_sale_client_details', function ($db) {
+        $cols = [
+            'client_document' => "VARCHAR(64) NULL AFTER client_phone",
+            'client_email'    => "VARCHAR(191) NULL AFTER client_document",
+            'client_address'  => "VARCHAR(255) NULL AFTER client_email",
+            'client_notes'    => "TEXT NULL AFTER client_address",
+        ];
+        foreach ($cols as $col => $def) {
+            try {
+                $db->exec("ALTER TABLE megaprint_sales ADD COLUMN {$col} {$def}");
+            } catch (Exception $e) {
+            }
+        }
+    });
 }
 
 function computeMegaPrintStockMetrics($row)
@@ -1299,6 +1315,48 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     $stmtC->execute([$company]);
     $clients = $stmtC->fetchAll(PDO::FETCH_ASSOC);
 
+    // Enriquecer vendas com dados completos do cliente cadastrado caso ausentes na linha da venda
+    $clientsById = [];
+    $clientsByName = [];
+    foreach ($clients as $clRow) {
+        if (!empty($clRow['id'])) {
+            $clientsById[(string) $clRow['id']] = $clRow;
+        }
+        $clNameKey = strtolower(trim((string) ($clRow['name'] ?? '')));
+        if ($clNameKey !== '' && !isset($clientsByName[$clNameKey])) {
+            $clientsByName[$clNameKey] = $clRow;
+        }
+    }
+    foreach ($sales as &$sRow) {
+        $matchedCl = null;
+        if (!empty($sRow['client_id']) && isset($clientsById[(string) $sRow['client_id']])) {
+            $matchedCl = $clientsById[(string) $sRow['client_id']];
+        } else {
+            $sNameKey = strtolower(trim((string) ($sRow['client_name'] ?? '')));
+            if ($sNameKey !== '' && isset($clientsByName[$sNameKey])) {
+                $matchedCl = $clientsByName[$sNameKey];
+            }
+        }
+        if ($matchedCl) {
+            if (empty($sRow['client_phone']) && !empty($matchedCl['phone'])) {
+                $sRow['client_phone'] = $matchedCl['phone'];
+            }
+            if (empty($sRow['client_document']) && !empty($matchedCl['cpf_cnpj'])) {
+                $sRow['client_document'] = $matchedCl['cpf_cnpj'];
+            }
+            if (empty($sRow['client_email']) && !empty($matchedCl['email'])) {
+                $sRow['client_email'] = $matchedCl['email'];
+            }
+            if (empty($sRow['client_address']) && !empty($matchedCl['address'])) {
+                $sRow['client_address'] = $matchedCl['address'];
+            }
+            if (empty($sRow['client_notes']) && !empty($matchedCl['notes'])) {
+                $sRow['client_notes'] = $matchedCl['notes'];
+            }
+        }
+    }
+    unset($sRow);
+
     // Compras de Materiais / Insumos
     $purchases = [];
     try {
@@ -1565,6 +1623,18 @@ if ($method === 'POST' && $action === 'convert_to_sale') {
     $stmtUpdQ = $db->prepare("UPDATE megaprint_quotes SET status = 'Aprovado', sale_id = ? WHERE id = ?");
     $stmtUpdQ->execute([$saleId, $quoteId]);
 
+    try {
+        $stmtSaleExtra = $db->prepare("UPDATE megaprint_sales SET client_document = ?, client_email = ?, client_address = ?, client_notes = ? WHERE id = ?");
+        $stmtSaleExtra->execute([
+            !empty($quote['client_document']) ? $quote['client_document'] : null,
+            !empty($quote['client_email']) ? $quote['client_email'] : null,
+            !empty($quote['client_address']) ? $quote['client_address'] : null,
+            !empty($quote['client_notes']) ? $quote['client_notes'] : null,
+            $saleId,
+        ]);
+    } catch (Exception $eExtra) {
+    }
+
     $soldItems = json_decode($quote['items_json'] ?? '[]', true) ?: [];
     $actorName = $user['name'] ?? ($user['username'] ?? 'Sistema');
     $stockResult = debitMegaPrintStockForSale($db, $company, $saleId, $saleCode, $quote['client_name'], $soldItems, $actorName);
@@ -1597,23 +1667,75 @@ if ($method === 'POST' && $action === 'save_direct_sale') {
         $clientName = 'Cliente Balcão';
     }
     $clientPhone = trim((string) ($data['client_phone'] ?? ''));
+    $clientDocument = trim((string) ($data['client_document'] ?? ''));
+    $clientEmail = trim((string) ($data['client_email'] ?? ''));
+    $clientAddress = trim((string) ($data['client_address'] ?? ''));
+    $clientNotes = trim((string) ($data['client_notes'] ?? ''));
     $clientId = !empty($data['client_id']) ? trim((string) $data['client_id']) : null;
 
-    if ($clientName !== 'Cliente Balcão' && !$clientId) {
+    if ($clientName !== 'Cliente Balcão') {
         try {
-            $stmtChkCl = $db->prepare("SELECT id, phone FROM megaprint_clients WHERE LOWER(name) = ? AND company = ? LIMIT 1");
-            $stmtChkCl->execute([strtolower($clientName), $company]);
-            $existingCl = $stmtChkCl->fetch(PDO::FETCH_ASSOC);
+            $existingCl = null;
+            if ($clientId) {
+                $stmtChkId = $db->prepare("SELECT id, phone, cpf_cnpj, email, address, notes FROM megaprint_clients WHERE id = ? AND company = ? LIMIT 1");
+                $stmtChkId->execute([$clientId, $company]);
+                $existingCl = $stmtChkId->fetch(PDO::FETCH_ASSOC);
+            }
+            if (!$existingCl) {
+                $stmtChkCl = $db->prepare("SELECT id, phone, cpf_cnpj, email, address, notes FROM megaprint_clients WHERE LOWER(name) = ? AND company = ? LIMIT 1");
+                $stmtChkCl->execute([strtolower($clientName), $company]);
+                $existingCl = $stmtChkCl->fetch(PDO::FETCH_ASSOC);
+            }
             if ($existingCl) {
                 $clientId = $existingCl['id'];
                 if ($clientPhone === '' && !empty($existingCl['phone'])) {
                     $clientPhone = $existingCl['phone'];
                 }
+                if ($clientDocument === '' && !empty($existingCl['cpf_cnpj'])) {
+                    $clientDocument = $existingCl['cpf_cnpj'];
+                }
+                if ($clientEmail === '' && !empty($existingCl['email'])) {
+                    $clientEmail = $existingCl['email'];
+                }
+                if ($clientAddress === '' && !empty($existingCl['address'])) {
+                    $clientAddress = $existingCl['address'];
+                }
+                if ($clientNotes === '' && !empty($existingCl['notes'])) {
+                    $clientNotes = $existingCl['notes'];
+                }
+                if ($clientPhone !== '' || $clientDocument !== '' || $clientEmail !== '' || $clientAddress !== '' || $clientNotes !== '') {
+                    $stmtUpdCl = $db->prepare("
+                        UPDATE megaprint_clients
+                        SET phone = CASE WHEN ? <> '' THEN ? ELSE phone END,
+                            cpf_cnpj = CASE WHEN ? <> '' THEN ? ELSE cpf_cnpj END,
+                            email = CASE WHEN ? <> '' THEN ? ELSE email END,
+                            address = CASE WHEN ? <> '' THEN ? ELSE address END,
+                            notes = CASE WHEN ? <> '' THEN ? ELSE notes END
+                        WHERE id = ?
+                    ");
+                    $stmtUpdCl->execute([
+                        $clientPhone, $clientPhone,
+                        $clientDocument, $clientDocument,
+                        $clientEmail, $clientEmail,
+                        $clientAddress, $clientAddress,
+                        $clientNotes, $clientNotes,
+                        $clientId,
+                    ]);
+                }
             } else {
                 $clPrefix = $company === 'megafilmes' ? 'mfc-' : 'mpc-';
                 $clientId = $clPrefix . round(microtime(true) * 1000);
-                $stmtNewCl = $db->prepare("INSERT INTO megaprint_clients (id, company, name, phone) VALUES (?, ?, ?, ?)");
-                $stmtNewCl->execute([$clientId, $company, $clientName, $clientPhone !== '' ? $clientPhone : null]);
+                $stmtNewCl = $db->prepare("INSERT INTO megaprint_clients (id, company, name, cpf_cnpj, phone, email, address, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $stmtNewCl->execute([
+                    $clientId,
+                    $company,
+                    $clientName,
+                    $clientDocument !== '' ? $clientDocument : null,
+                    $clientPhone !== '' ? $clientPhone : null,
+                    $clientEmail !== '' ? $clientEmail : null,
+                    $clientAddress !== '' ? $clientAddress : null,
+                    $clientNotes !== '' ? $clientNotes : null,
+                ]);
             }
         } catch (Exception $eCl) {
             // Auxiliar de cadastro não bloqueia venda rápida
@@ -1693,6 +1815,18 @@ if ($method === 'POST' && $action === 'save_direct_sale') {
         $notes,
         $productionNotes
     ]);
+
+    try {
+        $stmtSaleDetails = $db->prepare("UPDATE megaprint_sales SET client_document = ?, client_email = ?, client_address = ?, client_notes = ? WHERE id = ?");
+        $stmtSaleDetails->execute([
+            $clientDocument !== '' ? $clientDocument : null,
+            $clientEmail !== '' ? $clientEmail : null,
+            $clientAddress !== '' ? $clientAddress : null,
+            $clientNotes !== '' ? $clientNotes : null,
+            $saleId,
+        ]);
+    } catch (Exception $eDet) {
+    }
 
     $actorName = $user['name'] ?? ($user['username'] ?? 'Sistema');
     $stockResult = debitMegaPrintStockForSale($db, $company, $saleId, $saleCode, $clientName, $items, $actorName);

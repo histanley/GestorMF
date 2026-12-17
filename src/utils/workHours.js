@@ -334,6 +334,128 @@ export function missionHasAnyTotem(missionOrData) {
 }
 
 /**
+ * Regra Oficial MegaFilmes para Pauta Plataforma 360º (segue a mesma política do Totem):
+ * Adicional de R$ 200,00 aplica-se SOMENTE quando a missão ocorre fora do expediente comercial.
+ */
+export function resolvePlataforma360MemberRate(missionOrData, memberId) {
+  return resolveTotemMemberRate(missionOrData, memberId);
+}
+
+/**
+ * Normaliza nome de função e identifica se corresponde à operação de Plataforma 360º.
+ */
+export function isPlataforma360RoleName(roleStr) {
+  if (!roleStr) return false;
+  const clean = String(roleStr)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return clean.includes('plataforma') || clean.includes('360');
+}
+
+/**
+ * Verifica se um colaborador específico possui a função de Operador de Plataforma 360º
+ * atribuída explicitamente no campo `memberRoles` da missão.
+ */
+export function memberHasPlataforma360RoleInMission(missionOrData, memberOrId) {
+  if (!missionOrData) return false;
+  const memberId = typeof memberOrId === 'object' ? memberOrId?.id : memberOrId;
+  if (memberId === undefined || memberId === null || memberId === '') return false;
+  const raw =
+    missionOrData?.memberRoles?.[memberId] ??
+    missionOrData?.memberRoles?.[String(memberId)];
+  if (!raw) return false;
+
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+  return list.some((r) => isPlataforma360RoleName(r));
+}
+
+/**
+ * Identifica se a missão é uma pauta exclusiva (standalone) de Plataforma 360º.
+ */
+export function isStandalonePlataforma360Mission(missionOrData) {
+  if (!missionOrData) return false;
+  const descUpper = String(missionOrData?.description || '').trim().toUpperCase();
+  const hasDesc360 = descUpper.includes('PLATAFORMA 360') || descUpper.includes('PLATAFORMA360');
+  if (!hasDesc360) return false;
+  if (descUpper.startsWith('PLATAFORMA 360') || descUpper.startsWith('PLATAFORMA360')) return true;
+
+  const rolesMap = missionOrData?.memberRoles;
+  if (rolesMap && typeof rolesMap === 'object') {
+    const hasNonP360Role = Object.values(rolesMap).some((val) => {
+      const list = Array.isArray(val)
+        ? val
+        : typeof val === 'string'
+          ? val.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+      return list.some((r) => !isPlataforma360RoleName(r));
+    });
+    if (hasNonP360Role) return false;
+  }
+
+  return true;
+}
+
+/**
+ * Retorna true quando este colaborador específico atua com Plataforma 360º na missão:
+ * - Pauta standalone de Plataforma 360º, OU
+ * - Colaborador marcado com a função Operador de Plataforma 360º em uma missão mesclada.
+ */
+export function isMemberPlataforma360InMission(missionOrData, memberOrId) {
+  if (!missionOrData) return false;
+  if (isStandalonePlataforma360Mission(missionOrData)) return true;
+  return memberHasPlataforma360RoleInMission(missionOrData, memberOrId);
+}
+
+/**
+ * Retorna true quando a missão envolve Plataforma 360º (pauta standalone ou mesclada).
+ */
+export function missionHasAnyPlataforma360(missionOrData) {
+  if (!missionOrData) return false;
+  if (isStandalonePlataforma360Mission(missionOrData)) return true;
+  const descUpper = String(missionOrData?.description || '').toUpperCase();
+  if (descUpper.includes('PLATAFORMA 360') || descUpper.includes('PLATAFORMA360')) return true;
+  const rolesMap = missionOrData?.memberRoles;
+  if (rolesMap && typeof rolesMap === 'object') {
+    return Object.values(rolesMap).some((val) => {
+      const list = Array.isArray(val)
+        ? val
+        : typeof val === 'string'
+          ? val.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+      return list.some((r) => isPlataforma360RoleName(r));
+    });
+  }
+  return false;
+}
+
+/**
+ * Helpers unificados para equipamentos de eventos (Totem Fotográfico e Plataforma 360º)
+ */
+export function isEventEquipmentRoleName(roleStr) {
+  return isTotemRoleName(roleStr) || isPlataforma360RoleName(roleStr);
+}
+
+export function isMemberEventEquipmentInMission(missionOrData, memberOrId) {
+  return isMemberTotemInMission(missionOrData, memberOrId) || isMemberPlataforma360InMission(missionOrData, memberOrId);
+}
+
+export function getMemberEventEquipmentType(missionOrData, memberOrId) {
+  const hasTotem = isMemberTotemInMission(missionOrData, memberOrId);
+  const hasP360 = isMemberPlataforma360InMission(missionOrData, memberOrId);
+  if (hasTotem && hasP360) return 'both';
+  if (hasTotem) return 'totem';
+  if (hasP360) return 'plataforma360';
+  return null;
+}
+
+/**
  * Determina se a missão já teve sua parte de campo/evento encerrada e equipe retornada à base,
  * estando 100% elegível para contabilização e pagamento de horas extras e diárias.
  *

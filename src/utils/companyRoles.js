@@ -1,7 +1,7 @@
 import { isMemberEligibleForExtraHours } from './workHours.js';
 
 // ==============================================================================
-// 12 FUNÇÕES OFICIAIS DA EMPRESA (MEGA FILMES & MEGA GESTÃO)
+// 13 FUNÇÕES OFICIAIS DA EMPRESA (MEGA FILMES & MEGA GESTÃO)
 // ==============================================================================
 
 export const OFFICIAL_COMPANY_ROLES = [
@@ -11,6 +11,7 @@ export const OFFICIAL_COMPANY_ROLES = [
   'Fotógrafo(a)',
   'Editor de Vídeo',
   'Operador de Totem',
+  'Operador de Plataforma 360º',
   'Motorista / Produção',
   'Assistente Geral',
   'Designer Gráfico',
@@ -26,6 +27,7 @@ export const ROLE_ICONS_MAP = {
   'Fotógrafo(a)': '📸',
   'Editor de Vídeo': '✂️',
   'Operador de Totem': '🖼️',
+  'Operador de Plataforma 360º': '🔄',
   'Motorista / Produção': '🚗',
   'Assistente Geral': '🛠️',
   'Designer Gráfico': '🎨',
@@ -41,6 +43,7 @@ export const ROLE_COLORS_MAP = {
   'Fotógrafo(a)': '#ec4899',
   'Editor de Vídeo': '#8b5cf6',
   'Operador de Totem': '#0ea5e9',
+  'Operador de Plataforma 360º': '#d946ef',
   'Motorista / Produção': '#10b981',
   'Assistente Geral': '#64748b',
   'Designer Gráfico': '#f43f5e',
@@ -61,6 +64,7 @@ export const ROLE_XP_POINTS = {
   'Cinegrafista': 30,             // Captação de imagens e operação de câmeras
   'Fotógrafo(a)': 25,             // Cobertura fotográfica oficial / ensaios
   'Operador de Totem': 25,        // Operação técnica de totem fotográfico e impressão
+  'Operador de Plataforma 360º': 25, // Operação técnica de plataforma 360º em eventos
   'Operador de Áudio': 25,        // Captação de áudio direto, estúdio e microfonação
   'Designer Gráfico': 25,         // Identidade visual, cartelas, artes e motions
   'Motorista / Produção': 20,     // Condução de viaturas e logística de set
@@ -95,6 +99,7 @@ export function normalizeToOfficialRole(roleStr) {
   if (clean.includes('foto')) return 'Fotógrafo(a)';
   if (clean.includes('editor') || clean.includes('pos-prod') || clean.includes('edicao')) return 'Editor de Vídeo';
   if (clean.includes('totem') || clean.includes('toten') || clean.includes('cabine') || clean.includes('impressora')) return 'Operador de Totem';
+  if (clean.includes('plataforma') || clean.includes('360')) return 'Operador de Plataforma 360º';
   if (clean.includes('motorista') || clean.includes('condutor') || clean.includes('producao')) return 'Motorista / Produção';
   if (clean.includes('design') || clean.includes('motion')) return 'Designer Gráfico';
   if (clean.includes('audio') || clean.includes('som') || clean.includes('microfone') || clean.includes('locuc')) return 'Operador de Áudio';
@@ -292,6 +297,8 @@ export function getRolesExercisedInMission(member, mission) {
         matchedRole = 'Social Mídia';
       } else if (memberAllRoles.includes('Operador de Totem') && pauta.includes('totem')) {
         matchedRole = 'Operador de Totem';
+      } else if (memberAllRoles.includes('Operador de Plataforma 360º') && (pauta.includes('plataforma') || pauta.includes('360'))) {
+        matchedRole = 'Operador de Plataforma 360º';
       } else if (memberAllRoles.includes('Cinegrafista') && (pauta.includes('video') || pauta.includes('gravac') || pauta.includes('camera') || pauta.includes('criminal') || pauta.includes('sessao') || pauta.includes('audiencia'))) {
         matchedRole = 'Cinegrafista';
       }
@@ -562,15 +569,15 @@ export function calculateMemberPerformanceProfile(member, missions = []) {
     {
       id: 'totem-gold',
       icon: '🖼️',
-      name: 'Mestre do Totem',
+      name: 'Mestre do Totem & 360º',
       category: 'Eventos',
       rarity: 'Comum',
       color: '#6366f1',
-      desc: 'Operar totem fotográfico interativo e impressões em eventos sociais',
-      requirement: '1x operação de totem concluída',
-      current: roleCounts['Operador de Totem'] || 0,
+      desc: 'Operar totem fotográfico interativo ou plataforma 360º em eventos sociais',
+      requirement: '1x operação de totem ou plataforma 360º concluída',
+      current: (roleCounts['Operador de Totem'] || 0) + (roleCounts['Operador de Plataforma 360º'] || 0),
       target: 1,
-      isUnlocked: (roleCounts['Operador de Totem'] || 0) >= 1,
+      isUnlocked: ((roleCounts['Operador de Totem'] || 0) + (roleCounts['Operador de Plataforma 360º'] || 0)) >= 1,
     },
     {
       id: 'dir-gold',

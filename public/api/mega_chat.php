@@ -320,7 +320,7 @@ PRIVACIDADE: {$privacy}
 CONHECIMENTO DO SISTEMA (MegaGestão):
 - Mapa & Frotas: mapa ao vivo com missões, rotas e GPS das equipes em campo.
 - Tabela de Serviço: lista de missões/pautas (Agendada, Em Preparo, Em Execução, Pendente, Finalizada, Cancelada), detalhes, pós-produção (edição), histórico e compartilhamento no WhatsApp.
-- Nova Missão (Admin/Gestor): pauta, datas, horários (início/término no local, saída e retorno à base), destino no mapa, viaturas e condutores, equipe, convidados, editores de pós-produção, briefing, equipamentos. Modelo "TOTEM Fotográfico" gera a pauta automaticamente; o adicional de R$ 200,00 do Totem só vale fora do expediente comercial.
+- Nova Missão (Admin/Gestor): pauta, datas, horários (início/término no local, saída e retorno à base), destino no mapa, viaturas e condutores, equipe, convidados, editores de pós-produção, briefing, equipamentos. Modelos "TOTEM Fotográfico" e "Plataforma 360º" geram a pauta automaticamente; o adicional de R$ 200,00 de ambos só vale fora do expediente comercial.
 - Expediente comercial: seg-sex 08h-12h e 14h-18h; sábado 08h-12h; domingo é todo fora do expediente. Horas extras contam só o período do evento (sem deslocamento). Almoço 12h-14h vira hora extra se a missão for contínua (sem pausa).
 - Missões de mais de um dia geram diárias para a equipe de campo (editores na base não recebem diária nem hora extra).
 - Meu Espaço (colaborador): minhas missões, check-in/check-out com GPS no local, solicitar hora extra (com GPS), saldo do mês, vales, chave PIX, disponibilidade para horas extras.
@@ -371,7 +371,7 @@ function megaToolDeclarations($isManager, $isAdmin)
             'description' => 'Lista TODAS as missões da empresa no período (opcionalmente filtrando por texto na pauta/local/equipe), com status, equipe, viatura e horários.',
             'parameters' => ['type' => 'OBJECT', 'properties' => [
                 'period' => $periodParam,
-                'search' => ['type' => 'STRING', 'description' => 'Texto opcional para filtrar (ex: nome do cliente, local, colaborador, TOTEM).'],
+                'search' => ['type' => 'STRING', 'description' => 'Texto opcional para filtrar (ex: nome do cliente, local, colaborador, TOTEM, Plataforma 360).'],
             ], 'required' => ['period']],
         ];
         $tools[] = [

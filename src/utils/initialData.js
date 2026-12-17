@@ -29,6 +29,7 @@ export const DEFAULT_ROLES = [
   'Fotógrafo(a)',
   'Editor de Vídeo',
   'Operador de Totem',
+  'Operador de Plataforma 360º',
   'Motorista / Produção',
   'Assistente Geral',
   'Designer Gráfico',

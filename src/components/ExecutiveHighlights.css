@@ -5729,6 +5729,36 @@ body.light-theme .mrh-task-banner-label,
   white-space: nowrap;
 }
 
+.sb-p360-merge-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(217, 70, 239, 0.18);
+  border: 1px solid rgba(232, 121, 249, 0.48);
+  color: #f5d0fe;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.mm-totem-merge-card.is-p360 {
+  border-color: rgba(217, 70, 239, 0.35);
+}
+
+.mm-totem-merge-card.is-p360.is-enabled {
+  background: linear-gradient(135deg, rgba(217, 70, 239, 0.15) 0%, rgba(14, 165, 233, 0.1) 100%);
+  border: 1px solid rgba(217, 70, 239, 0.52);
+  box-shadow: 0 6px 20px rgba(217, 70, 239, 0.14);
+}
+
+.mm-totem-merge-card.is-p360 .mm-totem-merge-icon {
+  background: rgba(217, 70, 239, 0.16);
+  border-color: rgba(217, 70, 239, 0.38);
+}
+
 /* Tema Claro */
 body.light-theme .mm-totem-merge-card,
 [data-theme="light"] .mm-totem-merge-card {
@@ -5793,4 +5823,22 @@ body.light-theme .sb-totem-merge-badge,
   background: #f3e8ff;
   border-color: #c084fc;
   color: #6b21a8;
+}
+
+body.light-theme .sb-p360-merge-badge,
+[data-theme="light"] .sb-p360-merge-badge {
+  background: #fae8ff;
+  border-color: #e879f9;
+  color: #86198f;
+}
+
+body.light-theme .mm-totem-merge-card.is-p360,
+[data-theme="light"] .mm-totem-merge-card.is-p360 {
+  border-color: #f0abfc;
+}
+
+body.light-theme .mm-totem-merge-card.is-p360.is-enabled,
+[data-theme="light"] .mm-totem-merge-card.is-p360.is-enabled {
+  background: linear-gradient(135deg, #fdf4ff 0%, #f0f9ff 100%);
+  border-color: #c026d3;
 }

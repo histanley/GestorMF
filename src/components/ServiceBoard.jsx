@@ -72,7 +72,13 @@ import {
 } from '../utils/geo';
 import { confirmDialog, alertDialog } from '../utils/dialog';
 import { normalizeRole } from '../utils/auth';
-import { classifyMissionShift, missionHasAnyTotem, isStandaloneTotemMission } from '../utils/workHours';
+import {
+  classifyMissionShift,
+  missionHasAnyTotem,
+  isStandaloneTotemMission,
+  missionHasAnyPlataforma360,
+  isStandalonePlataforma360Mission,
+} from '../utils/workHours';
 import { sendPushNotification, clearPostProductionNotification } from '../utils/notifications';
 import MissionHistoryModal from './MissionHistoryModal';
 import MissionWhatsAppShareModal from './MissionWhatsAppShareModal';
@@ -1708,6 +1714,14 @@ export default function ServiceBoard({
                                   📸 + TOTEM
                                 </span>
                               )}
+                              {missionHasAnyPlataforma360(mission) && !isStandalonePlataforma360Mission(mission) && (
+                                <span
+                                  className="sb-p360-merge-badge"
+                                  title="Missão com Plataforma 360º integrada"
+                                >
+                                  🔄 + 360º
+                                </span>
+                              )}
                             </div>
                             <strong className="mission-name-compact">
                               {mission.description}
@@ -2459,6 +2473,11 @@ export default function ServiceBoard({
                         {missionHasAnyTotem(mission) && !isStandaloneTotemMission(mission) && (
                           <span className="sb-totem-merge-badge" title="Missão com Totem Fotográfico integrado">
                             📸 + TOTEM
+                          </span>
+                        )}
+                        {missionHasAnyPlataforma360(mission) && !isStandalonePlataforma360Mission(mission) && (
+                          <span className="sb-p360-merge-badge" title="Missão com Plataforma 360º integrada">
+                            🔄 + 360º
                           </span>
                         )}
                       </div>

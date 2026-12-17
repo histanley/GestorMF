@@ -46,15 +46,24 @@ assert(
   'Quick Sale modal overlay must not close on outside click'
 );
 assert(
-  quickSaleSrc.includes('apiCreateDirectSale'),
-  'Quick Sale modal must submit via apiCreateDirectSale'
+  quickSaleSrc.includes('apiCreateDirectSale') &&
+  quickSaleSrc.includes('clientDocument') &&
+  quickSaleSrc.includes('clientEmail') &&
+  quickSaleSrc.includes('clientAddress') &&
+  quickSaleSrc.includes('clientNotes') &&
+  quickSaleSrc.includes('formatCpfCnpj') &&
+  quickSaleSrc.includes('client_document:') &&
+  quickSaleSrc.includes('client_email:') &&
+  quickSaleSrc.includes('client_address:') &&
+  quickSaleSrc.includes('client_notes:'),
+  'Quick Sale modal must submit full client fields via apiCreateDirectSale'
 );
 assert(
   apiJsSrc.includes('export async function apiCreateDirectSale(') &&
   apiJsSrc.includes('action=save_direct_sale'),
   'api.js must export apiCreateDirectSale calling save_direct_sale'
 );
-console.log('✓ 3. MegaPrintQuickSaleModal and apiCreateDirectSale verified.');
+console.log('✓ 3. MegaPrintQuickSaleModal (full client fields) and apiCreateDirectSale verified.');
 
 // 4. Welcome bar Quick Sale button strictly gated to Mega Print collaborators
 assert(
@@ -77,13 +86,14 @@ assert(
   'MegaPrintManager must expose Quick Sale action and badge for direct sales'
 );
 
-// 6. Backend save_direct_sale endpoint with stock debit and NULL quote_id
+// 6. Backend save_direct_sale endpoint with stock debit, client details migration, and NULL quote_id
 assert(
   megaprintPhpSrc.includes("if ($method === 'POST' && $action === 'save_direct_sale')") &&
+  megaprintPhpSrc.includes('schema_megaprint_v9_sale_client_details') &&
   megaprintPhpSrc.includes('function debitMegaPrintStockForSale(') &&
   megaprintPhpSrc.includes('quote_id, client_id') &&
   megaprintPhpSrc.includes('NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL'),
-  'megaprint.php must implement save_direct_sale with stock debit and quote_id = NULL'
+  'megaprint.php must implement save_direct_sale with stock debit, client details schema, and quote_id = NULL'
 );
 console.log('✓ 5. Backend save_direct_sale and Central Comercial integration verified.');
 

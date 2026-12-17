@@ -71,7 +71,7 @@ export function isMegaFilmesOperationalNotification(n) {
     /\bviatura\b|\bviaturas\b|\bfrota\b/.test(combined) ||
     /\bcombust[íi]vel\b|\btanque\b|\babastec|\bbateria baixa\b/.test(combined) ||
     /\bp[óo]s-produ[çc][ãa]o\b|\bedi[çc][ãa]o conclu[íi]da\b|\beditor\b/.test(combined) ||
-    /\baluguel\b|\balugu[ée]is\b|\bloca[çc][ãa]o\b|\bloca[çc][õo]es\b|\btotem\b/.test(combined) ||
+    /\baluguel\b|\balugu[ée]is\b|\bloca[çc][ãa]o\b|\bloca[çc][õo]es\b|\btotem\b|plataforma\s*360|360[º°]/.test(combined) ||
     /\bmapa\b|\bsa[íi]da prevista\b/.test(combined)
   );
 }

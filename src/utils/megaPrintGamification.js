@@ -5,7 +5,7 @@
 // Desafios da Oficina, Filtro Temporal e Ranking da Equipe Mega Print.
 // ==============================================================================
 
-import { isMemberTotemInMission, isMissionEligibleForPayout } from './workHours.js';
+import { isMemberTotemInMission, isMemberPlataforma360InMission, isMissionEligibleForPayout } from './workHours.js';
 
 export const MP_MAX_CAREER_XP = 10000;
 
@@ -349,6 +349,7 @@ export const MP_ROLE_ICONS_MAP = {
   'Expedição & Entregas': '📦',
   'Designer Gráfico': '🎨',
   'Operador de Totem': '🖼️',
+  'Operador de Plataforma 360º': '🔄',
   'Motorista / Produção': '🚗',
   'Assistente Geral': '🛠️',
   'Social Mídia': '📱',
@@ -364,6 +365,7 @@ export const MP_ROLE_COLORS_MAP = {
   'Expedição & Entregas': '#10b981',
   'Designer Gráfico': '#38bdf8',
   'Operador de Totem': '#0ea5e9',
+  'Operador de Plataforma 360º': '#d946ef',
   'Motorista / Produção': '#10b981',
   'Assistente Geral': '#64748b',
   'Social Mídia': '#a855f7',
@@ -379,6 +381,7 @@ export const MP_ROLE_TO_SPECIALTIES_MAP = {
   'Atendimento & Balcão': ['fidelizacao', 'expedicao', 'orcamentista'],
   'Expedição & Entregas': ['expedicao', 'entrega_final'],
   'Operador de Totem': ['comunicacao_visual', 'entrega_final'],
+  'Operador de Plataforma 360º': ['comunicacao_visual', 'entrega_final'],
   'Motorista / Produção': ['entrega_final', 'expedicao'],
   'Assistente Geral': ['acabamento', 'expedicao'],
   'Social Mídia': ['arte_final', 'fidelizacao'],
@@ -775,7 +778,7 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   const highTicketXP = highTicketOrders * MP_XP_WEIGHTS.highTicketBonus;
   const comboXP = comboOrders * MP_XP_WEIGHTS.cmykComboBonus;
 
-  // Missões de Operador de Totem executadas em campo (standalone ou mescladas com outras coberturas)
+  // Missões de Operador de Totem ou Plataforma 360º executadas em campo (standalone ou mescladas com outras coberturas)
   const myTotemMissions = (missions || []).filter((m) => {
     if (!m) return false;
     const st = String(m.missionStatus || m.status || '').trim().toLowerCase();
@@ -789,7 +792,7 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
       (Array.isArray(m.vehicleAllocations) &&
         m.vehicleAllocations.some((a) => (memberIdStr && String(a.driverId || '') === memberIdStr) || namesMatch(a.driverName, memberName)));
     if (!inTeamIds && !inTeamMembers && !inDriver) return false;
-    return isMemberTotemInMission(m, member);
+    return isMemberTotemInMission(m, member) || isMemberPlataforma360InMission(m, member);
   });
   const totemCompletedCount = myTotemMissions.filter((m) => isMissionEligibleForPayout(m)).length;
   const totemMissionsXP = myTotemMissions.length * 25 + totemCompletedCount * 15;
@@ -997,13 +1000,25 @@ export function calculateMegaPrintProfile(member, { quotes = [], sales = [], ite
   myTotemMissions.forEach((m) => {
     const isCompleted = isMissionEligibleForPayout(m);
     const mXp = 25 + (isCompleted ? 15 : 0);
+    const isP360 = isMemberPlataforma360InMission(m, member);
+    const isTotem = isMemberTotemInMission(m, member);
+    const roleLabel = isP360 && isTotem
+      ? 'Operador de Totem & Plataforma 360º'
+      : isP360
+        ? 'Operador de Plataforma 360º'
+        : 'Operador de Totem';
+    const opDesc = isP360 && isTotem
+      ? 'Operação de Totem & Plataforma 360º'
+      : isP360
+        ? 'Operação de Plataforma 360º'
+        : 'Operação de Totem Fotográfico';
     xpHistory.push({
       id: `totem-${m.id}`,
       date: m.date || m.createdAt || '',
       track: 'key',
-      icon: '🖼️',
-      title: `Operador de Totem — ${m.description || m.locationName || 'Evento'}`,
-      detail: `Missão #${m.code || ''} • Operação de Totem Fotográfico (+25 XP)${isCompleted ? ' • Concluída (+15 XP)' : ''}`,
+      icon: isP360 && !isTotem ? '🔄' : '🖼️',
+      title: `${roleLabel} — ${m.description || m.locationName || 'Evento'}`,
+      detail: `Missão #${m.code || ''} • ${opDesc} (+25 XP)${isCompleted ? ' • Concluída (+15 XP)' : ''}`,
       xp: mXp
     });
   });

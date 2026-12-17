@@ -4,6 +4,7 @@ import {
   X,
   Search,
   Plus,
+  Minus,
   Trash2,
   User,
   Phone,
@@ -14,10 +15,14 @@ import {
   ShoppingCart,
   AlertTriangle,
   Sparkles,
+  Mail,
+  MapPin,
+  CreditCard,
+  FileText,
 } from 'lucide-react';
 import { apiCreateDirectSale } from '../utils/api';
 import { alertDialog } from '../utils/dialog';
-import { formatPhoneBR } from '../utils/rentalsData';
+import { formatPhoneBR, formatCpfCnpj } from '../utils/rentalsData';
 
 const QUICK_PAYMENT_METHODS = [
   'Pix à Vista',
@@ -61,10 +66,15 @@ export default function MegaPrintQuickSaleModal({
 }) {
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+  const [clientDocument, setClientDocument] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
+  const [clientAddress, setClientAddress] = useState('');
+  const [clientNotes, setClientNotes] = useState('');
   const [clientId, setClientId] = useState('');
   const [showClientSuggestions, setShowClientSuggestions] = useState(false);
 
   const [productSearch, setProductSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [draftItem, setDraftItem] = useState({
     item_id: '',
     name: '',
@@ -97,9 +107,14 @@ export default function MegaPrintQuickSaleModal({
     if (!isOpen) return;
     setClientName('');
     setClientPhone('');
+    setClientDocument('');
+    setClientEmail('');
+    setClientAddress('');
+    setClientNotes('');
     setClientId('');
     setShowClientSuggestions(false);
     setProductSearch('');
+    setSelectedCategory('ALL');
     setDraftItem({
       item_id: '',
       name: '',
@@ -133,6 +148,14 @@ export default function MegaPrintQuickSaleModal({
     return map;
   }, [stock]);
 
+  const recognizedClient = useMemo(() => {
+    const clean = normalizeStr(clientName);
+    if (!clean || clean === 'cliente balcao') return null;
+    return (clients || []).find(
+      (c) => (clientId && c.id === clientId) || normalizeStr(c.name) === clean
+    ) || null;
+  }, [clients, clientId, clientName]);
+
   const matchingClients = useMemo(() => {
     const q = normalizeStr(clientName);
     const list = Array.isArray(clients) ? clients : [];
@@ -141,24 +164,40 @@ export default function MegaPrintQuickSaleModal({
       .filter((c) => {
         const nm = normalizeStr(c.name);
         const ph = String(c.phone || '');
-        return nm.includes(q) || ph.includes(clientName.trim());
+        const doc = normalizeStr(c.cpf_cnpj || c.document);
+        const em = normalizeStr(c.email);
+        return nm.includes(q) || ph.includes(clientName.trim()) || doc.includes(q) || em.includes(q);
       })
       .slice(0, 8);
   }, [clients, clientName]);
 
+  const activeCatalogItems = useMemo(
+    () => (items || []).filter((it) => it.active !== false && Number(it.active ?? 1) !== 0),
+    [items]
+  );
+
+  const catalogCategories = useMemo(() => {
+    const setCats = new Set();
+    activeCatalogItems.forEach((it) => {
+      const cat = String(it.category || '').trim();
+      if (cat) setCats.add(cat);
+    });
+    return ['ALL', ...Array.from(setCats)];
+  }, [activeCatalogItems]);
+
   const matchingCatalogItems = useMemo(() => {
-    const list = (items || []).filter((it) => it.active !== false && Number(it.active ?? 1) !== 0);
     const q = normalizeStr(productSearch);
-    const filtered = q
-      ? list.filter((it) => {
-          const nm = normalizeStr(it.name);
-          const cat = normalizeStr(it.category);
-          const desc = normalizeStr(it.description);
-          return nm.includes(q) || cat.includes(q) || desc.includes(q);
-        })
-      : list;
-    return filtered.slice(0, 12);
-  }, [items, productSearch]);
+    return activeCatalogItems.filter((it) => {
+      if (selectedCategory !== 'ALL' && String(it.category || '').trim() !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      const nm = normalizeStr(it.name);
+      const cat = normalizeStr(it.category);
+      const desc = normalizeStr(it.description);
+      return nm.includes(q) || cat.includes(q) || desc.includes(q);
+    });
+  }, [activeCatalogItems, productSearch, selectedCategory]);
 
   const draftPreview = useMemo(() => {
     const qty = Math.max(0.01, parseFloat(draftItem.quantity) || 1);
@@ -204,7 +243,79 @@ export default function MegaPrintQuickSaleModal({
       stock_item_id: catIt.stock_item_id || '',
       stock_consumption: Number(catIt.stock_consumption) || 1,
     });
-    setProductSearch(catIt.name || '');
+  };
+
+  const handleQuickAddUnitProduct = (catIt) => {
+    const unitPrice = Math.max(0, Number(catIt.price) || 0);
+    if (unitPrice <= 0) {
+      handleSelectCatalogProduct(catIt);
+      return;
+    }
+
+    setCartItems((prev) => {
+      const existingIdx = prev.findIndex(
+        (x) =>
+          x.item_id === catIt.id &&
+          x.calc_type === 'unit' &&
+          !x.finishing &&
+          Number(x.unit_price) === unitPrice
+      );
+      if (existingIdx !== -1) {
+        return prev.map((x, idx) => {
+          if (idx !== existingIdx) return x;
+          const nextQty = Number(x.quantity || 1) + 1;
+          const nextTotal = Number((nextQty * Number(x.unit_price || 0)).toFixed(2));
+          return { ...x, quantity: nextQty, subtotal: nextTotal, total: nextTotal };
+        });
+      }
+      return [
+        ...prev,
+        {
+          uid: `qs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          item_id: catIt.id || null,
+          name: catIt.name || 'Item',
+          category: catIt.category || 'Impressão',
+          calc_type: 'unit',
+          unit_label: catIt.unit_label || 'un',
+          width: 0,
+          height: 0,
+          m2: 0,
+          quantity: 1,
+          unit_price: unitPrice,
+          price: unitPrice,
+          finishing: '',
+          subtotal: unitPrice,
+          total: unitPrice,
+          stock_item_id: catIt.stock_item_id || null,
+          stock_consumption: Number(catIt.stock_consumption) || 1,
+        },
+      ];
+    });
+  };
+
+  const handleChangeCartItemQty = (uid, delta) => {
+    setCartItems((prev) =>
+      prev
+        .map((it) => {
+          if (it.uid !== uid) return it;
+          const nextQty = Math.max(0, Number(it.quantity || 1) + delta);
+          if (nextQty <= 0) return null;
+          const unitBase =
+            it.calc_type === 'm2'
+              ? Number(it.m2 || 1) * Number(it.unit_price || 0)
+              : Number(it.unit_price || 0);
+          const nextTotal = Number((nextQty * unitBase).toFixed(2));
+          return { ...it, quantity: nextQty, subtotal: nextTotal, total: nextTotal };
+        })
+        .filter(Boolean)
+    );
+  };
+
+  const handleConfiguratorKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddItemToCart();
+    }
   };
 
   const handleAddItemToCart = () => {
@@ -279,6 +390,10 @@ export default function MegaPrintQuickSaleModal({
     setClientId(cl.id || '');
     setClientName(cl.name || '');
     setClientPhone(cl.phone ? formatPhoneBR(cl.phone) : '');
+    setClientDocument(cl.cpf_cnpj || cl.document ? formatCpfCnpj(cl.cpf_cnpj || cl.document) : '');
+    setClientEmail(cl.email || '');
+    setClientAddress(cl.address || '');
+    setClientNotes(cl.notes || '');
     setShowClientSuggestions(false);
   };
 
@@ -306,6 +421,10 @@ export default function MegaPrintQuickSaleModal({
         client_id: clientId || null,
         client_name: clientName.trim() || 'Cliente Balcão',
         client_phone: clientPhone.trim() || null,
+        client_document: clientDocument.trim() || null,
+        client_email: clientEmail.trim() || null,
+        client_address: clientAddress.trim() || null,
+        client_notes: clientNotes.trim() || null,
         seller_name: currentUser?.name || 'Mega Print',
         sale_date: todayIso,
         production_start_date: todayIso,
@@ -385,246 +504,337 @@ export default function MegaPrintQuickSaleModal({
         </div>
 
         <form onSubmit={handleSubmitQuickSale} className="mp-qs-form">
-          {/* 1. BUSCA INSTANTÂNEA DE PRODUTOS E MONTAGEM DO CARRINHO */}
-          <div className="mp-form-fieldset mp-qs-section">
-            <div className="mp-fs-legend">
-              <Search size={14} /> 1. Buscar &amp; Adicionar Produtos / Serviços
-            </div>
+          <div className="mp-qs-body">
+            {/* 1. BUSCA INSTANTÂNEA DE PRODUTOS E MONTAGEM DO CARRINHO */}
+            <div className="mp-form-fieldset mp-qs-section">
+              <div className="mp-qs-legend-row">
+                <div className="mp-fs-legend" style={{ marginBottom: 0 }}>
+                  <Search size={14} /> 1. Buscar &amp; Adicionar Produtos / Serviços
+                </div>
+                <span className="mp-qs-results-count">
+                  {matchingCatalogItems.length} item(ns) no catálogo
+                </span>
+              </div>
 
-            <div className="mp-qs-search-wrap">
-              <Search size={15} className="mp-qs-search-icon" />
-              <input
-                type="text"
-                className="mp-qs-search-input"
-                placeholder="Digite o nome do produto/serviço (ex: banner, adesivo, caneca, impressão)..."
-                value={productSearch}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setProductSearch(val);
-                  setDraftItem((prev) => ({
-                    ...prev,
-                    item_id: '',
-                    name: val,
-                    stock_item_id: '',
-                  }));
-                }}
-              />
-              {productSearch && (
-                <button
-                  type="button"
-                  className="mp-wh-catalog-search-clear"
-                  title="Limpar busca"
-                  onClick={() => {
-                    setProductSearch('');
-                    setDraftItem((prev) => ({ ...prev, item_id: '', name: '', stock_item_id: '' }));
+              <div className="mp-qs-search-wrap">
+                <Search size={15} className="mp-qs-search-icon" />
+                <input
+                  type="text"
+                  className="mp-qs-search-input"
+                  placeholder="Digite o nome do produto/serviço (ex: banner, adesivo, caneca, impressão)..."
+                  value={productSearch}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProductSearch(val);
+                    setDraftItem((prev) => ({
+                      ...prev,
+                      item_id: '',
+                      name: val,
+                      stock_item_id: '',
+                    }));
                   }}
-                >
-                  <X size={14} />
-                </button>
+                />
+                {productSearch && (
+                  <button
+                    type="button"
+                    className="mp-wh-catalog-search-clear"
+                    title="Limpar busca"
+                    onClick={() => {
+                      setProductSearch('');
+                      setDraftItem((prev) => ({ ...prev, item_id: '', name: '', stock_item_id: '' }));
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
+              {catalogCategories.length > 2 && (
+                <div className="mp-qs-categories-row">
+                  {catalogCategories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`mp-qs-cat-pill ${selectedCategory === cat ? 'is-active' : ''}`}
+                      onClick={() => setSelectedCategory(cat)}
+                    >
+                      {cat === 'ALL' ? 'Todos' : cat}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {matchingCatalogItems.length > 0 && (
+                <div className="mp-qs-catalog-results">
+                  {matchingCatalogItems.map((catIt) => {
+                    const linkedStock = catIt.stock_item_id
+                      ? stockByIdMap.get(String(catIt.stock_item_id))
+                      : null;
+                    const isSelected = draftItem.item_id === catIt.id;
+                    const canQuickPlus = catIt.calc_type !== 'm2' && Number(catIt.price) > 0;
+                    return (
+                      <div
+                        key={catIt.id}
+                        role="button"
+                        tabIndex={0}
+                        className={`mp-qs-product-pill ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => handleSelectCatalogProduct(catIt)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleSelectCatalogProduct(catIt);
+                          }
+                        }}
+                        title="Clique para configurar quantidade/medidas ou use +1 para adicionar direto"
+                      >
+                        <div className="mp-qs-pp-main">
+                          <strong className="mp-qs-pp-name">{catIt.name}</strong>
+                          <div className="mp-qs-pp-meta">
+                            <span>{catIt.category || 'Catálogo'}</span>
+                            {linkedStock && (
+                              <span
+                                className={`mp-qs-stock-tag ${
+                                  linkedStock.stock_status === 'out'
+                                    ? 'is-out'
+                                    : linkedStock.stock_status === 'low'
+                                      ? 'is-low'
+                                      : 'is-ok'
+                                }`}
+                              >
+                                Estoque: {linkedStock.current_qty} {linkedStock.unit}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="mp-qs-pp-right">
+                          <span className="mp-qs-pp-price">
+                            {formatBRL(catIt.price)}
+                            {catIt.calc_type === 'm2' ? '/m²' : `/${catIt.unit_label || 'un'}`}
+                          </span>
+                          {canQuickPlus && (
+                            <button
+                              type="button"
+                              className="mp-qs-quick-plus"
+                              title="Adicionar +1 unidade direto ao carrinho"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleQuickAddUnitProduct(catIt);
+                              }}
+                            >
+                              +1
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Barra de configuração do item selecionado ou avulso */}
+              <div className="mp-qs-add-box">
+                <div className="mp-qs-selected-banner">
+                  <span className="mp-qs-selected-label">
+                    {draftItem.name.trim()
+                      ? `Configurando: ${draftItem.name.trim()}`
+                      : 'Selecione um item acima ou digite o nome na busca para adicionar'}
+                  </span>
+                  {draftItem.name.trim() && (
+                    <span className="mp-qs-selected-mode-tag">
+                      {draftItem.calc_type === 'm2' ? 'Cálculo por m²' : `Por ${draftItem.unit_label || 'un'}`}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mp-qs-add-grid">
+                  <div className="mp-form-group">
+                    <label>Modo</label>
+                    <select
+                      value={draftItem.calc_type}
+                      onChange={(e) =>
+                        setDraftItem((prev) => ({ ...prev, calc_type: e.target.value }))
+                      }
+                    >
+                      <option value="unit">Unidade (un)</option>
+                      <option value="m2">Metro² (m²)</option>
+                    </select>
+                  </div>
+
+                  {draftItem.calc_type === 'm2' && (
+                    <>
+                      <div className="mp-form-group">
+                        <label>Largura (m)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={draftItem.width}
+                          onChange={(e) =>
+                            setDraftItem((prev) => ({ ...prev, width: e.target.value }))
+                          }
+                          onKeyDown={handleConfiguratorKeyDown}
+                        />
+                      </div>
+                      <div className="mp-form-group">
+                        <label>Altura (m)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={draftItem.height}
+                          onChange={(e) =>
+                            setDraftItem((prev) => ({ ...prev, height: e.target.value }))
+                          }
+                          onKeyDown={handleConfiguratorKeyDown}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div className="mp-form-group">
+                    <label>Qtd.</label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="1"
+                      value={draftItem.quantity}
+                      onChange={(e) =>
+                        setDraftItem((prev) => ({ ...prev, quantity: e.target.value }))
+                      }
+                      onKeyDown={handleConfiguratorKeyDown}
+                    />
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>Valor {draftItem.calc_type === 'm2' ? '(R$/m²)' : '(R$/un)'}</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0,00"
+                      value={draftItem.unit_price}
+                      onChange={(e) =>
+                        setDraftItem((prev) => ({ ...prev, unit_price: e.target.value }))
+                      }
+                      onKeyDown={handleConfiguratorKeyDown}
+                    />
+                  </div>
+
+                  <div className="mp-form-group">
+                    <label>Acabamento / Detalhe (Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Ilhós, recorte, fosco..."
+                      value={draftItem.finishing}
+                      onChange={(e) =>
+                        setDraftItem((prev) => ({ ...prev, finishing: e.target.value }))
+                      }
+                      onKeyDown={handleConfiguratorKeyDown}
+                    />
+                  </div>
+                </div>
+
+                <div className="mp-qs-add-footer">
+                  <div className="mp-qs-draft-preview">
+                    {draftItem.calc_type === 'm2' && (
+                      <span>Área: {draftPreview.m2.toFixed(2)} m² • </span>
+                    )}
+                    <span>Subtotal do item: </span>
+                    <strong>{formatBRL(draftPreview.total)}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    className="mp-qs-btn-add"
+                    onClick={handleAddItemToCart}
+                  >
+                    <Plus size={15} />
+                    <span>Adicionar Item</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Carrinho da Venda Rápida */}
+              {cartItems.length > 0 ? (
+                <div className="mp-qs-cart-list">
+                  <div className="mp-qs-cart-header">
+                    <span>
+                      <ShoppingCart size={13} /> Itens da Venda ({cartItems.length})
+                    </span>
+                    <span>Subtotal: {formatBRL(cartSubtotal)}</span>
+                  </div>
+                  {cartItems.map((it) => (
+                    <div key={it.uid} className="mp-qs-cart-row">
+                      <div className="mp-qs-cart-info">
+                        <strong>{it.name}</strong>
+                        <small>
+                          {it.calc_type === 'm2'
+                            ? `${it.quantity}x (${it.width}m × ${it.height}m = ${Number(it.m2).toFixed(2)} m²) @ ${formatBRL(it.unit_price)}/m²`
+                            : `${it.quantity} ${it.unit_label} @ ${formatBRL(it.unit_price)}`}
+                          {it.finishing ? ` • ${it.finishing}` : ''}
+                        </small>
+                      </div>
+                      <div className="mp-qs-cart-right">
+                        <div className="mp-qs-qty-stepper">
+                          <button
+                            type="button"
+                            title="Diminuir quantidade"
+                            onClick={() => handleChangeCartItemQty(it.uid, -1)}
+                          >
+                            <Minus size={12} />
+                          </button>
+                          <span>{it.quantity}</span>
+                          <button
+                            type="button"
+                            title="Aumentar quantidade"
+                            onClick={() => handleChangeCartItemQty(it.uid, 1)}
+                          >
+                            <Plus size={12} />
+                          </button>
+                        </div>
+                        <strong>{formatBRL(it.total)}</strong>
+                        <button
+                          type="button"
+                          className="mp-btn-icon text-danger"
+                          title="Remover item"
+                          onClick={() =>
+                            setCartItems((prev) => prev.filter((x) => x.uid !== it.uid))
+                          }
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mp-qs-cart-empty">
+                  <Sparkles size={14} />
+                  <span>Clique em <strong>+1</strong> em qualquer produto acima ou selecione e clique em &ldquo;Adicionar Item&rdquo;.</span>
+                </div>
               )}
             </div>
 
-            {matchingCatalogItems.length > 0 && (
-              <div className="mp-qs-catalog-results">
-                {matchingCatalogItems.map((catIt) => {
-                  const linkedStock = catIt.stock_item_id
-                    ? stockByIdMap.get(String(catIt.stock_item_id))
-                    : null;
-                  const isSelected = draftItem.item_id === catIt.id;
-                  return (
-                    <button
-                      key={catIt.id}
-                      type="button"
-                      className={`mp-qs-product-pill ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => handleSelectCatalogProduct(catIt)}
-                    >
-                      <div className="mp-qs-pp-top">
-                        <strong>{catIt.name}</strong>
-                        <span className="mp-qs-pp-price">
-                          {formatBRL(catIt.price)}
-                          {catIt.calc_type === 'm2' ? '/m²' : `/${catIt.unit_label || 'un'}`}
-                        </span>
-                      </div>
-                      <div className="mp-qs-pp-meta">
-                        <span>{catIt.category || 'Catálogo'}</span>
-                        {linkedStock && (
-                          <span
-                            className={`mp-qs-stock-tag ${
-                              linkedStock.stock_status === 'out'
-                                ? 'is-out'
-                                : linkedStock.stock_status === 'low'
-                                  ? 'is-low'
-                                  : 'is-ok'
-                            }`}
-                          >
-                            Estoque: {linkedStock.current_qty} {linkedStock.unit}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Barra de configuração do item selecionado ou avulso */}
-            <div className="mp-qs-add-box">
-              <div className="mp-qs-add-grid">
-                <div className="mp-form-group">
-                  <label>Modo</label>
-                  <select
-                    value={draftItem.calc_type}
-                    onChange={(e) =>
-                      setDraftItem((prev) => ({ ...prev, calc_type: e.target.value }))
-                    }
-                  >
-                    <option value="unit">Unidade (un)</option>
-                    <option value="m2">Metro² (m²)</option>
-                  </select>
-                </div>
-
-                {draftItem.calc_type === 'm2' && (
-                  <>
-                    <div className="mp-form-group">
-                      <label>Largura (m)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        value={draftItem.width}
-                        onChange={(e) =>
-                          setDraftItem((prev) => ({ ...prev, width: e.target.value }))
-                        }
-                      />
-                    </div>
-                    <div className="mp-form-group">
-                      <label>Altura (m)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        value={draftItem.height}
-                        onChange={(e) =>
-                          setDraftItem((prev) => ({ ...prev, height: e.target.value }))
-                        }
-                      />
-                    </div>
-                  </>
-                )}
-
-                <div className="mp-form-group">
-                  <label>Qtd.</label>
-                  <input
-                    type="number"
-                    step="1"
-                    min="1"
-                    value={draftItem.quantity}
-                    onChange={(e) =>
-                      setDraftItem((prev) => ({ ...prev, quantity: e.target.value }))
-                    }
-                  />
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Valor {draftItem.calc_type === 'm2' ? '(R$/m²)' : '(R$/un)'}</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0,00"
-                    value={draftItem.unit_price}
-                    onChange={(e) =>
-                      setDraftItem((prev) => ({ ...prev, unit_price: e.target.value }))
-                    }
-                  />
-                </div>
-
-                <div className="mp-form-group">
-                  <label>Acabamento / Detalhe (Opcional)</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Ilhós, recorte, fosco..."
-                    value={draftItem.finishing}
-                    onChange={(e) =>
-                      setDraftItem((prev) => ({ ...prev, finishing: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="mp-qs-add-footer">
-                <div className="mp-qs-draft-preview">
-                  {draftItem.calc_type === 'm2' && (
-                    <span>Área: {draftPreview.m2.toFixed(2)} m² • </span>
-                  )}
-                  <span>Subtotal do item: </span>
-                  <strong>{formatBRL(draftPreview.total)}</strong>
-                </div>
-                <button
-                  type="button"
-                  className="mp-qs-btn-add"
-                  onClick={handleAddItemToCart}
-                >
-                  <Plus size={15} />
-                  <span>Adicionar Item</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Carrinho da Venda Rápida */}
-            {cartItems.length > 0 ? (
-              <div className="mp-qs-cart-list">
-                <div className="mp-qs-cart-header">
-                  <span>
-                    <ShoppingCart size={13} /> Itens da Venda ({cartItems.length})
-                  </span>
-                  <span>Subtotal: {formatBRL(cartSubtotal)}</span>
-                </div>
-                {cartItems.map((it) => (
-                  <div key={it.uid} className="mp-qs-cart-row">
-                    <div className="mp-qs-cart-info">
-                      <strong>{it.name}</strong>
-                      <small>
-                        {it.calc_type === 'm2'
-                          ? `${it.quantity}x (${it.width}m × ${it.height}m = ${Number(it.m2).toFixed(2)} m²) @ ${formatBRL(it.unit_price)}/m²`
-                          : `${it.quantity} ${it.unit_label} @ ${formatBRL(it.unit_price)}`}
-                        {it.finishing ? ` • ${it.finishing}` : ''}
-                      </small>
-                    </div>
-                    <div className="mp-qs-cart-right">
-                      <strong>{formatBRL(it.total)}</strong>
-                      <button
-                        type="button"
-                        className="mp-btn-icon text-danger"
-                        title="Remover item"
-                        onClick={() =>
-                          setCartItems((prev) => prev.filter((x) => x.uid !== it.uid))
-                        }
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="mp-qs-cart-empty">
-                <Sparkles size={14} />
-                <span>Busque ou digite um produto acima e clique em &ldquo;Adicionar Item&rdquo;.</span>
-              </div>
-            )}
-          </div>
-
-          {/* 2. CLIENTE, PAGAMENTO & ENTREGA */}
-          <div className="mp-qs-bottom-grid">
+            {/* 2. CLIENTE, PAGAMENTO & ENTREGA */}
+            <div className="mp-qs-bottom-grid">
             <div className="mp-form-fieldset mp-qs-section">
               <div className="mp-fs-legend">
-                <User size={14} /> 2. Cliente (Opcional / Balcão)
+                <User size={14} /> 2. Dados do Cliente (Opcional / Balcão)
               </div>
 
               <div className="mp-form-group mp-client-autocomplete-wrap">
                 <div className="mp-client-label-row">
-                  <label>Nome do Cliente</label>
+                  <label>
+                    Nome do Cliente / Empresa
+                    {recognizedClient && (
+                      <span
+                        className="mp-client-recognized-badge"
+                        style={{ marginLeft: 6 }}
+                        title="Dados preenchidos automaticamente do cadastro de clientes"
+                      >
+                        <CheckCircle size={10} /> Cadastrado
+                      </span>
+                    )}
+                  </label>
                   <button
                     type="button"
                     className="mp-qs-balcao-chip"
@@ -632,6 +842,10 @@ export default function MegaPrintQuickSaleModal({
                       setClientId('');
                       setClientName('Cliente Balcão');
                       setClientPhone('');
+                      setClientDocument('');
+                      setClientEmail('');
+                      setClientAddress('');
+                      setClientNotes('');
                       setShowClientSuggestions(false);
                     }}
                   >
@@ -653,6 +867,9 @@ export default function MegaPrintQuickSaleModal({
                 />
                 {showClientSuggestions && matchingClients.length > 0 && (
                   <div className="mp-client-suggestions-menu">
+                    <div className="mp-client-suggestions-head">
+                      <User size={11} /> Clientes cadastrados ({matchingClients.length})
+                    </div>
                     {matchingClients.map((cl) => (
                       <button
                         key={cl.id}
@@ -663,23 +880,89 @@ export default function MegaPrintQuickSaleModal({
                           handleSelectClient(cl);
                         }}
                       >
-                        <strong>{cl.name}</strong>
-                        {cl.phone && <span>{cl.phone}</span>}
+                        <div className="mp-cs-main">
+                          <strong>{cl.name}</strong>
+                          {cl.cpf_cnpj && <span className="mp-cs-doc">{cl.cpf_cnpj}</span>}
+                        </div>
+                        <div className="mp-cs-meta">
+                          {cl.phone && (
+                            <span>
+                              <Phone size={10} /> {cl.phone}
+                            </span>
+                          )}
+                          {cl.email && (
+                            <span>
+                              <Mail size={10} /> {cl.email}
+                            </span>
+                          )}
+                        </div>
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
+              <div className="mp-qs-client-grid-2" style={{ marginTop: 8 }}>
+                <div className="mp-form-group">
+                  <label>
+                    <Phone size={12} /> WhatsApp / Telefone
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="(95) 99999-9999"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(formatPhoneBR(e.target.value))}
+                  />
+                </div>
+
+                <div className="mp-form-group">
+                  <label>
+                    <CreditCard size={12} /> CPF / CNPJ
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="000.000.000-00 ou CNPJ"
+                    value={clientDocument}
+                    onChange={(e) => setClientDocument(formatCpfCnpj(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              <div className="mp-qs-client-grid-2" style={{ marginTop: 8 }}>
+                <div className="mp-form-group">
+                  <label>
+                    <Mail size={12} /> E-mail (Opcional)
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="cliente@empresa.com.br"
+                    value={clientEmail}
+                    onChange={(e) => setClientEmail(e.target.value)}
+                  />
+                </div>
+
+                <div className="mp-form-group">
+                  <label>
+                    <MapPin size={12} /> Endereço do Cliente (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Av. Ville Roy, 1234 - Centro"
+                    value={clientAddress}
+                    onChange={(e) => setClientAddress(e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div className="mp-form-group" style={{ marginTop: 8 }}>
                 <label>
-                  <Phone size={12} /> WhatsApp / Telefone (Opcional)
+                  <FileText size={12} /> Observação / Detalhes do Cliente (Opcional)
                 </label>
                 <input
                   type="text"
-                  placeholder="(95) 99999-9999"
-                  value={clientPhone}
-                  onChange={(e) => setClientPhone(formatPhoneBR(e.target.value))}
+                  placeholder="Ponto de referência, contato secundário, horário de entrega..."
+                  value={clientNotes}
+                  onChange={(e) => setClientNotes(e.target.value)}
                 />
               </div>
 
@@ -834,27 +1117,34 @@ export default function MegaPrintQuickSaleModal({
                 <strong>{formatBRL(saleTotal)}</strong>
               </div>
             </div>
+            </div>
           </div>
 
-          <div className="mp-qs-notice-line">
-            <AlertTriangle size={13} />
-            <span>
-              Gera automaticamente a O.S. (#VND) e dá baixa no Almoxarifado para itens vinculados.
-            </span>
-          </div>
+          <div className="mp-qs-footer">
+            <div className="mp-qs-notice-line">
+              <AlertTriangle size={13} />
+              <span>
+                Gera automaticamente a O.S. (#VND) e dá baixa no Almoxarifado para itens vinculados.
+              </span>
+            </div>
 
-          <div className="mp-modal-actions mp-item-modal-actions">
-            <button type="button" className="mp-btn-cancel-modern" onClick={onClose}>
-              <X size={15} /> Cancelar
-            </button>
-            <button
-              type="submit"
-              className="mp-qs-btn-submit"
-              disabled={isSaving || cartItems.length === 0}
-            >
-              <CheckCircle size={16} />
-              <span>{isSaving ? 'Registrando Venda...' : 'Concluir Venda Rápida'}</span>
-            </button>
+            <div className="mp-qs-footer-actions">
+              <div className="mp-qs-footer-total">
+                <span>Total:</span>
+                <strong>{formatBRL(saleTotal)}</strong>
+              </div>
+              <button type="button" className="mp-btn-cancel-modern" onClick={onClose}>
+                <X size={15} /> Cancelar
+              </button>
+              <button
+                type="submit"
+                className="mp-qs-btn-submit"
+                disabled={isSaving || cartItems.length === 0}
+              >
+                <CheckCircle size={16} />
+                <span>{isSaving ? 'Registrando Venda...' : 'Concluir Venda Rápida'}</span>
+              </button>
+            </div>
           </div>
         </form>
       </div>
