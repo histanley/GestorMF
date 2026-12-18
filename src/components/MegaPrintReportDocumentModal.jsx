@@ -16,7 +16,7 @@ import {
 import QRCode from 'qrcode';
 import { alertDialog } from '../utils/dialog';
 import { apiRegisterIssuedDocument } from '../utils/api';
-import { exportElementToMultipagePdf } from '../utils/pdfExport';
+import { exportElementToMultipagePdf, printDocumentSheet } from '../utils/pdfExport';
 
 const formatBRL = (val) => {
   const num = Number(val) || 0;
@@ -102,11 +102,9 @@ export default function MegaPrintReportDocumentModal({
 
   const handlePrint = () => {
     if (!sheetRef.current) return;
-    document.body.classList.add('printing-rental-contract');
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-rental-contract');
-    }, 1500);
+    printDocumentSheet(sheetRef.current, {
+      documentTitle: `Relatorio_${isMegaFilmes ? 'MegaFilmes' : 'MegaPrint'}_${docCode}`,
+    });
   };
 
   const handleDownloadPdf = async () => {
@@ -193,7 +191,7 @@ export default function MegaPrintReportDocumentModal({
   ]);
 
   return (
-    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+    <div className="modal-overlay rental-contract-overlay">
       <div className="rental-contract-modal" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior de Ações Padronizada Mega Print */}
         <div className="rc-modal-topbar no-print">

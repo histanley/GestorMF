@@ -23,7 +23,7 @@ import {
 import QRCode from 'qrcode';
 import { alertDialog } from '../utils/dialog';
 import { apiRegisterIssuedDocument } from '../utils/api';
-import { exportElementToMultipagePdf } from '../utils/pdfExport';
+import { exportElementToMultipagePdf, printDocumentSheet } from '../utils/pdfExport';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return '';
@@ -172,13 +172,9 @@ export default function MegaPrintProposalModal({
 
   const handlePrint = () => {
     if (!sheetRef.current) return;
-
-    // Aplica classe de impressão no body para isolar apenas o documento
-    document.body.classList.add('printing-rental-contract');
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-rental-contract');
-    }, 1500);
+    printDocumentSheet(sheetRef.current, {
+      documentTitle: `Orcamento_${isMegaFilmes ? 'MegaFilmes' : 'MegaPrint'}_${quote.code || 'PROPOSTA'}`,
+    });
   };
 
   const handleDownloadPdf = async () => {
@@ -272,7 +268,7 @@ _WhatsApp Comercial: ${companyInfo.phone}_`;
   };
 
   return (
-    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+    <div className="modal-overlay rental-contract-overlay">
       <div className="rental-contract-modal rc-modal-service-order" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior de Ações com Design Padronizado do Sistema */}
         <div className="rc-modal-topbar rc-modal-topbar-os no-print">

@@ -535,3 +535,237 @@ export async function exportElementToMultipagePdf(element, filename) {
     }
   }
 }
+
+const ISOLATED_PRINT_CSS = `
+  @media screen {
+    #gestormf-print-root {
+      display: none !important;
+    }
+  }
+
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    html,
+    body {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      height: auto !important;
+      overflow: visible !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    body.printing-isolated-sheet > *:not(#gestormf-print-root) {
+      display: none !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root {
+      display: block !important;
+      position: static !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: #ffffff !important;
+      overflow: visible !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root:not(.is-multipage-print) .rc-document-sheet.rc-document-sheet-megaprint {
+      display: flex !important;
+      flex-direction: column !important;
+      min-height: 274mm !important;
+      height: auto !important;
+      max-height: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      overflow: visible !important;
+      font-size: 11px !important;
+      line-height: 1.32 !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+      page-break-after: auto !important;
+      break-after: auto !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root:not(.is-multipage-print) .rc-document-sheet.rc-document-sheet-megaprint .rc-signatures-megaprint {
+      margin-top: auto !important;
+      padding-top: 12px !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root.is-multipage-print .rc-document-sheet,
+    body.printing-isolated-sheet #gestormf-print-root.is-multipage-print .rc-document-sheet.rc-document-sheet-megaprint {
+      display: block !important;
+      min-height: 0 !important;
+      height: auto !important;
+      max-height: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      overflow: visible !important;
+      font-size: 11px !important;
+      line-height: 1.32 !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+      page-break-after: auto !important;
+      break-after: auto !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root.is-multipage-print .rc-signatures-megaprint {
+      margin-top: 16px !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root .rc-document-sheet {
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+      font-size: 11px !important;
+      line-height: 1.32 !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+      page-break-after: auto !important;
+      break-after: auto !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root thead {
+      display: table-header-group !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root tr,
+    body.printing-isolated-sheet #gestormf-print-root .rc-doc-header-official,
+    body.printing-isolated-sheet #gestormf-print-root .rc-title-bar,
+    body.printing-isolated-sheet #gestormf-print-root .rc-parties-grid,
+    body.printing-isolated-sheet #gestormf-print-root .rc-schedule-strip,
+    body.printing-isolated-sheet #gestormf-print-root .rc-terms-box,
+    body.printing-isolated-sheet #gestormf-print-root .rc-clauses-box,
+    body.printing-isolated-sheet #gestormf-print-root .rc-signatures-grid-v2 {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+
+    body.printing-isolated-sheet #gestormf-print-root .no-print {
+      display: none !important;
+    }
+  }
+`;
+
+/**
+ * Isola exclusivamente a folha do documento (.rc-document-sheet) na raiz do <body>
+ * antes de chamar window.print(), impedindo que o fundo do sistema apareça na impressão
+ * e garantindo paginação limpa tanto em 1 quanto em múltiplas páginas A4.
+ */
+export async function printDocumentSheet(element, { documentTitle = '' } = {}) {
+  if (!element) return;
+
+  await waitForImages(element);
+
+  const existingRoot = document.getElementById('gestormf-print-root');
+  if (existingRoot && existingRoot.parentNode) {
+    existingRoot.parentNode.removeChild(existingRoot);
+  }
+  const existingStyle = document.getElementById('gestormf-isolated-print-style');
+  if (existingStyle && existingStyle.parentNode) {
+    existingStyle.parentNode.removeChild(existingStyle);
+  }
+
+  const captureWidth = Math.max(element.clientWidth || element.offsetWidth || 860, 794);
+  const a4PagePx = Math.round(captureWidth * (297 / 210));
+  const isMultiPage = Math.ceil(element.scrollHeight) > a4PagePx + 12;
+
+  const printRoot = document.createElement('div');
+  printRoot.id = 'gestormf-print-root';
+  printRoot.className = `gestormf-print-root rental-contract-modal${isMultiPage ? ' is-multipage-print' : ''}`;
+
+  const clone = element.cloneNode(true);
+  clone.scrollTop = 0;
+  clone.style.overflow = 'visible';
+  clone.style.overflowY = 'visible';
+  clone.style.maxHeight = 'none';
+  clone.style.height = 'auto';
+
+  clone.querySelectorAll('*').forEach((node) => {
+    const styleAttr = node.getAttribute('style') || '';
+    if (styleAttr.includes('overflow') || styleAttr.includes('max-height')) {
+      node.style.overflow = 'visible';
+      node.style.overflowY = 'visible';
+      node.style.maxHeight = 'none';
+    }
+  });
+
+  printRoot.appendChild(clone);
+  document.body.appendChild(printRoot);
+
+  const styleEl = document.createElement('style');
+  styleEl.id = 'gestormf-isolated-print-style';
+  styleEl.textContent = ISOLATED_PRINT_CSS;
+  document.head.appendChild(styleEl);
+
+  const prevTitle = document.title;
+  if (documentTitle) {
+    document.title = documentTitle;
+  }
+
+  document.body.classList.add('printing-isolated-sheet');
+
+  let cleaned = false;
+  let fallbackTimer = null;
+
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    document.body.classList.remove('printing-isolated-sheet');
+    if (documentTitle) {
+      document.title = prevTitle;
+    }
+    if (printRoot.parentNode) {
+      printRoot.parentNode.removeChild(printRoot);
+    }
+    if (styleEl.parentNode) {
+      styleEl.parentNode.removeChild(styleEl);
+    }
+  };
+
+  window.addEventListener('afterprint', cleanup, { once: true });
+  fallbackTimer = setTimeout(cleanup, 60000);
+
+  await waitForImages(printRoot);
+  await nextAnimationFrame();
+  await nextAnimationFrame();
+
+  try {
+    window.print();
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+}

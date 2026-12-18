@@ -23,7 +23,7 @@ import {
 import QRCode from 'qrcode';
 import { alertDialog } from '../utils/dialog';
 import { apiRegisterIssuedDocument } from '../utils/api';
-import { exportElementToMultipagePdf } from '../utils/pdfExport';
+import { exportElementToMultipagePdf, printDocumentSheet } from '../utils/pdfExport';
 
 function formatDateBR(dateStr) {
   if (!dateStr) return 'A definir';
@@ -246,11 +246,9 @@ export default function MegaPrintServiceOrderModal({
 
   const handlePrint = () => {
     if (!sheetRef.current) return;
-    document.body.classList.add('printing-rental-contract');
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-rental-contract');
-    }, 1500);
+    printDocumentSheet(sheetRef.current, {
+      documentTitle: `Ordem_de_Servico_${sale.code || 'OS'}`,
+    });
   };
 
   const handleDownloadPdf = async () => {
@@ -333,7 +331,7 @@ ${itemsText}`;
   };
 
   return (
-    <div className="modal-overlay rental-contract-overlay" onClick={onClose}>
+    <div className="modal-overlay rental-contract-overlay">
       <div className="rental-contract-modal rc-modal-service-order" onClick={(e) => e.stopPropagation()}>
         {/* Barra Superior da Ordem de Serviço */}
         <div className="rc-modal-topbar rc-modal-topbar-os no-print">

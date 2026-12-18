@@ -17,7 +17,7 @@ import {
 import QRCode from 'qrcode';
 import { formatCurrency, formatDateBR } from '../utils/rentalsData';
 import { alertDialog } from '../utils/dialog';
-import { exportElementToMultipagePdf } from '../utils/pdfExport';
+import { exportElementToMultipagePdf, printDocumentSheet } from '../utils/pdfExport';
 
 export default function RentalContractModal({ rental, currentUser = null, onClose }) {
   const isReserved = rental?.status === 'reserved';
@@ -76,13 +76,9 @@ export default function RentalContractModal({ rental, currentUser = null, onClos
 
   const handlePrint = () => {
     if (!sheetRef.current) return;
-
-    // Aciona a impressão nativa A4 direta via CSS @media print perfeitamente isolado
-    document.body.classList.add('printing-rental-contract');
-    window.print();
-    setTimeout(() => {
-      document.body.classList.remove('printing-rental-contract');
-    }, 1500);
+    printDocumentSheet(sheetRef.current, {
+      documentTitle: `${isReserved ? 'Reserva' : 'Contrato_Locacao'}_${rental.code || 'DOC'}`,
+    });
   };
 
   const handleDownloadPdf = async () => {
