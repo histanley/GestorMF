@@ -59,14 +59,20 @@ export default function WeeklyWorkScheduleModal({ isOpen, members = [], onClose 
   const [selectedIds, setSelectedIds] = useState([]);
   const [notes, setNotes] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [companyFilter, setCompanyFilter] = useState('TODOS');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
+  // Apenas colaboradores ativos da MegaFilmes na Tabela de Serviços
   const activeMembers = useMemo(() => {
     return (Array.isArray(members) ? members : [])
-      .filter((m) => m && m.active !== false && String(m.name || '').trim() !== '')
+      .filter(
+        (m) =>
+          m &&
+          m.active !== false &&
+          String(m.name || '').trim() !== '' &&
+          normalizeCompany(m.company) === 'MegaFilmes'
+      )
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
   }, [members]);
 
@@ -126,16 +132,12 @@ export default function WeeklyWorkScheduleModal({ isOpen, members = [], onClose 
   const filteredMembers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return activeMembers.filter((m) => {
-      if (companyFilter !== 'TODOS' && normalizeCompany(m.company) !== companyFilter) {
-        return false;
-      }
       if (!q) return true;
       const name = String(m.name || '').toLowerCase();
       const role = String(m.roleTitle || m.specialty || m.role || '').toLowerCase();
-      const comp = normalizeCompany(m.company).toLowerCase();
-      return name.includes(q) || role.includes(q) || comp.includes(q);
+      return name.includes(q) || role.includes(q);
     });
-  }, [activeMembers, companyFilter, searchTerm]);
+  }, [activeMembers, searchTerm]);
 
   const selectedSet = useMemo(() => new Set(selectedIds.map(String)), [selectedIds]);
 
@@ -201,9 +203,11 @@ export default function WeeklyWorkScheduleModal({ isOpen, members = [], onClose 
     setIsSaving(true);
     setFeedback(null);
     try {
+      const validIds = new Set(activeMembers.map((m) => String(m.id)));
+      const cleanSelectedIds = selectedIds.map(String).filter((id) => validIds.has(id));
       const res = await apiSaveWorkSchedule({
         weekStartDate: selectedWeekStart,
-        mondayOffMemberIds: selectedIds,
+        mondayOffMemberIds: cleanSelectedIds,
         notes: notes.trim(),
       });
       if (res && res.success && res.schedule) {
@@ -245,8 +249,8 @@ export default function WeeklyWorkScheduleModal({ isOpen, members = [], onClose 
               <Calendar size={22} />
             </div>
             <div>
-              <h2>Escala Comercial • Folga Segunda ↔ Sábado</h2>
-              <p>Norma trabalhista a partir de 04/01/2027 — exibição automática no Painel TV</p>
+              <h2>Escala Comercial MegaFilmes • Folga Segunda ↔ Sábado</h2>
+              <p>Apenas colaboradores da MegaFilmes • Norma trabalhista a partir de 04/01/2027</p>
             </div>
           </div>
           <button
@@ -374,29 +378,16 @@ export default function WeeklyWorkScheduleModal({ isOpen, members = [], onClose 
             </div>
           )}
 
-          {/* KPIs + Filtros */}
+          {/* KPIs + Busca (somente MegaFilmes) */}
           <div className="wws-toolbar">
             <div className="wws-search-wrap">
               <Search size={15} />
               <input
                 type="text"
-                placeholder="Buscar colaborador por nome ou cargo..."
+                placeholder="Buscar colaborador da MegaFilmes por nome ou cargo..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
-            </div>
-
-            <div className="wws-company-tabs">
-              {['TODOS', 'MegaFilmes', 'Mega Print'].map((comp) => (
-                <button
-                  key={comp}
-                  type="button"
-                  className={companyFilter === comp ? 'is-active' : ''}
-                  onClick={() => setCompanyFilter(comp)}
-                >
-                  {comp === 'TODOS' ? 'Todas Empresas' : comp}
-                </button>
-              ))}
             </div>
 
             <div className="wws-counters">

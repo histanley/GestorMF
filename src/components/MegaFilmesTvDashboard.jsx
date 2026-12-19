@@ -22,12 +22,16 @@ import {
   Volume2,
   VolumeX,
   CalendarRange,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import { apiGetMissions, apiGetMembers, apiGetWorkSchedules } from '../utils/api';
 import { computeMissionAutoStatus, getMissionCode } from '../utils/geo';
 import {
   getEffectiveScheduleWeekStartIso,
   getSaturdayOfWeekIso,
+  missionHasAnyTotem,
+  missionHasAnyPlataforma360,
 } from '../utils/workHours';
 import {
   normalizeMissionMultiEditors,
@@ -136,18 +140,67 @@ function firstName(name) {
   return String(name || '').trim().split(/\s+/)[0] || '';
 }
 
+function friendlyName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] || '';
+  if (parts[0].length <= 4) return `${parts[0]} ${parts[1]}`;
+  return parts[0];
+}
+
+function isMegaFilmesMember(m) {
+  if (!m || m.active === false) return false;
+  if (!String(m.name || '').trim()) return false;
+  return !String(m.company || '').toLowerCase().includes('print');
+}
+
 function missionTeam(m, members) {
-  const ids = new Set();
-  (Array.isArray(m.teamIds) ? m.teamIds : []).forEach((id) => ids.add(String(id)));
+  const driverIds = new Set();
   (Array.isArray(m.vehicleAllocations) ? m.vehicleAllocations : []).forEach((a) => {
-    if (a?.driverId) ids.add(String(a.driverId));
+    if (a?.driverId) driverIds.add(String(a.driverId));
   });
-  if (m.driverId) ids.add(String(m.driverId));
+  if (m.driverId) driverIds.add(String(m.driverId));
+
+  const ids = new Set();
+  driverIds.forEach((id) => ids.add(id));
+  (Array.isArray(m.teamIds) ? m.teamIds : []).forEach((id) => ids.add(String(id)));
+
   const list = [];
   ids.forEach((id) => {
     const mem = members.find((x) => String(x.id) === id);
-    if (mem) list.push(mem);
+    if (mem) {
+      list.push({
+        id: String(mem.id),
+        name: mem.name,
+        displayName: friendlyName(mem.name),
+        photoUrl: mem.photoUrl || '',
+        isDriver: driverIds.has(String(mem.id)),
+        isGuest: false,
+      });
+    }
   });
+
+  // Inclui freelancers / convidados externos escalados na missão
+  const guests = Array.isArray(m.guests) ? m.guests : [];
+  guests.forEach((g, idx) => {
+    const gName = typeof g === 'string' ? g.trim() : String(g?.name || '').trim();
+    if (!gName) return;
+    list.push({
+      id: `guest-${g?.freelancerId || idx}-${gName}`,
+      name: gName,
+      displayName: friendlyName(gName),
+      photoUrl: typeof g === 'object' ? (g?.photoUrl || '') : '',
+      isDriver: false,
+      isGuest: true,
+    });
+  });
+
+  // Motoristas primeiro, depois equipe interna e por fim freelancers
+  list.sort((a, b) => {
+    if (a.isDriver !== b.isDriver) return a.isDriver ? -1 : 1;
+    if (a.isGuest !== b.isGuest) return a.isGuest ? 1 : -1;
+    return a.displayName.localeCompare(b.displayName, 'pt-BR');
+  });
+
   return list;
 }
 
@@ -473,6 +526,8 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
     const code = getMissionCode(m, missions);
     const startLbl = m.eventStartTime || m.departureTime || '--:--';
     const endLbl = m.returnTimeEstimated || m.arrivalTimeEstimated || '';
+    const hasTotem = missionHasAnyTotem(m);
+    const has360 = missionHasAnyPlataforma360(m);
 
     let statusPill = null;
     let progress = null;
@@ -506,19 +561,39 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       statusPill = weekdayOf(m.date).toUpperCase();
     }
 
+    const progressPct = progress !== null ? Math.round(progress) : null;
+
     return (
       <article key={m.id} className={`mftv-card tone-${tone}`}>
         <div className="mftv-card-top">
-          <span className="mftv-code">{code}</span>
-          {statusPill && <span className={`mftv-pill pill-${tone}`}>{tone === 'live' && <span className="mftv-live-dot" />}{statusPill}</span>}
+          <div className="mftv-card-codes">
+            <span className="mftv-code">#{code}</span>
+            {hasTotem && <span className="mftv-addon-badge is-totem">+TOTEM</span>}
+            {has360 && <span className="mftv-addon-badge is-360">+360º</span>}
+          </div>
+          {statusPill && (
+            <span className={`mftv-pill pill-${tone}`}>
+              {tone === 'live' && <span className="mftv-live-dot" />}
+              {statusPill}
+            </span>
+          )}
         </div>
+
         <h3 className="mftv-card-title">{m.description || m.title || 'Serviço'}</h3>
 
-        <div className="mftv-time-row">
-          <Clock size={15} />
-          <strong>{startLbl}</strong>
-          {endLbl && <span className="mftv-time-sep">→ {endLbl}</span>}
+        <div className="mftv-meta-strip">
+          <div className="mftv-time-pill">
+            <Clock size={14} />
+            <strong>{startLbl}</strong>
+            {endLbl && <span className="mftv-time-sep">→ {endLbl}</span>}
+          </div>
           {mode === 'upcoming' && <span className="mftv-date-tag">{fmtDateShort(m.date)}</span>}
+          {vehicle && (
+            <span className="mftv-vehicle-pill" title={vehicle}>
+              <Car size={13} />
+              <span>{vehicle}</span>
+            </span>
+          )}
         </div>
 
         {m.locationName && (
@@ -529,40 +604,70 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
         )}
 
         {progress !== null && (
-          <div className="mftv-progress"><span style={{ width: `${progress}%` }} /></div>
-        )}
-        {countdown && <div className={`mftv-countdown tone-${tone}`}>{countdown}</div>}
-
-        <div className="mftv-card-foot">
-          <div className="mftv-team">
-            {team.slice(0, 4).map((mem) => (
-              <span key={mem.id} className="mftv-avatar" title={mem.name}>
-                {mem.photoUrl ? <img src={mem.photoUrl} alt={mem.name} /> : initials(mem.name)}
-              </span>
-            ))}
-            {team.length > 4 && <span className="mftv-avatar more">+{team.length - 4}</span>}
-            {team.length > 0 && (
-              <span className="mftv-team-names">
-                {team.slice(0, 3).map((t) => firstName(t.name)).join(', ')}
-                {team.length > 3 ? '…' : ''}
-              </span>
-            )}
+          <div className="mftv-live-telemetry">
+            <div className="mftv-telemetry-head">
+              <span className="mftv-telemetry-countdown">{countdown || 'Em andamento'}</span>
+              <strong className="mftv-telemetry-pct">{progressPct}%</strong>
+            </div>
+            <div className="mftv-progress-track">
+              <div className="mftv-progress-fill" style={{ width: `${Math.max(4, progress)}%` }}>
+                <span className="mftv-progress-dot" />
+              </div>
+            </div>
+            <div className="mftv-telemetry-times">
+              <span>Início {startLbl}</span>
+              {endLbl && <span>Previsão {endLbl}</span>}
+            </div>
           </div>
-          {vehicle && (
-            <span className="mftv-vehicle"><Car size={13} /> {vehicle}</span>
-          )}
-        </div>
+        )}
+
+        {progress === null && countdown && (
+          <div className={`mftv-countdown-pill tone-${tone}`}>
+            <Clock size={13} />
+            <span>{countdown}</span>
+          </div>
+        )}
+
+        {team.length > 0 && (
+          <div className="mftv-crew-box">
+            <div className="mftv-crew-head">
+              <span><Users size={12} /> Equipe Escalada</span>
+              <b>{team.length} {team.length === 1 ? 'pessoa' : 'pessoas'}</b>
+            </div>
+            <div className="mftv-crew-chips">
+              {team.map((person) => (
+                <span
+                  key={person.id}
+                  className={`mftv-crew-chip ${person.isDriver ? 'is-driver' : ''} ${person.isGuest ? 'is-guest' : ''}`}
+                  title={person.name}
+                >
+                  <span className="mftv-crew-avatar">
+                    {person.photoUrl ? (
+                      <img src={person.photoUrl} alt={person.name} />
+                    ) : (
+                      initials(person.name)
+                    )}
+                  </span>
+                  <span className="mftv-crew-name">{person.displayName}</span>
+                  {person.isDriver && <span className="mftv-crew-role is-driver" title="Motorista">🚗</span>}
+                  {person.isGuest && <span className="mftv-crew-role is-guest">Freela</span>}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </article>
     );
   };
 
   const renderPostCard = (m, awaiting) => {
     const editors = resolveMissionEditors(m, members);
+    const deliverySummary = getMissionEditionDeliverySummary(m, members);
     const dl = deadlineInfo(m, now);
     return (
       <article key={m.id} className={`mftv-card pp ${awaiting ? 'tone-awaiting' : `tone-pp-${dl?.tone || 'ok'}`}`}>
         <div className="mftv-card-top">
-          <span className="mftv-code">{getMissionCode(m, missions)}</span>
+          <span className="mftv-code">#{getMissionCode(m, missions)}</span>
           <span className={`mftv-pill ${awaiting ? 'pill-awaiting' : `pill-pp-${dl?.tone || 'ok'}`}`}>
             {awaiting ? 'AGUARDANDO APROVAÇÃO' : dl?.tone === 'late' ? 'ATRASADO' : 'EM EDIÇÃO'}
           </span>
@@ -587,18 +692,38 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
           </div>
         )}
         {editors.length > 0 && (
-          <div className="mftv-team">
-            {editors.slice(0, 4).map((ed) => (
-              <span key={ed.id} className="mftv-avatar" title={`${ed.name} • ${ed.postProdLabel || 'Editar Vídeos'}`}>
-                {ed.avatar ? <img src={ed.avatar} alt={ed.name} /> : initials(ed.name)}
-              </span>
-            ))}
-            <span className="mftv-team-names">
-              {editors
-                .slice(0, 3)
-                .map((e) => `${e.postProdEmoji || '🎬'} ${firstName(e.name)} (${e.postProdShortLabel || 'Vídeos'})`)
-                .join(' • ')}
-            </span>
+          <div className="mftv-crew-box is-post">
+            <div className="mftv-crew-head">
+              <span><Scissors size={12} /> Pós-Produção</span>
+              <b>{deliverySummary.deliveredCount}/{editors.length} entregues</b>
+            </div>
+            <div className="mftv-crew-chips">
+              {editors.map((ed) => {
+                const isDone = deliverySummary.deliveryMap?.[String(ed.id)]?.status === 'delivered';
+                const taskShort = ed.postProdShortLabel || 'Vídeos';
+                const isPhotos = String(taskShort).toLowerCase().includes('foto');
+                return (
+                  <span
+                    key={ed.id}
+                    className={`mftv-crew-chip is-editor ${isDone ? 'is-done' : ''}`}
+                    title={`${ed.name} • ${ed.postProdLabel || 'Editar Vídeos'}`}
+                  >
+                    <span className="mftv-crew-avatar">
+                      {ed.avatar ? <img src={ed.avatar} alt={ed.name} /> : initials(ed.name)}
+                    </span>
+                    <span className="mftv-crew-name">{friendlyName(ed.name)}</span>
+                    <span className={`mftv-editor-task ${isPhotos ? 'is-photos' : 'is-videos'}`}>
+                      {ed.postProdEmoji || (isPhotos ? '📷' : '🎬')} {taskShort}
+                    </span>
+                    {isDone && (
+                      <span className="mftv-editor-done" title="Entregue">
+                        <Check size={10} />
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
           </div>
         )}
       </article>
@@ -695,11 +820,13 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
     const offIds = new Set(
       (Array.isArray(activeSchedule?.mondayOffMemberIds) ? activeSchedule.mondayOffMemberIds : []).map(String)
     );
-    const activeMembersList = (Array.isArray(members) ? members : []).filter((m) => m && m.active !== false);
-    const mondayOffMembers = activeMembersList
-      .filter((m) => offIds.has(String(m.id)))
+    // Apenas colaboradores ativos da MegaFilmes
+    const megaFilmesMembers = (Array.isArray(members) ? members : [])
+      .filter(isMegaFilmesMember)
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
-    const monToFriCount = Math.max(0, activeMembersList.length - mondayOffMembers.length);
+
+    const mondayOffMembers = megaFilmesMembers.filter((m) => offIds.has(String(m.id)));
+    const saturdayOffMembers = megaFilmesMembers.filter((m) => !offIds.has(String(m.id)));
 
     return {
       weekStartIso,
@@ -707,7 +834,7 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       hasSaved: Boolean(activeSchedule),
       notes: activeSchedule?.notes || '',
       mondayOffMembers,
-      monToFriCount,
+      saturdayOffMembers,
     };
   }, [workSchedules, members, tick]);
 
@@ -949,41 +1076,87 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       </main>
 
       <footer className="mftv-scale-footer">
-        <div className="mftv-scale-badge">
-          <CalendarRange size={16} />
-          <div className="mftv-scale-badge-text">
-            <strong>ESCALA COMERCIAL</strong>
-            <span>Seg {fmtDateShort(tvScheduleInfo.weekStartIso)} ↔ Sáb {fmtDateShort(tvScheduleInfo.saturdayIso)}</span>
+        <div className="mftv-scale-wave" aria-hidden="true" />
+
+        <div className="mftv-scale-anchor">
+          <div className="mftv-scale-anchor-icon">
+            <CalendarRange size={20} />
+          </div>
+          <div className="mftv-scale-anchor-text">
+            <span className="mftv-scale-kicker">ESCALA COMERCIAL • MEGAFILMES</span>
+            <strong>
+              Seg {fmtDateShort(tvScheduleInfo.weekStartIso)} ↔ Sáb {fmtDateShort(tvScheduleInfo.saturdayIso)}
+            </strong>
+            <small>
+              <Sparkles size={11} /> Extras, Totem e 360º seguem normais
+            </small>
           </div>
         </div>
 
-        <div className="mftv-scale-main">
-          <span className="mftv-scale-prompt">
-            🌴 Folga Segunda → Trabalha Sábado:
-          </span>
-          <div className="mftv-scale-people">
-            {tvScheduleInfo.mondayOffMembers.length > 0 ? (
-              tvScheduleInfo.mondayOffMembers.map((m) => (
-                <span key={m.id} className="mftv-scale-person">
-                  <span className="mftv-scale-avatar">
-                    {m.photoUrl ? <img src={m.photoUrl} alt={m.name} /> : initials(m.name)}
-                  </span>
-                  <b>{m.name}</b>
+        <div className="mftv-scale-columns">
+          {/* BLOCO 1: FOLGAM NA SEGUNDA -> TRABALHAM NO SÁBADO */}
+          <div className="mftv-scale-card is-sat-work">
+            <div className="mftv-scale-card-head">
+              <div className="mftv-scale-day-badges">
+                <span className="mftv-day-badge is-off">
+                  🌴 FOLGAM NA SEGUNDA ({fmtDateShort(tvScheduleInfo.weekStartIso)})
                 </span>
-              ))
-            ) : (
-              <span className="mftv-scale-empty">
-                Nenhuma escala definida para esta semana (configure em Tabela de Serviço → Escala Seg/Sáb)
-              </span>
-            )}
-          </div>
-        </div>
+                <span className="mftv-day-arrow">→</span>
+                <span className="mftv-day-badge is-work-sat">
+                  🛠️ TRABALHAM NO SÁBADO ({fmtDateShort(tvScheduleInfo.saturdayIso)})
+                </span>
+              </div>
+              <b className="mftv-scale-count is-amber">{tvScheduleInfo.mondayOffMembers.length}</b>
+            </div>
 
-        <div className="mftv-scale-meta">
-          <span className="mftv-scale-off-pill">
-            🏢 Folga no Sábado (Seg–Sex): <b>{tvScheduleInfo.monToFriCount}</b>
-          </span>
-          <small>Horário comercial • Extras, Totem e 360º normais</small>
+            <div className="mftv-scale-people">
+              {tvScheduleInfo.mondayOffMembers.length > 0 ? (
+                tvScheduleInfo.mondayOffMembers.map((m) => (
+                  <span key={m.id} className="mftv-scale-person is-sat-work">
+                    <span className="mftv-scale-avatar">
+                      {m.photoUrl ? <img src={m.photoUrl} alt={m.name} /> : initials(m.name)}
+                    </span>
+                    <b>{friendlyName(m.name)}</b>
+                  </span>
+                ))
+              ) : (
+                <span className="mftv-scale-empty">
+                  Nenhuma folga de segunda definida para esta semana (Tabela de Serviço → Escala Seg/Sáb)
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* BLOCO 2: TRABALHAM NA SEGUNDA -> FOLGAM NO SÁBADO */}
+          <div className="mftv-scale-card is-sat-off">
+            <div className="mftv-scale-card-head">
+              <div className="mftv-scale-day-badges">
+                <span className="mftv-day-badge is-work-mon">
+                  💼 TRABALHAM NA SEGUNDA ({fmtDateShort(tvScheduleInfo.weekStartIso)})
+                </span>
+                <span className="mftv-day-arrow">→</span>
+                <span className="mftv-day-badge is-off-sat">
+                  🛋️ FOLGAM NO SÁBADO ({fmtDateShort(tvScheduleInfo.saturdayIso)})
+                </span>
+              </div>
+              <b className="mftv-scale-count is-emerald">{tvScheduleInfo.saturdayOffMembers.length}</b>
+            </div>
+
+            <div className="mftv-scale-people">
+              {tvScheduleInfo.saturdayOffMembers.length > 0 ? (
+                tvScheduleInfo.saturdayOffMembers.map((m) => (
+                  <span key={m.id} className="mftv-scale-person is-sat-off">
+                    <span className="mftv-scale-avatar">
+                      {m.photoUrl ? <img src={m.photoUrl} alt={m.name} /> : initials(m.name)}
+                    </span>
+                    <b>{friendlyName(m.name)}</b>
+                  </span>
+                ))
+              ) : (
+                <span className="mftv-scale-empty">Toda a equipe escalada para o sábado.</span>
+              )}
+            </div>
+          </div>
         </div>
       </footer>
     </div>
