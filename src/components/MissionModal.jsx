@@ -35,6 +35,7 @@ import {
   ChevronDown,
   ChevronUp,
   Building2,
+  Star,
 } from 'lucide-react';
 import {
   OFFICIAL_COMPANY_ROLES,
@@ -95,7 +96,7 @@ import {
   hasMissionPostProduction,
 } from '../utils/geo';
 import { alertDialog, confirmDialog } from '../utils/dialog';
-import { apiRequest } from '../utils/api';
+import { apiRequest, apiGetFreelancers } from '../utils/api';
 import { CATEGORY_LABELS, formatCurrency } from '../utils/rentalsData';
 import MissionMapPickerModal from './MissionMapPickerModal';
 
@@ -349,6 +350,24 @@ export default function MissionModal({
   const [searchNoResultsPrompt, setSearchNoResultsPrompt] = useState(false);
   const [guestInput, setGuestInput] = useState('');
   const [guestRoleInput, setGuestRoleInput] = useState('');
+  const [registeredFreelancers, setRegisteredFreelancers] = useState([]);
+  const [freelancerQuickSearch, setFreelancerQuickSearch] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (effectiveRole !== ROLES.ADMIN && effectiveRole !== ROLES.MANAGER) return;
+    let active = true;
+    apiGetFreelancers()
+      .then((res) => {
+        if (active && res && res.success && Array.isArray(res.freelancers)) {
+          setRegisteredFreelancers(res.freelancers.filter((f) => f && f.active !== false));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, effectiveRole]);
   // Controle de recolher/expandir para todas as 7 seções do formulário
   const [collapsedSections, setCollapsedSections] = useState({});
   const toggleSection = (stepNum) => {
@@ -1302,6 +1321,32 @@ export default function MissionModal({
     }));
     setGuestInput('');
     setGuestRoleInput('');
+  };
+
+  const handleAddRegisteredFreelancer = (fr) => {
+    if (!fr || !fr.name) return;
+    const currentGuests = Array.isArray(formData.guests) ? formData.guests : [];
+    const frNameNorm = String(fr.name).trim().toLowerCase();
+    const exists = currentGuests.some((g) => {
+      if (typeof g === 'string') return g.trim().toLowerCase() === frNameNorm;
+      if (g?.freelancerId && String(g.freelancerId) === String(fr.id)) return true;
+      return String(g?.name || '').trim().toLowerCase() === frNameNorm;
+    });
+    if (exists) return;
+
+    const firstSpec = Array.isArray(fr.specialties) && fr.specialties.length > 0 ? fr.specialties[0] : '';
+    const initialRole = guestRoleInput || firstSpec || '';
+    const newGuest = {
+      freelancerId: fr.id,
+      name: String(fr.name).trim(),
+      role: initialRole,
+      roles: initialRole ? [initialRole] : [],
+      photoUrl: fr.photoUrl || '',
+    };
+    setFormData((prev) => ({
+      ...prev,
+      guests: [...(Array.isArray(prev.guests) ? prev.guests : []), newGuest],
+    }));
   };
 
   const handleRemoveGuest = (indexToRemove) => {
@@ -6094,6 +6139,75 @@ export default function MissionModal({
                       </small>
                     </div>
 
+                    {registeredFreelancers.length > 0 && (
+                      <div className="mm-fr-bank-box">
+                        <div className="mm-fr-bank-head">
+                          <strong>
+                            <Star size={13} fill="#fbbf24" color="#fbbf24" />
+                            <span>Banco de Freelancers ({registeredFreelancers.length}) — clique para escalar</span>
+                          </strong>
+                          <input
+                            type="text"
+                            className="mm-fr-bank-search"
+                            placeholder="Filtrar freelancer ou especialidade..."
+                            value={freelancerQuickSearch}
+                            onChange={(e) => setFreelancerQuickSearch(e.target.value)}
+                          />
+                        </div>
+                        <div className="mm-fr-bank-chips">
+                          {registeredFreelancers
+                            .filter((fr) => {
+                              const q = freelancerQuickSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              const nameMatch = String(fr.name || '').toLowerCase().includes(q);
+                              const specMatch = (Array.isArray(fr.specialties) ? fr.specialties : []).some((s) =>
+                                String(s || '').toLowerCase().includes(q)
+                              );
+                              return nameMatch || specMatch;
+                            })
+                            .map((fr) => {
+                              const currentGuests = Array.isArray(formData.guests) ? formData.guests : [];
+                              const frNameNorm = String(fr.name || '').trim().toLowerCase();
+                              const alreadyAdded = currentGuests.some((g) => {
+                                if (typeof g === 'string') return g.trim().toLowerCase() === frNameNorm;
+                                if (g?.freelancerId && String(g.freelancerId) === String(fr.id)) return true;
+                                return String(g?.name || '').trim().toLowerCase() === frNameNorm;
+                              });
+                              const firstSpec = Array.isArray(fr.specialties) && fr.specialties[0] ? fr.specialties[0] : '';
+                              return (
+                                <button
+                                  key={fr.id}
+                                  type="button"
+                                  className={`mm-fr-pick-chip ${alreadyAdded ? 'is-added' : ''}`}
+                                  onClick={() => handleAddRegisteredFreelancer(fr)}
+                                  disabled={alreadyAdded}
+                                  title={
+                                    alreadyAdded
+                                      ? `${fr.name} já está escalado nesta missão`
+                                      : `Adicionar ${fr.name}${firstSpec ? ` (${firstSpec})` : ''} à missão`
+                                  }
+                                >
+                                  {fr.photoUrl ? (
+                                    <img src={fr.photoUrl} alt={fr.name} className="mm-fr-pick-avatar" />
+                                  ) : (
+                                    <span className="mm-fr-pick-avatar">
+                                      {String(fr.name || '?').trim().slice(0, 2).toUpperCase()}
+                                    </span>
+                                  )}
+                                  <span>{fr.name}</span>
+                                  {fr.avgRating > 0 && (
+                                    <span className="mm-fr-pick-star">★ {Number(fr.avgRating).toFixed(1)}</span>
+                                  )}
+                                  {firstSpec && (
+                                    <span style={{ fontSize: '0.67rem', color: '#94a3b8' }}>• {firstSpec}</span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="mm-guest-input-row" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                       <div className="mm-guest-input-wrap" style={{ flex: '1 1 240px' }}>
                         <input
@@ -6160,8 +6274,16 @@ export default function MissionModal({
                             <div key={idx} className="mm-guest-chip" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px', borderRadius: '10px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <span className="mgc-avatar">
-                                    {guestName.slice(0, 2).toUpperCase()}
+                                  <span className="mgc-avatar" style={guest?.photoUrl ? { padding: 0, overflow: 'hidden' } : undefined}>
+                                    {guest?.photoUrl ? (
+                                      <img
+                                        src={guest.photoUrl}
+                                        alt={guestName}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+                                      />
+                                    ) : (
+                                      guestName.slice(0, 2).toUpperCase()
+                                    )}
                                   </span>
                                   <div className="mgc-info">
                                     <strong className="mgc-name">{guestName}</strong>

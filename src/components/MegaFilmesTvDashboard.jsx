@@ -18,13 +18,17 @@ import {
   CalendarDays,
   Scissors,
   Hourglass,
-  Briefcase,
   Video,
   Volume2,
   VolumeX,
+  CalendarRange,
 } from 'lucide-react';
-import { apiGetMissions, apiGetMembers, apiGetMegaPrintData } from '../utils/api';
+import { apiGetMissions, apiGetMembers, apiGetWorkSchedules } from '../utils/api';
 import { computeMissionAutoStatus, getMissionCode } from '../utils/geo';
+import {
+  getEffectiveScheduleWeekStartIso,
+  getSaturdayOfWeekIso,
+} from '../utils/workHours';
 import {
   normalizeMissionMultiEditors,
   getMissionEditionDeliverySummary,
@@ -177,7 +181,7 @@ function deadlineInfo(m, now) {
 export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
   const [missions, setMissions] = useState([]);
   const [members, setMembers] = useState([]);
-  const [commercial, setCommercial] = useState({ sales: [], quotes: [] });
+  const [workSchedules, setWorkSchedules] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [syncError, setSyncError] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState(null);
@@ -269,10 +273,10 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
   const fetchAll = useCallback(async (manual = false) => {
     if (manual) setIsLoading(true);
     try {
-      const [mRes, memRes, cRes] = await Promise.all([
+      const [mRes, memRes, wsRes] = await Promise.all([
         apiGetMissions(),
         apiGetMembers(),
-        apiGetMegaPrintData('megafilmes').catch(() => null),
+        apiGetWorkSchedules().catch(() => null),
       ]);
       if (mRes && mRes.success && Array.isArray(mRes.missions)) {
         const mems = memRes && memRes.success && Array.isArray(memRes.members) ? memRes.members : [];
@@ -281,9 +285,6 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
           const normalized = normalizeMissionMultiEditors(m, mems);
           return { ...normalized, missionStatus: computeMissionAutoStatus(normalized, now) };
         });
-
-        const nextSales = cRes && cRes.success && Array.isArray(cRes.sales) ? cRes.sales : [];
-        const nextQuotes = cRes && cRes.success && Array.isArray(cRes.quotes) ? cRes.quotes : [];
 
         const nextMissionMap = new Map();
         normalizedMissions.forEach((m) => {
@@ -295,9 +296,6 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
             deliveredCount: summary.deliveredCount || 0,
           });
         });
-
-        const nextSalesSet = new Set(nextSales.map((s) => `${s.id}:${s.production_status || ''}`));
-        const nextQuotesSet = new Set(nextQuotes.map((q) => `${q.id}:${q.status || ''}`));
 
         if (knownSnapshotRef.current !== null) {
           let detectedKind = null;
@@ -320,21 +318,6 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
             }
           });
 
-          if (!detectedKind) {
-            nextSalesSet.forEach((sig) => {
-              if (!prev.sales.has(sig)) {
-                detectedKind = 'update';
-                detectedMsg = 'Nova atualização comercial na MegaFilmes';
-              }
-            });
-            nextQuotesSet.forEach((sig) => {
-              if (!prev.quotes.has(sig)) {
-                detectedKind = 'update';
-                detectedMsg = detectedMsg || 'Novo orçamento comercial na MegaFilmes';
-              }
-            });
-          }
-
           if (detectedKind) {
             if (soundEnabled) playFilmesNoveltyChime(detectedKind);
             if (detectedMsg) {
@@ -347,8 +330,6 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
 
         knownSnapshotRef.current = {
           missions: nextMissionMap,
-          sales: nextSalesSet,
-          quotes: nextQuotesSet,
         };
 
         setMembers(mems);
@@ -358,11 +339,8 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       } else {
         setSyncError(true);
       }
-      if (cRes && cRes.success) {
-        setCommercial({
-          sales: Array.isArray(cRes.sales) ? cRes.sales : [],
-          quotes: Array.isArray(cRes.quotes) ? cRes.quotes : [],
-        });
+      if (wsRes && wsRes.success && Array.isArray(wsRes.schedules)) {
+        setWorkSchedules(wsRes.schedules);
       }
     } catch {
       setSyncError(true);
@@ -442,16 +420,6 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       return dl && dl.tone === 'late';
     }).length;
 
-    const activeSales = commercial.sales.filter((s) => {
-      const ps = String(s.production_status || s.productionStatus || '').trim().toLowerCase();
-      const py = String(s.payment_status || s.paymentStatus || '').trim().toLowerCase();
-      return ps !== 'entregue' && ps !== 'concluído' && ps !== 'concluido' && ps !== 'finalizado' && ps !== 'cancelado' && py !== 'cancelado';
-    });
-    const pendingQuotes = commercial.quotes.filter((q) => {
-      const st = String(q.status || 'Pendente').trim().toLowerCase();
-      return st !== 'aprovado' && st !== 'recusado' && st !== 'cancelado' && st !== 'vencido';
-    });
-
     return {
       inField,
       todayList,
@@ -460,11 +428,9 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
       editing,
       awaiting,
       overdueEditing,
-      activeSales,
-      pendingQuotes,
       todayTotal: live.filter((m) => m.date === today).length,
     };
-  }, [missions, members, commercial, tick]);
+  }, [missions, members, tick]);
 
   // Rolagem automática suave das colunas (ping-pong) para leitura em TV sem interação
   useEffect(() => {
@@ -712,19 +678,38 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
           : 'Nenhuma entrega pendente',
       subHighlight: data.awaiting.length > 0,
     },
-    {
-      key: 'os',
-      label: 'OS Comerciais Ativas',
-      value: data.activeSales.length,
-      icon: <Briefcase size={19} />,
-      tone: 'emerald',
-      sub:
-        data.pendingQuotes.length > 0
-          ? `${data.pendingQuotes.length} orçamento(s) pendente(s)`
-          : 'Nenhum orçamento pendente',
-      subHighlight: data.pendingQuotes.length > 0,
-    },
   ];
+
+  const tvScheduleInfo = useMemo(() => {
+    const targetWeek = getEffectiveScheduleWeekStartIso(tick);
+    const list = Array.isArray(workSchedules) ? workSchedules : [];
+    const exact = list.find((s) => String(s.weekStartDate || '').slice(0, 10) === targetWeek);
+    const fallbackUpcoming = !exact
+      ? list
+          .filter((s) => String(s.weekStartDate || '').slice(0, 10) >= targetWeek)
+          .sort((a, b) => String(a.weekStartDate).localeCompare(String(b.weekStartDate)))[0]
+      : null;
+    const activeSchedule = exact || fallbackUpcoming || null;
+    const weekStartIso = activeSchedule ? String(activeSchedule.weekStartDate).slice(0, 10) : targetWeek;
+    const saturdayIso = getSaturdayOfWeekIso(weekStartIso);
+    const offIds = new Set(
+      (Array.isArray(activeSchedule?.mondayOffMemberIds) ? activeSchedule.mondayOffMemberIds : []).map(String)
+    );
+    const activeMembersList = (Array.isArray(members) ? members : []).filter((m) => m && m.active !== false);
+    const mondayOffMembers = activeMembersList
+      .filter((m) => offIds.has(String(m.id)))
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+    const monToFriCount = Math.max(0, activeMembersList.length - mondayOffMembers.length);
+
+    return {
+      weekStartIso,
+      saturdayIso,
+      hasSaved: Boolean(activeSchedule),
+      notes: activeSchedule?.notes || '',
+      mondayOffMembers,
+      monToFriCount,
+    };
+  }, [workSchedules, members, tick]);
 
   const dayGroups = [
     { label: 'Hoje', date: isoDate(0, now), list: data.todayList },
@@ -963,25 +948,44 @@ export default function MegaFilmesTvDashboard({ theme: appTheme = 'dark' }) {
         </section>
       </main>
 
-      {(data.activeSales.length > 0 || data.pendingQuotes.length > 0) && (
-        <footer className="mftv-ticker">
-          <span className="mftv-ticker-label"><Briefcase size={14} /> Comercial MegaFilmes</span>
-          <div className="mftv-ticker-track">
-            <div className="mftv-ticker-inner">
-              {[...data.activeSales, ...data.activeSales].map((s, i) => (
-                <span key={`${s.id}-${i}`} className="mftv-ticker-chip">
-                  <b>OS {s.code || s.number || `#${String(s.id).slice(-4)}`}</b>
-                  {(s.client_name || s.clientName || s.customer_name) ? ` • ${s.client_name || s.clientName || s.customer_name}` : ''}
-                  {` • ${s.production_status || s.productionStatus || 'Em andamento'}`}
-                </span>
-              ))}
-              {data.activeSales.length === 0 && (
-                <span className="mftv-ticker-chip">{data.pendingQuotes.length} orçamento(s) aguardando aprovação</span>
-              )}
-            </div>
+      <footer className="mftv-scale-footer">
+        <div className="mftv-scale-badge">
+          <CalendarRange size={16} />
+          <div className="mftv-scale-badge-text">
+            <strong>ESCALA COMERCIAL</strong>
+            <span>Seg {fmtDateShort(tvScheduleInfo.weekStartIso)} ↔ Sáb {fmtDateShort(tvScheduleInfo.saturdayIso)}</span>
           </div>
-        </footer>
-      )}
+        </div>
+
+        <div className="mftv-scale-main">
+          <span className="mftv-scale-prompt">
+            🌴 Folga Segunda → Trabalha Sábado:
+          </span>
+          <div className="mftv-scale-people">
+            {tvScheduleInfo.mondayOffMembers.length > 0 ? (
+              tvScheduleInfo.mondayOffMembers.map((m) => (
+                <span key={m.id} className="mftv-scale-person">
+                  <span className="mftv-scale-avatar">
+                    {m.photoUrl ? <img src={m.photoUrl} alt={m.name} /> : initials(m.name)}
+                  </span>
+                  <b>{m.name}</b>
+                </span>
+              ))
+            ) : (
+              <span className="mftv-scale-empty">
+                Nenhuma escala definida para esta semana (configure em Tabela de Serviço → Escala Seg/Sáb)
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="mftv-scale-meta">
+          <span className="mftv-scale-off-pill">
+            🏢 Folga no Sábado (Seg–Sex): <b>{tvScheduleInfo.monToFriCount}</b>
+          </span>
+          <small>Horário comercial • Extras, Totem e 360º normais</small>
+        </div>
+      </footer>
     </div>
   );
 }

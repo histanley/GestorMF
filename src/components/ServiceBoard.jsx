@@ -47,6 +47,7 @@ import {
   MessageCircle,
   Package,
   Tv,
+  Star,
 } from 'lucide-react';
 import ServiceBoardWeekView from './ServiceBoardWeekView';
 import ServiceBoardMonthView from './ServiceBoardMonthView';
@@ -85,6 +86,8 @@ import MissionWhatsAppShareModal from './MissionWhatsAppShareModal';
 import RejectPostProductionModal from './RejectPostProductionModal';
 import ConcludePostProductionModal from './ConcludePostProductionModal';
 import ServiceBoardOfficialPrintModal from './ServiceBoardOfficialPrintModal';
+import FreelancersDatabaseModal from './FreelancersDatabaseModal';
+import WeeklyWorkScheduleModal from './WeeklyWorkScheduleModal';
 import {
   resolveMissionEditors,
   getMissionEditionDeliverySummary,
@@ -156,6 +159,8 @@ export default function ServiceBoard({
   // Apenas Gestores e Administradores podem homologar e emitir a Tabela Oficial de Serviço
   const canPrintOfficialSchedule = effectiveRole === 'admin' || effectiveRole === 'manager';
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isFreelancersModalOpen, setIsFreelancersModalOpen] = useState(false);
+  const [isWorkScheduleModalOpen, setIsWorkScheduleModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMissionStatus, setFilterMissionStatus] = useState('ATIVAS');
   const [filterEditionStatus, setFilterEditionStatus] = useState('TODOS');
@@ -1435,6 +1440,29 @@ export default function ServiceBoard({
             <span>Painel TV (Serviços)</span>
             <ExternalLink size={13} style={{ opacity: 0.8 }} />
           </button>
+
+          {canCreateMission && (
+            <>
+              <button
+                type="button"
+                className="sb-btn-freelancers"
+                onClick={() => setIsFreelancersModalOpen(true)}
+                title="Banco de Dados, Especialidades, Avaliações (1 a 5 estrelas) e Histórico de Freelancers"
+              >
+                <Star size={15} />
+                <span>Freelancers</span>
+              </button>
+              <button
+                type="button"
+                className="sb-btn-work-scale"
+                onClick={() => setIsWorkScheduleModalOpen(true)}
+                title="Configurar Escala Comercial (Folga Segunda ↔ Trabalho Sábado) a partir de 04/01/2027"
+              >
+                <CalendarRange size={15} />
+                <span>Escala Seg/Sáb</span>
+              </button>
+            </>
+          )}
 
           <button className="btn-secondary" onClick={handlePrint} title="Imprimir versão para parede ou PDF">
             <Printer size={16} /> Imprimir / Parede
@@ -3105,6 +3133,24 @@ export default function ServiceBoard({
         currentUser={currentUser}
         userRole={effectiveRole}
       />
+
+      {/* Banco de Dados & Ranking de Freelancers (Admin e Gestores) */}
+      {canCreateMission && (
+        <FreelancersDatabaseModal
+          isOpen={isFreelancersModalOpen}
+          missions={missions}
+          onClose={() => setIsFreelancersModalOpen(false)}
+        />
+      )}
+
+      {/* Escala Semanal Comercial: Folga Segunda <-> Trabalho Sábado (Admin e Gestores) */}
+      {canCreateMission && (
+        <WeeklyWorkScheduleModal
+          isOpen={isWorkScheduleModalOpen}
+          members={members}
+          onClose={() => setIsWorkScheduleModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

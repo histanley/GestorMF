@@ -1018,6 +1018,62 @@ export async function apiSendMegaChat({ message, history = [], context = {} }) {
   });
 }
 
+// ------------------------------------------------------------------------------
+// BANCO DE DADOS & AVALIAÇÕES DE FREELANCERS (ADMIN / GESTOR)
+// ------------------------------------------------------------------------------
+export async function apiGetFreelancers() {
+  return await apiRequest('/freelancers.php?action=list');
+}
+
+export async function apiSaveFreelancer(freelancerData) {
+  return await apiRequest('/freelancers.php?action=save', {
+    method: 'POST',
+    body: JSON.stringify(freelancerData),
+  });
+}
+
+export async function apiDeleteFreelancer(id) {
+  return await apiRequest('/freelancers.php?action=delete', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  });
+}
+
+export async function apiSaveFreelancerReview(reviewData) {
+  return await apiRequest('/freelancers.php?action=save_review', {
+    method: 'POST',
+    body: JSON.stringify(reviewData),
+  });
+}
+
+export async function apiDeleteFreelancerReview(id) {
+  return await apiRequest('/freelancers.php?action=delete_review', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  });
+}
+
+export async function apiImportFreelancersBatch(freelancers = []) {
+  return await apiRequest('/freelancers.php?action=import_batch', {
+    method: 'POST',
+    body: JSON.stringify({ freelancers }),
+  });
+}
+
+// ------------------------------------------------------------------------------
+// ESCALA SEMANAL COMERCIAL (FOLGA SEGUNDA <-> TRABALHO SÁBADO — A PARTIR DE 04/01/2027)
+// ------------------------------------------------------------------------------
+export async function apiGetWorkSchedules() {
+  return await apiRequest('/work_schedules.php?action=list');
+}
+
+export async function apiSaveWorkSchedule(scheduleData) {
+  return await apiRequest('/work_schedules.php?action=save', {
+    method: 'POST',
+    body: JSON.stringify(scheduleData),
+  });
+}
+
 
 
 

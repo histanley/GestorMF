@@ -1366,4 +1366,78 @@ export function classifyMissionShift(missionOrData) {
   };
 }
 
+/**
+ * ============================================================================
+ * ESCALA SEMANAL COMERCIAL (A PARTIR DE 04/01/2027)
+ * Regra de Horário Comercial (Nova Norma Trabalhista Brasil 2027):
+ * - Colaboradores escalados para FOLGAR na Segunda-feira trabalham no Sábado da mesma semana.
+ * - Colaboradores que trabalharam na Segunda-feira NÃO trabalham no Sábado (folga no sábado).
+ * - Importante: aplica-se exclusivamente ao horário comercial; horas extras, Totens e
+ *   Plataforma 360º continuam funcionando normalmente sem alteração.
+ * ============================================================================
+ */
+export const WEEKLY_SCALE_START_DATE = '2027-01-04';
+
+export function shiftIsoDateDays(dateStr, deltaDays = 0) {
+  const clean = String(dateStr || '').slice(0, 10);
+  const [y, m, d] = clean.split('-').map(Number);
+  if (!y || !m || !d) return clean;
+  const dt = new Date(y, m - 1, d, 12, 0, 0);
+  dt.setDate(dt.getDate() + deltaDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export function getMondayOfWeekIso(dateOrIso = new Date()) {
+  let dt;
+  if (dateOrIso instanceof Date) {
+    dt = new Date(dateOrIso.getFullYear(), dateOrIso.getMonth(), dateOrIso.getDate(), 12, 0, 0);
+  } else {
+    const clean = String(dateOrIso || '').slice(0, 10);
+    const [y, m, d] = clean.split('-').map(Number);
+    dt = y && m && d ? new Date(y, m - 1, d, 12, 0, 0) : new Date();
+  }
+  const day = dt.getDay(); // 0=Dom, 1=Seg, ..., 6=Sab
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diffToMonday);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export function getSaturdayOfWeekIso(mondayIso) {
+  return shiftIsoDateDays(mondayIso, 5);
+}
+
+/**
+ * Determina qual semana de escala deve ser exibida no Painel TV / seletor padrão:
+ * - Antes de 04/01/2027: exibe a primeira semana da nova norma (2027-01-04) para já mostrar a escala planejada.
+ * - A partir de 04/01/2027: de segunda a sábado exibe a semana atual; no domingo já antecipa a segunda-feira seguinte.
+ */
+export function getEffectiveScheduleWeekStartIso(now = new Date()) {
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (todayIso < WEEKLY_SCALE_START_DATE) {
+    return WEEKLY_SCALE_START_DATE;
+  }
+  if (now.getDay() === 0) {
+    // Domingo: já exibe a semana que começa amanhã (segunda)
+    return shiftIsoDateDays(todayIso, 1);
+  }
+  return getMondayOfWeekIso(now);
+}
+
+export function isMemberMondayOffSaturdayWork(memberId, dateStr, schedulesList = []) {
+  if (!memberId || !dateStr) return false;
+  const iso = String(dateStr).slice(0, 10);
+  if (iso < WEEKLY_SCALE_START_DATE) return false;
+  const weekStart = getMondayOfWeekIso(iso);
+  const found = (Array.isArray(schedulesList) ? schedulesList : []).find(
+    (s) => String(s.weekStartDate || s.week_start_date || '').slice(0, 10) === weekStart
+  );
+  if (!found) return false;
+  const ids = Array.isArray(found.mondayOffMemberIds)
+    ? found.mondayOffMemberIds
+    : Array.isArray(found.monday_off_member_ids)
+      ? found.monday_off_member_ids
+      : [];
+  return ids.map(String).includes(String(memberId));
+}
+
 
