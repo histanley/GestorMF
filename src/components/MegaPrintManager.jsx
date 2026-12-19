@@ -96,6 +96,8 @@ import MegaPrintServiceOrderModal from './MegaPrintServiceOrderModal';
 import MegaPrintWarehouseSection from './MegaPrintWarehouseSection';
 import MegaPrintClientHistoryModal from './MegaPrintClientHistoryModal';
 import MegaPrintReports from './MegaPrintReports';
+import MegaPrintEditSaleModal from './MegaPrintEditSaleModal';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 function getLocalIsoDateOffset(offsetDays = 0) {
   const dt = new Date();
@@ -335,6 +337,16 @@ export default function MegaPrintManager({
   const [previewServiceOrder, setPreviewServiceOrder] = useState(null);
   const [returnToServiceOrder, setReturnToServiceOrder] = useState(null);
 
+  // Modal de Edição Completa da O.S. & Registro / Complemento de Pagamentos
+  const [editingSaleModal, setEditingSaleModal] = useState(null); // { sale, initialTab }
+
+  // Filtros da Aba Vendas & Produção
+  const [salesSearch, setSalesSearch] = useState('');
+  const [salesPayFilter, setSalesPayFilter] = useState('ALL'); // 'ALL' | 'Pendente' | 'Parcial' | 'Pago'
+  const [salesStageFilter, setSalesStageFilter] = useState('ALL');
+  const [salesPrioFilter, setSalesPrioFilter] = useState('ALL'); // 'ALL' | 'urgent' | 'high' | 'normal'
+  const [salesOriginFilter, setSalesOriginFilter] = useState('ALL'); // 'ALL' | 'quote' | 'direct'
+
   // Modal de Aprovação de Orçamento -> Ordem de Serviço (com Data de Entrada na Fila & Prazo)
   const [approvingQuote, setApprovingQuote] = useState(null);
   const [isConvertingQuote, setIsConvertingQuote] = useState(false);
@@ -562,6 +574,11 @@ export default function MegaPrintManager({
     });
   }, [items, itemCategoryFilter, itemSearchQuery]);
 
+  const itemsPagination = usePagination(filteredCatalogItems, {
+    defaultPageSize: 50,
+    storageKey: `mp_items_${activeCompany}`,
+  });
+
   const catalogCategories = useMemo(() => {
     const setCats = new Set(items.map((i) => i.category).filter(Boolean));
     return ['ALL', ...Array.from(setCats)];
@@ -659,7 +676,12 @@ export default function MegaPrintManager({
     });
   }, [quotes, searchQuery, statusFilter]);
 
-  // Agrupamento para modo Lista (Últimos 7 dias, Este mês, Mais antigos)
+  const quotesPagination = usePagination(filteredQuotes, {
+    defaultPageSize: 50,
+    storageKey: `mp_quotes_${activeCompany}`,
+  });
+
+  // Agrupamento para modo Lista (Últimos 7 dias, Este mês, Mais antigos) sobre a página atual
   const groupedQuotes = useMemo(() => {
     const today = new Date();
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -669,7 +691,7 @@ export default function MegaPrintManager({
     const thisMonth = [];
     const older = [];
 
-    filteredQuotes.forEach((q) => {
+    quotesPagination.paginatedItems.forEach((q) => {
       const d = q.issue_date || '';
       if (d >= sevenDaysAgo) {
         last7.push(q);
@@ -681,7 +703,7 @@ export default function MegaPrintManager({
     });
 
     return { last7, thisMonth, older };
-  }, [filteredQuotes]);
+  }, [quotesPagination.paginatedItems]);
 
   // -------------------------------------------------------------
   // Fila de Produção Gráfica: Priorização e Demandas para Colaboradores
@@ -950,6 +972,90 @@ export default function MegaPrintManager({
       String(c.email || '').toLowerCase().includes(term)
     );
   }, [clients, clientSearch]);
+
+  const clientsPagination = usePagination(filteredClients, {
+    defaultPageSize: 50,
+    storageKey: `mp_clients_${activeCompany}`,
+  });
+
+  // Filtros e paginação da aba Vendas & Produção
+  const salesFilterCounts = useMemo(() => {
+    let pago = 0;
+    let parcial = 0;
+    let pendente = 0;
+    sales.forEach((s) => {
+      const st = s.payment_status || 'Pendente';
+      if (st === 'Pago') pago += 1;
+      else if (st === 'Parcial') parcial += 1;
+      else pendente += 1;
+    });
+    return { total: sales.length, pago, parcial, pendente };
+  }, [sales]);
+
+  const filteredSales = useMemo(() => {
+    const q = salesSearch.trim().toLowerCase();
+    return sales.filter((s) => {
+      if (salesPayFilter !== 'ALL') {
+        const paySt = s.payment_status || 'Pendente';
+        if (paySt !== salesPayFilter) return false;
+      }
+      if (salesStageFilter !== 'ALL') {
+        const stg = s.production_status || 'Aguardando Arte';
+        if (stg !== salesStageFilter) return false;
+      }
+      if (salesPrioFilter !== 'ALL') {
+        const prio = String(s.production_priority || 'normal').toLowerCase();
+        if (prio !== salesPrioFilter) return false;
+      }
+      if (salesOriginFilter === 'direct' && s.quote_id) return false;
+      if (salesOriginFilter === 'quote' && !s.quote_id) return false;
+
+      if (q) {
+        const itemNames = Array.isArray(s.items)
+          ? s.items.map((it) => it.name || '').join(' ')
+          : '';
+        const hay = `${s.code || ''} ${s.client_name || ''} ${s.client_phone || ''} ${s.notes || ''} ${s.production_notes || ''} ${itemNames}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [sales, salesSearch, salesPayFilter, salesStageFilter, salesPrioFilter, salesOriginFilter]);
+
+  const salesFilterSummary = useMemo(() => {
+    let totalVal = 0;
+    let remainingVal = 0;
+    filteredSales.forEach((s) => {
+      const tot = Number(s.total) || 0;
+      const paid = Number(s.paid_amount) || 0;
+      totalVal += tot;
+      remainingVal += Math.max(0, tot - paid);
+    });
+    return {
+      totalVal: Number(totalVal.toFixed(2)),
+      remainingVal: Number(remainingVal.toFixed(2)),
+    };
+  }, [filteredSales]);
+
+  const salesPagination = usePagination(filteredSales, {
+    defaultPageSize: 50,
+    storageKey: `mp_sales_${activeCompany}`,
+  });
+
+  const hasActiveSalesFilters = Boolean(
+    salesSearch.trim() ||
+    salesPayFilter !== 'ALL' ||
+    salesStageFilter !== 'ALL' ||
+    salesPrioFilter !== 'ALL' ||
+    salesOriginFilter !== 'ALL'
+  );
+
+  const handleClearSalesFilters = () => {
+    setSalesSearch('');
+    setSalesPayFilter('ALL');
+    setSalesStageFilter('ALL');
+    setSalesPrioFilter('ALL');
+    setSalesOriginFilter('ALL');
+  };
 
   const handleAdvanceProductionStatus = async (sale, nextStatus) => {
     const stageEvent = {
@@ -3914,7 +4020,7 @@ export default function MegaPrintManager({
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredQuotes.map((q) => {
+                      {quotesPagination.paginatedItems.map((q) => {
                         const totalItems = (q.items || []).length;
                         return (
                           <tr key={q.id}>
@@ -4015,7 +4121,7 @@ export default function MegaPrintManager({
               {/* MODO 2: CARDS (Inspirado no print 6) */}
               {viewMode === 'cards' && (
                 <div className="mp-cards-grid">
-                  {filteredQuotes.map((q) => {
+                  {quotesPagination.paginatedItems.map((q) => {
                     const initials = (q.client_name || 'MP')
                       .split(' ')
                       .map((n) => n[0])
@@ -4181,6 +4287,18 @@ export default function MegaPrintManager({
                   )}
                 </div>
               )}
+
+              <PaginationBar
+                page={quotesPagination.page}
+                totalPages={quotesPagination.totalPages}
+                totalItems={quotesPagination.totalItems}
+                pageSize={quotesPagination.pageSize}
+                startIndex={quotesPagination.startIndex}
+                endIndex={quotesPagination.endIndex}
+                onPageChange={quotesPagination.setPage}
+                onPageSizeChange={quotesPagination.setPageSize}
+                itemLabel="orçamentos"
+              />
             </>
           )}
         </div>
@@ -4194,7 +4312,7 @@ export default function MegaPrintManager({
           <div className="mp-section-intro">
             <div>
               <h3>Vendas &amp; Ordens de Produção</h3>
-              <p>Acompanhe os pedidos aprovados, vendas rápidas e o fluxo de acabamento da Mega Print.</p>
+              <p>Acompanhe os pedidos aprovados, vendas rápidas, pagamentos e o fluxo de acabamento da {isMegaFilmes ? 'MegaFilmes' : 'Mega Print'}.</p>
             </div>
             {!isMegaFilmes && typeof onOpenQuickSale === 'function' && (
               <button
@@ -4209,168 +4327,353 @@ export default function MegaPrintManager({
             )}
           </div>
 
+          {/* BARRA DE FILTROS DE VENDAS & PRODUÇÃO */}
+          {sales.length > 0 && (
+            <div className="mp-sales-filters-bar">
+              <div className="mp-sales-filters-top">
+                <div className="mp-search-box" style={{ flex: '1 1 260px', minWidth: '220px' }}>
+                  <Search size={15} />
+                  <input
+                    type="text"
+                    placeholder="Buscar por O.S. (#VND...), cliente, telefone ou item..."
+                    value={salesSearch}
+                    onChange={(e) => setSalesSearch(e.target.value)}
+                  />
+                  {salesSearch && (
+                    <button
+                      type="button"
+                      className="mp-clear-search"
+                      onClick={() => setSalesSearch('')}
+                      title="Limpar busca"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="mp-sales-filters-selects">
+                  <select
+                    className="mp-sales-filter-select"
+                    value={salesStageFilter}
+                    onChange={(e) => setSalesStageFilter(e.target.value)}
+                    title="Filtrar por etapa da produção"
+                  >
+                    <option value="ALL">Etapa: Todas</option>
+                    <option value="Aguardando Arte">🎨 Aguardando Arte</option>
+                    <option value="Em Produção">🖨️ Em Produção</option>
+                    <option value="Acabamento">✂️ Acabamento</option>
+                    <option value="Pronto para Retirada">📦 Pronto p/ Retirada</option>
+                    <option value="Entregue">✅ Entregue</option>
+                  </select>
+
+                  <select
+                    className="mp-sales-filter-select"
+                    value={salesPrioFilter}
+                    onChange={(e) => setSalesPrioFilter(e.target.value)}
+                    title="Filtrar por prioridade"
+                  >
+                    <option value="ALL">Prioridade: Todas</option>
+                    <option value="urgent">🚨 Urgente</option>
+                    <option value="high">🔥 Alta</option>
+                    <option value="normal">⏳ Normal</option>
+                  </select>
+
+                  <select
+                    className="mp-sales-filter-select"
+                    value={salesOriginFilter}
+                    onChange={(e) => setSalesOriginFilter(e.target.value)}
+                    title="Filtrar por origem do pedido"
+                  >
+                    <option value="ALL">Origem: Todas</option>
+                    <option value="quote">📄 Ref. Orçamento</option>
+                    <option value="direct">⚡ Venda Rápida</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="mp-sales-filters-bottom">
+                <div className="mp-sales-pay-chips" role="group" aria-label="Filtro por status de pagamento">
+                  <button
+                    type="button"
+                    className={`mp-sales-chip ${salesPayFilter === 'ALL' ? 'is-active' : ''}`}
+                    onClick={() => setSalesPayFilter('ALL')}
+                  >
+                    Todas ({salesFilterCounts.total})
+                  </button>
+                  <button
+                    type="button"
+                    className={`mp-sales-chip tone-pending ${salesPayFilter === 'Pendente' ? 'is-active' : ''}`}
+                    onClick={() => setSalesPayFilter('Pendente')}
+                  >
+                    Pendentes ({salesFilterCounts.pendente})
+                  </button>
+                  <button
+                    type="button"
+                    className={`mp-sales-chip tone-partial ${salesPayFilter === 'Parcial' ? 'is-active' : ''}`}
+                    onClick={() => setSalesPayFilter('Parcial')}
+                  >
+                    Parciais ({salesFilterCounts.parcial})
+                  </button>
+                  <button
+                    type="button"
+                    className={`mp-sales-chip tone-paid ${salesPayFilter === 'Pago' ? 'is-active' : ''}`}
+                    onClick={() => setSalesPayFilter('Pago')}
+                  >
+                    Pagas ({salesFilterCounts.pago})
+                  </button>
+                </div>
+
+                <div className="mp-sales-filter-summary">
+                  <span className="mp-sales-summary-pill">
+                    Total filtrado: <strong>{formatBRL(salesFilterSummary.totalVal)}</strong>
+                  </span>
+                  {salesFilterSummary.remainingVal > 0.009 && (
+                    <span className="mp-sales-summary-pill is-due">
+                      A receber: <strong>{formatBRL(salesFilterSummary.remainingVal)}</strong>
+                    </span>
+                  )}
+                  {hasActiveSalesFilters && (
+                    <button
+                      type="button"
+                      className="mp-sales-clear-btn"
+                      onClick={handleClearSalesFilters}
+                    >
+                      <X size={12} /> Limpar Filtros
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {sales.length === 0 ? (
             <div className="mp-empty-state">
               <ShoppingBag size={48} className="text-muted" />
               <h3>Nenhuma venda registrada ainda</h3>
               <p>Ao aprovar um orçamento na aba "Orçamentos", o pedido é criado automaticamente aqui.</p>
             </div>
-          ) : (
-            <div className="mp-table-responsive">
-              <table className="mp-table">
-                <thead>
-                  <tr>
-                    <th>Ordem de Serviço (O.S.)</th>
-                    <th>Cliente</th>
-                    <th>Aprovação</th>
-                    <th>Início na Fila</th>
-                    <th>Previsão Entrega</th>
-                    <th>Prioridade</th>
-                    <th>Valor Total</th>
-                    <th>Status Pagamento</th>
-                    <th>Etapa da Produção</th>
-                    <th style={{ textAlign: 'right' }}>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sales.map((s) => (
-                    <tr key={s.id}>
-                      <td className="mp-td-code">
-                        <div className="mp-code-stack">
-                          <span
-                            className="mp-code-clickable"
-                            title="Visualizar / Imprimir Ordem de Serviço Oficial (PDF)"
-                            onClick={() => handleViewServiceOrder(s)}
-                          >
-                            <Eye size={13} className="text-blue" /> <strong className="mp-code-tag">#{s.code}</strong>
-                          </span>
-                          {s.quote_id ? (
-                            <button
-                              type="button"
-                              className="mp-ref-pill mp-ref-pill-clickable"
-                              title="Consultar o orçamento comercial original que gerou esta O.S."
-                              onClick={() => handleViewSaleQuote(s)}
-                            >
-                              <FileText size={10} /> Ref. Orçamento
-                            </button>
-                          ) : (
-                            <span
-                              className="mp-ref-pill is-direct-sale"
-                              title="Venda direta registrada sem emissão de orçamento prévio"
-                            >
-                              <Zap size={10} /> Venda Rápida
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="mp-client-info">
-                          <span
-                            className="mp-client-name mp-client-clickable"
-                            title="Clique para ver o histórico deste cliente na gráfica"
-                            onClick={() =>
-                              setSelectedClientForHistory({
-                                id: s.client_id,
-                                name: s.client_name,
-                                phone: s.client_phone
-                              })
-                            }
-                          >
-                            <User size={13} className="text-orange" /> {s.client_name}
-                          </span>
-                          {s.client_phone && (
-                            <span className="mp-client-phone-sub">
-                              <Phone size={11} /> {s.client_phone}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td>{formatDateBR(s.sale_date)}</td>
-                      <td>
-                        <strong style={{ color: '#38bdf8' }}>
-                          {formatDateBR(s.production_start_date || s.sale_date)}
-                        </strong>
-                      </td>
-                      <td><strong>{formatDateBR(s.delivery_date)}</strong></td>
-                      <td>
-                        <select
-                          className={`mp-prio-select-inline prio-${String(s.production_priority || 'normal').toLowerCase()}`}
-                          value={String(s.production_priority || 'normal').toLowerCase()}
-                          title="Definir nível de prioridade na Fila de Produção e Painel TV"
-                          onChange={async (e) => {
-                            const nextPrio = e.target.value;
-                            await apiUpdateSaleStatus(s.id, { production_priority: nextPrio }, activeCompany);
-                            loadData();
-                          }}
-                        >
-                          <option value="normal">⏳ Normal</option>
-                          <option value="high">🔥 Alta</option>
-                          <option value="urgent">🚨 Urgente</option>
-                        </select>
-                      </td>
-                      <td className="mp-td-val">
-                        <strong style={{ whiteSpace: 'nowrap' }}>{formatBRL(s.total)}</strong>
-                      </td>
-                      <td>
-                        <span className={`mp-badge ${s.payment_status === 'Pago' ? 'mp-badge-approved' : s.payment_status === 'Parcial' ? 'mp-badge-pending' : 'mp-badge-expired'}`}>
-                          {s.payment_status || 'Pendente'}
-                        </span>
-                      </td>
-                      <td>
-                        <div className={`mp-stage-select-wrap stage-${(s.production_status || 'Em Produção').toLowerCase().replace(/[^a-z]/g, '')}`}>
-                          <select
-                            className="mp-status-select"
-                            value={s.production_status || 'Em Produção'}
-                            onChange={async (e) => {
-                              const newStatus = e.target.value;
-                              await apiUpdateSaleStatus(s.id, { production_status: newStatus }, activeCompany);
-                              loadData();
-                            }}
-                          >
-                            <option value="Aguardando Arte">🎨 Aguardando Arte / Arquivo</option>
-                            <option value="Em Produção">🖨️ Em Produção / Impressão</option>
-                            <option value="Acabamento">✂️ Acabamento / Refile / Ilhós</option>
-                            <option value="Pronto para Retirada">📦 Pronto para Retirada</option>
-                            <option value="Entregue">✅ Entregue / Concluído</option>
-                          </select>
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div className="mp-actions-cluster">
-                          <button
-                            type="button"
-                            className="mp-btn-icon"
-                            title="Visualizar / Baixar Ordem de Serviço (PDF)"
-                            onClick={() => handleViewServiceOrder(s)}
-                          >
-                            <Eye size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="mp-btn-icon text-danger"
-                            title="Excluir Venda"
-                            onClick={async () => {
-                              const ok = await confirmDialog({
-                                title: 'Excluir Venda',
-                                message: `Deseja excluir a venda #${s.code}?`,
-                                confirmText: 'Excluir',
-                                variant: 'danger'
-                              });
-                              if (ok) {
-                                await apiDeleteMegaPrintSale(s.id, activeCompany);
-                                loadData();
-                              }
-                            }}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          ) : filteredSales.length === 0 ? (
+            <div className="mp-empty-state">
+              <Filter size={42} className="text-muted" />
+              <h3>Nenhuma O.S. encontrada com os filtros atuais</h3>
+              <p>Limpe os filtros ou ajuste os termos de pesquisa para visualizar os pedidos.</p>
+              <button
+                type="button"
+                className="mp-btn-action-primary"
+                onClick={handleClearSalesFilters}
+              >
+                <X size={15} /> Limpar Filtros
+              </button>
             </div>
+          ) : (
+            <>
+              <div className="mp-table-responsive">
+                <table className="mp-table">
+                  <thead>
+                    <tr>
+                      <th>Ordem de Serviço (O.S.)</th>
+                      <th>Cliente</th>
+                      <th>Aprovação</th>
+                      <th>Início na Fila</th>
+                      <th>Previsão Entrega</th>
+                      <th>Prioridade</th>
+                      <th>Valor Total</th>
+                      <th>Status Pagamento</th>
+                      <th>Etapa da Produção</th>
+                      <th style={{ textAlign: 'right' }}>Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {salesPagination.paginatedItems.map((s) => {
+                      const saleTotal = Number(s.total) || 0;
+                      const salePaid = Number(s.paid_amount) || 0;
+                      const saleRemaining = Math.max(0, Number((saleTotal - salePaid).toFixed(2)));
+                      const hasDue = saleRemaining > 0.009;
+                      return (
+                        <tr key={s.id}>
+                          <td className="mp-td-code">
+                            <div className="mp-code-stack">
+                              <span
+                                className="mp-code-clickable"
+                                title="Visualizar / Imprimir Ordem de Serviço Oficial (PDF)"
+                                onClick={() => handleViewServiceOrder(s)}
+                              >
+                                <Eye size={13} className="text-blue" /> <strong className="mp-code-tag">#{s.code}</strong>
+                              </span>
+                              {s.quote_id ? (
+                                <button
+                                  type="button"
+                                  className="mp-ref-pill mp-ref-pill-clickable"
+                                  title="Consultar o orçamento comercial original que gerou esta O.S."
+                                  onClick={() => handleViewSaleQuote(s)}
+                                >
+                                  <FileText size={10} /> Ref. Orçamento
+                                </button>
+                              ) : (
+                                <span
+                                  className="mp-ref-pill is-direct-sale"
+                                  title="Venda direta registrada sem emissão de orçamento prévio"
+                                >
+                                  <Zap size={10} /> Venda Rápida
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="mp-client-info">
+                              <span
+                                className="mp-client-name mp-client-clickable"
+                                title="Clique para ver o histórico deste cliente na gráfica"
+                                onClick={() =>
+                                  setSelectedClientForHistory({
+                                    id: s.client_id,
+                                    name: s.client_name,
+                                    phone: s.client_phone
+                                  })
+                                }
+                              >
+                                <User size={13} className="text-orange" /> {s.client_name}
+                              </span>
+                              {s.client_phone && (
+                                <span className="mp-client-phone-sub">
+                                  <Phone size={11} /> {s.client_phone}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>{formatDateBR(s.sale_date)}</td>
+                          <td>
+                            <strong style={{ color: '#38bdf8' }}>
+                              {formatDateBR(s.production_start_date || s.sale_date)}
+                            </strong>
+                          </td>
+                          <td><strong>{formatDateBR(s.delivery_date)}</strong></td>
+                          <td>
+                            <select
+                              className={`mp-prio-select-inline prio-${String(s.production_priority || 'normal').toLowerCase()}`}
+                              value={String(s.production_priority || 'normal').toLowerCase()}
+                              title="Definir nível de prioridade na Fila de Produção e Painel TV"
+                              onChange={async (e) => {
+                                const nextPrio = e.target.value;
+                                await apiUpdateSaleStatus(s.id, { production_priority: nextPrio }, activeCompany);
+                                loadData();
+                              }}
+                            >
+                              <option value="normal">⏳ Normal</option>
+                              <option value="high">🔥 Alta</option>
+                              <option value="urgent">🚨 Urgente</option>
+                            </select>
+                          </td>
+                          <td className="mp-td-val">
+                            <strong style={{ whiteSpace: 'nowrap' }}>{formatBRL(s.total)}</strong>
+                          </td>
+                          <td>
+                            <div className="mp-pay-cell-stack">
+                              <button
+                                type="button"
+                                className={`mp-badge mp-pay-badge-btn ${s.payment_status === 'Pago' ? 'mp-badge-approved' : s.payment_status === 'Parcial' ? 'mp-badge-pending' : 'mp-badge-expired'}`}
+                                title="Clique para informar / completar pagamento desta O.S."
+                                onClick={() => setEditingSaleModal({ sale: s, initialTab: 'payment' })}
+                              >
+                                {s.payment_status || 'Pendente'}
+                              </button>
+                              {hasDue && (
+                                <span className="mp-pay-sub-due">
+                                  Falta {formatBRL(saleRemaining)}
+                                </span>
+                              )}
+                              {hasDue && salePaid > 0.009 && (
+                                <span className="mp-pay-sub-paid">
+                                  Pago {formatBRL(salePaid)}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className={`mp-stage-select-wrap stage-${(s.production_status || 'Em Produção').toLowerCase().replace(/[^a-z]/g, '')}`}>
+                              <select
+                                className="mp-status-select"
+                                value={s.production_status || 'Em Produção'}
+                                onChange={async (e) => {
+                                  const newStatus = e.target.value;
+                                  await apiUpdateSaleStatus(s.id, { production_status: newStatus }, activeCompany);
+                                  loadData();
+                                }}
+                              >
+                                <option value="Aguardando Arte">🎨 Aguardando Arte / Arquivo</option>
+                                <option value="Em Produção">🖨️ Em Produção / Impressão</option>
+                                <option value="Acabamento">✂️ Acabamento / Refile / Ilhós</option>
+                                <option value="Pronto para Retirada">📦 Pronto para Retirada</option>
+                                <option value="Entregue">✅ Entregue / Concluído</option>
+                              </select>
+                            </div>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <div className="mp-actions-cluster">
+                              <button
+                                type="button"
+                                className={`mp-btn-icon ${hasDue ? 'is-pay-due' : ''}`}
+                                title={hasDue ? `Registrar / Completar Pagamento (Falta ${formatBRL(saleRemaining)})` : 'Ver / Gerenciar Pagamentos da O.S.'}
+                                onClick={() => setEditingSaleModal({ sale: s, initialTab: 'payment' })}
+                              >
+                                <DollarSign size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-btn-icon"
+                                title="Editar Ordem de Serviço (Cliente, Prazos, Itens e Pagamentos)"
+                                onClick={() => setEditingSaleModal({ sale: s, initialTab: 'details' })}
+                              >
+                                <Edit size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-btn-icon"
+                                title="Visualizar / Baixar Ordem de Serviço (PDF)"
+                                onClick={() => handleViewServiceOrder(s)}
+                              >
+                                <Eye size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-btn-icon text-danger"
+                                title="Excluir Venda"
+                                onClick={async () => {
+                                  const ok = await confirmDialog({
+                                    title: 'Excluir Venda',
+                                    message: `Deseja excluir a venda #${s.code}?`,
+                                    confirmText: 'Excluir',
+                                    variant: 'danger'
+                                  });
+                                  if (ok) {
+                                    await apiDeleteMegaPrintSale(s.id, activeCompany);
+                                    loadData();
+                                  }
+                                }}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <PaginationBar
+                page={salesPagination.page}
+                totalPages={salesPagination.totalPages}
+                totalItems={salesPagination.totalItems}
+                pageSize={salesPagination.pageSize}
+                startIndex={salesPagination.startIndex}
+                endIndex={salesPagination.endIndex}
+                onPageChange={salesPagination.setPage}
+                onPageSizeChange={salesPagination.setPageSize}
+                itemLabel="ordens de serviço"
+              />
+            </>
           )}
         </div>
       )}
@@ -4575,7 +4878,7 @@ export default function MegaPrintManager({
                       </td>
                     </tr>
                   ) : (
-                    filteredCatalogItems.map((it) => {
+                    itemsPagination.paginatedItems.map((it) => {
                       const linkedSt = it.stock_item_id ? stockByIdMap.get(String(it.stock_item_id)) : null;
                       return (
                       <tr key={it.id}>
@@ -4679,9 +4982,17 @@ export default function MegaPrintManager({
                   )}
                 </tbody>
               </table>
-              <div style={{ padding: '0.75rem 1rem', fontSize: '0.8rem', color: 'rgba(255, 255, 255, 0.45)', textAlign: 'right' }}>
-                Exibindo {filteredCatalogItems.length} de {items.length} itens gravados no banco de dados.
-              </div>
+              <PaginationBar
+                page={itemsPagination.page}
+                totalPages={itemsPagination.totalPages}
+                totalItems={itemsPagination.totalItems}
+                pageSize={itemsPagination.pageSize}
+                startIndex={itemsPagination.startIndex}
+                endIndex={itemsPagination.endIndex}
+                onPageChange={itemsPagination.setPage}
+                onPageSizeChange={itemsPagination.setPageSize}
+                itemLabel="itens do catálogo"
+              />
             </div>
           )}
         </div>
@@ -4733,7 +5044,7 @@ export default function MegaPrintManager({
                     </td>
                   </tr>
                 ) : (
-                  filteredClients.map((c) => (
+                  clientsPagination.paginatedItems.map((c) => (
                     <tr key={c.id}>
                       <td>
                         <span
@@ -4776,6 +5087,17 @@ export default function MegaPrintManager({
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            page={clientsPagination.page}
+            totalPages={clientsPagination.totalPages}
+            totalItems={clientsPagination.totalItems}
+            pageSize={clientsPagination.pageSize}
+            startIndex={clientsPagination.startIndex}
+            endIndex={clientsPagination.endIndex}
+            onPageChange={clientsPagination.setPage}
+            onPageSizeChange={clientsPagination.setPageSize}
+            itemLabel="clientes"
+          />
         </div>
       )}
 
@@ -5729,7 +6051,7 @@ export default function MegaPrintManager({
       {/* MODAL DE APROVAÇÃO DE ORÇAMENTO -> ORDEM DE SERVIÇO & FILA     */}
       {/* ============================================================== */}
       {approvingQuote && (
-        <div className="mp-modal-overlay" onClick={() => setApprovingQuote(null)}>
+        <div className="mp-modal-overlay">
           <div className="mp-modal-card mp-item-modal-card mp-exec-modal-wide" onClick={(e) => e.stopPropagation()}>
             <div className="mp-modal-header mp-item-modal-header">
               <div className="mp-modal-title">
@@ -6510,7 +6832,7 @@ export default function MegaPrintManager({
       {/* LIGHTBOX: VISUALIZADOR EM TELA CHEIA DA ARTE GRÁFICA           */}
       {/* ============================================================== */}
       {artLightboxUrl && (
-        <div className="mp-lightbox-overlay" onClick={() => setArtLightboxUrl(null)}>
+        <div className="mp-lightbox-overlay">
           <div className="mp-lightbox-content" onClick={(e) => e.stopPropagation()}>
             <div className="mp-lightbox-bar">
               <span className="mp-lightbox-title">
@@ -6541,6 +6863,26 @@ export default function MegaPrintManager({
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODAL DE EDIÇÃO DA O.S. & REGISTRO / COMPLEMENTO DE PAGAMENTOS */}
+      {editingSaleModal?.sale && (
+        <MegaPrintEditSaleModal
+          sale={editingSaleModal.sale}
+          company={activeCompany}
+          catalogItems={items}
+          initialTab={editingSaleModal.initialTab || 'payment'}
+          onClose={() => setEditingSaleModal(null)}
+          onUpdated={(updatedSale) => {
+            if (updatedSale?.id) {
+              setSales((prev) =>
+                prev.map((item) => (String(item.id) === String(updatedSale.id) ? updatedSale : item))
+              );
+              setEditingSaleModal((prev) => (prev ? { ...prev, sale: updatedSale } : null));
+            }
+            loadData(activeCompany);
+          }}
+        />
       )}
     </div>
   );

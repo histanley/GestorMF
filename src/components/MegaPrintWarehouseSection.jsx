@@ -28,6 +28,7 @@ import {
   apiDeleteMegaPrintStockItem,
 } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 const formatBRL = (v) =>
   (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -198,6 +199,16 @@ export default function MegaPrintWarehouseSection({
         String(mv.actor_name || '').toLowerCase().includes(q)
     );
   }, [stockMovements, search]);
+
+  const stockPagination = usePagination(filteredStock, {
+    defaultPageSize: 50,
+    storageKey: `mp_stock_${company}`,
+  });
+
+  const movementsPagination = usePagination(filteredMovements, {
+    defaultPageSize: 50,
+    storageKey: `mp_stock_movs_${company}`,
+  });
 
   const normalizeSearchText = (str) =>
     String(str || '')
@@ -453,6 +464,11 @@ export default function MegaPrintWarehouseSection({
     );
   }, [restockFilter, metrics.alertItems, metrics.preventiveItems, stock, search]);
 
+  const restockPagination = usePagination(restockDisplayList, {
+    defaultPageSize: 50,
+    storageKey: `mp_restock_${company}`,
+  });
+
   return (
     <div className="mp-warehouse-wrap">
       {isRestockMode ? (
@@ -661,7 +677,7 @@ export default function MegaPrintWarehouseSection({
                       </td>
                     </tr>
                   ) : (
-                    restockDisplayList.map((st) => {
+                    restockPagination.paginatedItems.map((st) => {
                       const uLbl = UNIT_LABELS[st.unit] || st.unit;
                       const isDec = st.unit === 'm2' || st.unit === 'm' || st.unit === 'litro';
                       const currFmt = Number(st.current_qty || 0).toFixed(isDec ? 2 : 0);
@@ -801,6 +817,17 @@ export default function MegaPrintWarehouseSection({
                   )}
                 </tbody>
               </table>
+              <PaginationBar
+                page={restockPagination.page}
+                totalPages={restockPagination.totalPages}
+                totalItems={restockPagination.totalItems}
+                pageSize={restockPagination.pageSize}
+                startIndex={restockPagination.startIndex}
+                endIndex={restockPagination.endIndex}
+                onPageChange={restockPagination.setPage}
+                onPageSizeChange={restockPagination.setPageSize}
+                itemLabel="alertas de reposição"
+              />
             </div>
           )}
         </>
@@ -1009,7 +1036,7 @@ export default function MegaPrintWarehouseSection({
                   </td>
                 </tr>
               ) : (
-                filteredMovements.map((mv) => {
+                movementsPagination.paginatedItems.map((mv) => {
                   const isPositive = Number(mv.qty_delta) >= 0;
                   const dtStr = mv.created_at
                     ? new Date(mv.created_at.replace(' ', 'T')).toLocaleString('pt-BR', {
@@ -1058,6 +1085,17 @@ export default function MegaPrintWarehouseSection({
               )}
             </tbody>
           </table>
+          <PaginationBar
+            page={movementsPagination.page}
+            totalPages={movementsPagination.totalPages}
+            totalItems={movementsPagination.totalItems}
+            pageSize={movementsPagination.pageSize}
+            startIndex={movementsPagination.startIndex}
+            endIndex={movementsPagination.endIndex}
+            onPageChange={movementsPagination.setPage}
+            onPageSizeChange={movementsPagination.setPageSize}
+            itemLabel="movimentações"
+          />
         </div>
       ) : (
         <div className="mp-table-responsive">
@@ -1081,7 +1119,7 @@ export default function MegaPrintWarehouseSection({
                   </td>
                 </tr>
               ) : (
-                filteredStock.map((st) => {
+                stockPagination.paginatedItems.map((st) => {
                   const uLbl = UNIT_LABELS[st.unit] || st.unit;
                   const isDecimalUnit = st.unit === 'm2' || st.unit === 'm' || st.unit === 'litro';
                   const currFormatted = Number(st.current_qty || 0).toFixed(isDecimalUnit ? 2 : 0);
@@ -1220,6 +1258,17 @@ export default function MegaPrintWarehouseSection({
               )}
             </tbody>
           </table>
+          <PaginationBar
+            page={stockPagination.page}
+            totalPages={stockPagination.totalPages}
+            totalItems={stockPagination.totalItems}
+            pageSize={stockPagination.pageSize}
+            startIndex={stockPagination.startIndex}
+            endIndex={stockPagination.endIndex}
+            onPageChange={stockPagination.setPage}
+            onPageSizeChange={stockPagination.setPageSize}
+            itemLabel="insumos"
+          />
         </div>
       )}
         </>

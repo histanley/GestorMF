@@ -43,6 +43,7 @@ import SalaryAdvancesModal from './SalaryAdvancesModal';
 import FinancialOfficialStatementModal from './FinancialOfficialStatementModal';
 import PayrollOfficialStatementModal from './PayrollOfficialStatementModal';
 import PaymentHistoryModal from './PaymentHistoryModal';
+import PaginationBar, { usePagination } from './PaginationBar';
 import './TeamPayoutsCards.css';
 import { apiGetPayouts, apiSavePayout, apiRecordPayoutPayment, apiDeletePayoutPayment, apiGetSalaryAdvances } from '../utils/api';
 import { alertDialog, confirmDialog } from '../utils/dialog';
@@ -977,6 +978,11 @@ export default function TeamPayoutsDashboard({
     });
   }, [memberPayouts, companyFilter, statusFilter, searchTerm, sortBy]);
 
+  const payoutsPagination = usePagination(filteredPayouts, {
+    defaultPageSize: 50,
+    storageKey: 'team_payouts',
+  });
+
   // Totais Executivos da Folha
   const summaryTotals = useMemo(() => {
     const totalFolha = memberPayouts.reduce((acc, m) => acc + m.totalAmount, 0);
@@ -1899,8 +1905,9 @@ export default function TeamPayoutsDashboard({
             <p>Ajuste os filtros de busca ou selecione outro mês acima.</p>
           </div>
         ) : (
+          <>
           <div className="payouts-cards-list">
-            {filteredPayouts.map((member) => {
+            {payoutsPagination.paginatedItems.map((member) => {
               const isPaid = member.status === 'Pago';
               const isPartial = Boolean(member.isPartial && !isPaid);
               const netVal = member.netAmount !== undefined ? member.netAmount : member.totalAmount;
@@ -2269,6 +2276,18 @@ export default function TeamPayoutsDashboard({
               );
             })}
           </div>
+          <PaginationBar
+            page={payoutsPagination.page}
+            totalPages={payoutsPagination.totalPages}
+            totalItems={payoutsPagination.totalItems}
+            pageSize={payoutsPagination.pageSize}
+            startIndex={payoutsPagination.startIndex}
+            endIndex={payoutsPagination.endIndex}
+            onPageChange={payoutsPagination.setPage}
+            onPageSizeChange={payoutsPagination.setPageSize}
+            itemLabel="colaboradores"
+          />
+          </>
         )}
       </div>
 
@@ -2276,7 +2295,7 @@ export default function TeamPayoutsDashboard({
       {/* 5. MODAL: EDITAR TAXAS INDIVIDUAIS DO COLABORADOR              */}
       {/* ============================================================== */}
       {editingRatesMember && (
-        <div className="modal-overlay" onClick={() => setEditingRatesMember(null)}>
+        <div className="modal-overlay">
           <div
             className="modal-box modal-edit-rates"
             onClick={(e) => e.stopPropagation()}
@@ -2407,7 +2426,7 @@ export default function TeamPayoutsDashboard({
         });
 
         return (
-          <div className="modal-overlay statement-modal-overlay" onClick={() => setViewingStatementMember(null)}>
+          <div className="modal-overlay statement-modal-overlay">
             <div
               className="modal-box modal-statement modal-xray-box printable-statement-sheet"
               onClick={(e) => e.stopPropagation()}
@@ -3269,7 +3288,7 @@ export default function TeamPayoutsDashboard({
             : []);
 
         return (
-          <div className="modal-overlay" onClick={() => setPayingMemberId(null)} style={{ zIndex: 1300 }}>
+          <div className="modal-overlay" style={{ zIndex: 1300 }}>
             <div className="pmc-pay-modal" onClick={(e) => e.stopPropagation()}>
               <div className="pmc-pay-header">
                 <div>

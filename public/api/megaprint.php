@@ -346,6 +346,14 @@ function ensureMegaPrintTables($db)
             }
         }
     });
+
+    // Migração V12: Histórico detalhado de pagamentos / parcelas recebidas por O.S.
+    runVersionedMigration($db, 'schema_megaprint_v12_payment_history', function ($db) {
+        try {
+            $db->exec("ALTER TABLE megaprint_sales ADD COLUMN payment_history LONGTEXT NULL AFTER stage_history");
+        } catch (Exception $e) {
+        }
+    });
 }
 
 function computeMegaPrintStockMetrics($row)
@@ -1263,7 +1271,7 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     $company = resolveCommercialCompany($user);
 
     // Orçamentos
-    $stmtQ = $db->prepare("SELECT * FROM megaprint_quotes WHERE company = ? ORDER BY issue_date DESC, created_at DESC LIMIT 500");
+    $stmtQ = $db->prepare("SELECT * FROM megaprint_quotes WHERE company = ? ORDER BY issue_date DESC, created_at DESC LIMIT 2000");
     $stmtQ->execute([$company]);
     $quotes = $stmtQ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($quotes as &$q) {
@@ -1274,12 +1282,13 @@ if ($method === 'GET' && ($action === '' || $action === 'bootstrap')) {
     }
 
     // Vendas
-    $stmtS = $db->prepare("SELECT * FROM megaprint_sales WHERE company = ? ORDER BY sale_date DESC, created_at DESC LIMIT 500");
+    $stmtS = $db->prepare("SELECT * FROM megaprint_sales WHERE company = ? ORDER BY sale_date DESC, created_at DESC LIMIT 2000");
     $stmtS->execute([$company]);
     $sales = $stmtS->fetchAll(PDO::FETCH_ASSOC);
     foreach ($sales as &$s) {
         $s['items'] = json_decode($s['items_json'] ?? '[]', true) ?: [];
         $s['stage_history'] = json_decode($s['stage_history'] ?? '[]', true) ?: [];
+        $s['payment_history'] = json_decode($s['payment_history'] ?? '[]', true) ?: [];
         $s['total'] = (float) $s['total'];
         $s['paid_amount'] = (float) $s['paid_amount'];
     }
@@ -1861,7 +1870,7 @@ if ($method === 'POST' && $action === 'delete_quote') {
     jsonResponse(['success' => true, 'message' => 'Orçamento excluído com sucesso.']);
 }
 
-// 6. ATUALIZAR STATUS DE PRODUÇÃO / PAGAMENTO DA VENDA (POST ?action=update_sale_status)
+// 6. ATUALIZAR STATUS DE PRODUÇÃO / PAGAMENTO / EDIÇÃO COMPLETA DA O.S. (POST ?action=update_sale_status)
 if ($method === 'POST' && $action === 'update_sale_status') {
     $user = requireAuth();
     $data = json_decode(file_get_contents('php://input'), true);
@@ -1869,20 +1878,55 @@ if ($method === 'POST' && $action === 'update_sale_status') {
     if (!$id)
         jsonError('ID não informado', 422);
 
+    $stmtCurSale = $db->prepare("SELECT * FROM megaprint_sales WHERE id = ? LIMIT 1");
+    $stmtCurSale->execute([$id]);
+    $currentSale = $stmtCurSale->fetch(PDO::FETCH_ASSOC);
+    if (!$currentSale) {
+        jsonError('Ordem de Serviço não encontrada.', 404);
+    }
+
     $updates = [];
     $params = [];
 
+    if (isset($data['client_name'])) {
+        $cleanName = trim((string) $data['client_name']);
+        if ($cleanName !== '') {
+            $updates[] = "client_name = ?";
+            $params[] = $cleanName;
+        }
+    }
+    if (array_key_exists('client_phone', $data)) {
+        $cleanPhone = trim((string) ($data['client_phone'] ?? ''));
+        $updates[] = "client_phone = ?";
+        $params[] = $cleanPhone !== '' ? $cleanPhone : null;
+    }
+    if (array_key_exists('client_document', $data)) {
+        $cleanDoc = trim((string) ($data['client_document'] ?? ''));
+        $updates[] = "client_document = ?";
+        $params[] = $cleanDoc !== '' ? $cleanDoc : null;
+    }
+    if (array_key_exists('client_email', $data)) {
+        $cleanEmail = trim((string) ($data['client_email'] ?? ''));
+        $updates[] = "client_email = ?";
+        $params[] = $cleanEmail !== '' ? $cleanEmail : null;
+    }
+    if (array_key_exists('client_address', $data)) {
+        $cleanAddr = trim((string) ($data['client_address'] ?? ''));
+        $updates[] = "client_address = ?";
+        $params[] = $cleanAddr !== '' ? $cleanAddr : null;
+    }
+    if (array_key_exists('client_notes', $data)) {
+        $cleanCN = trim((string) ($data['client_notes'] ?? ''));
+        $updates[] = "client_notes = ?";
+        $params[] = $cleanCN !== '' ? $cleanCN : null;
+    }
+    if (!empty($data['sale_date'])) {
+        $updates[] = "sale_date = ?";
+        $params[] = trim((string) $data['sale_date']);
+    }
     if (isset($data['production_status'])) {
         $updates[] = "production_status = ?";
         $params[] = $data['production_status'];
-    }
-    if (isset($data['payment_status'])) {
-        $updates[] = "payment_status = ?";
-        $params[] = $data['payment_status'];
-    }
-    if (isset($data['paid_amount'])) {
-        $updates[] = "paid_amount = ?";
-        $params[] = (float) $data['paid_amount'];
     }
     if (isset($data['art_url'])) {
         $updates[] = "art_url = ?";
@@ -1893,35 +1937,147 @@ if ($method === 'POST' && $action === 'update_sale_status') {
         $updates[] = "server_link = ?";
         $params[] = $cleanSrv !== '' ? $cleanSrv : null;
     }
-    if (isset($data['notes'])) {
+    if (array_key_exists('notes', $data)) {
         $updates[] = "notes = ?";
         $params[] = $data['notes'];
     }
-    if (isset($data['production_notes'])) {
+    if (array_key_exists('production_notes', $data)) {
+        $cleanPN = trim((string) ($data['production_notes'] ?? ''));
         $updates[] = "production_notes = ?";
-        $params[] = $data['production_notes'];
+        $params[] = $cleanPN !== '' ? $cleanPN : null;
     }
-    if (isset($data['delivery_date'])) {
+    if (isset($data['delivery_date']) && trim((string) $data['delivery_date']) !== '') {
         $updates[] = "delivery_date = ?";
-        $params[] = $data['delivery_date'];
+        $params[] = trim((string) $data['delivery_date']);
     }
-    if (isset($data['production_start_date'])) {
+    if (isset($data['production_start_date']) && trim((string) $data['production_start_date']) !== '') {
         $updates[] = "production_start_date = ?";
-        $params[] = $data['production_start_date'];
+        $params[] = trim((string) $data['production_start_date']);
     }
-    if (isset($data['delivery_deadline'])) {
+    if (array_key_exists('delivery_deadline', $data)) {
+        $cleanDl = trim((string) ($data['delivery_deadline'] ?? ''));
         $updates[] = "delivery_deadline = ?";
-        $params[] = $data['delivery_deadline'];
+        $params[] = $cleanDl !== '' ? $cleanDl : null;
     }
-    if (isset($data['payment_method'])) {
+    if (array_key_exists('payment_method', $data)) {
+        $cleanPm = trim((string) ($data['payment_method'] ?? ''));
         $updates[] = "payment_method = ?";
-        $params[] = $data['payment_method'];
+        $params[] = $cleanPm !== '' ? $cleanPm : null;
     }
     if (isset($data['production_priority'])) {
         $rawPrio = strtolower(trim((string) $data['production_priority']));
         $cleanPrio = in_array($rawPrio, ['normal', 'high', 'urgent'], true) ? $rawPrio : 'normal';
         $updates[] = "production_priority = ?";
         $params[] = $cleanPrio;
+    }
+
+    // Edição de itens e valor total da O.S.
+    $effectiveTotal = (float) ($currentSale['total'] ?? 0);
+    if (isset($data['items']) && is_array($data['items'])) {
+        $updates[] = "items_json = ?";
+        $params[] = json_encode($data['items'], JSON_UNESCAPED_UNICODE);
+        if (!isset($data['total'])) {
+            $calcTotal = 0.0;
+            foreach ($data['items'] as $it) {
+                $calcTotal += (float) ($it['total'] ?? ((float) ($it['unit_price'] ?? 0) * (float) ($it['quantity'] ?? 1)));
+            }
+            $effectiveTotal = round($calcTotal, 2);
+            $updates[] = "total = ?";
+            $params[] = $effectiveTotal;
+        }
+    }
+    if (isset($data['total'])) {
+        $effectiveTotal = max(0.0, round((float) $data['total'], 2));
+        $updates[] = "total = ?";
+        $params[] = $effectiveTotal;
+    }
+
+    // Controle financeiro: adicionar pagamento/complemento, estornar lançamento ou atualizar valor pago
+    $effectivePaid = (float) ($currentSale['paid_amount'] ?? 0);
+    $payHist = [];
+    if (!empty($currentSale['payment_history'])) {
+        $decPay = json_decode($currentSale['payment_history'], true);
+        if (is_array($decPay)) {
+            $payHist = $decPay;
+        }
+    }
+    $paymentTouched = false;
+
+    if (isset($data['add_payment']) && is_array($data['add_payment'])) {
+        $addAmt = round((float) ($data['add_payment']['amount'] ?? 0), 2);
+        if ($addAmt <= 0) {
+            jsonError('Informe um valor de pagamento maior que R$ 0,00.', 422);
+        }
+        $addMethod = trim((string) ($data['add_payment']['method'] ?? ($currentSale['payment_method'] ?? 'Pix')));
+        $addDate = trim((string) ($data['add_payment']['date'] ?? date('Y-m-d')));
+        $addNote = trim((string) ($data['add_payment']['note'] ?? ''));
+
+        // Se já havia pagamento anterior sem histórico registrado, preserva como entrada inicial no histórico
+        if (count($payHist) === 0 && $effectivePaid > 0.009) {
+            $payHist[] = [
+                'id' => 'pay-init-' . substr(md5($id), 0, 8),
+                'amount' => round($effectivePaid, 2),
+                'method' => $currentSale['payment_method'] ?: 'Entrada / Sinal',
+                'date' => $currentSale['sale_date'] ?: date('Y-m-d'),
+                'note' => 'Pagamento inicial registrado na emissão da O.S.',
+                'actorName' => $currentSale['seller_name'] ?: 'Sistema',
+                'createdAt' => $currentSale['created_at'] ?: date('c'),
+            ];
+        }
+
+        $payHist[] = [
+            'id' => 'pay-' . round(microtime(true) * 1000) . '-' . mt_rand(10, 99),
+            'amount' => $addAmt,
+            'method' => $addMethod !== '' ? $addMethod : 'Pix',
+            'date' => $addDate !== '' ? $addDate : date('Y-m-d'),
+            'note' => $addNote,
+            'actorName' => $user['name'] ?? ($user['username'] ?? 'Gestão'),
+            'createdAt' => date('c'),
+        ];
+
+        $effectivePaid = round($effectivePaid + $addAmt, 2);
+        $updates[] = "paid_amount = ?";
+        $params[] = $effectivePaid;
+        $updates[] = "payment_history = ?";
+        $params[] = json_encode($payHist, JSON_UNESCAPED_UNICODE);
+        $paymentTouched = true;
+    } elseif (!empty($data['delete_payment_id'])) {
+        $delPayId = trim((string) $data['delete_payment_id']);
+        $removedAmt = 0.0;
+        $nextHist = [];
+        foreach ($payHist as $ph) {
+            if ((string) ($ph['id'] ?? '') === $delPayId) {
+                $removedAmt += (float) ($ph['amount'] ?? 0);
+            } else {
+                $nextHist[] = $ph;
+            }
+        }
+        $payHist = $nextHist;
+        $effectivePaid = max(0.0, round($effectivePaid - $removedAmt, 2));
+        $updates[] = "paid_amount = ?";
+        $params[] = $effectivePaid;
+        $updates[] = "payment_history = ?";
+        $params[] = json_encode($payHist, JSON_UNESCAPED_UNICODE);
+        $paymentTouched = true;
+    } elseif (isset($data['paid_amount'])) {
+        $effectivePaid = max(0.0, round((float) $data['paid_amount'], 2));
+        $updates[] = "paid_amount = ?";
+        $params[] = $effectivePaid;
+        $paymentTouched = true;
+    }
+
+    if (isset($data['payment_status']) && !$paymentTouched) {
+        $updates[] = "payment_status = ?";
+        $params[] = $data['payment_status'];
+    } elseif ($paymentTouched || isset($data['total']) || (isset($data['items']) && is_array($data['items']))) {
+        $autoPayStatus = ($effectiveTotal > 0 && $effectivePaid >= ($effectiveTotal - 0.009))
+            ? 'Pago'
+            : ($effectivePaid > 0.009 ? 'Parcial' : 'Pendente');
+        $finalPayStatus = !empty($data['payment_status']) && !isset($data['add_payment']) && empty($data['delete_payment_id'])
+            ? $data['payment_status']
+            : $autoPayStatus;
+        $updates[] = "payment_status = ?";
+        $params[] = $finalPayStatus;
     }
 
     // Registra histórico de operador por etapa (Arte Anexada, Em Produção, Acabamento, Pronto para Retirada, Entregue)
@@ -1940,12 +2096,9 @@ if ($method === 'POST' && $action === 'update_sale_status') {
 
     if (is_array($stageEvent) && !empty($stageEvent['stage'])) {
         try {
-            $stmtCur = $db->prepare("SELECT stage_history FROM megaprint_sales WHERE id = ?");
-            $stmtCur->execute([$id]);
-            $curRow = $stmtCur->fetch(PDO::FETCH_ASSOC);
             $histArr = [];
-            if (!empty($curRow['stage_history'])) {
-                $decH = json_decode($curRow['stage_history'], true);
+            if (!empty($currentSale['stage_history'])) {
+                $decH = json_decode($currentSale['stage_history'], true);
                 if (is_array($decH))
                     $histArr = $decH;
             }
@@ -1969,7 +2122,22 @@ if ($method === 'POST' && $action === 'update_sale_status') {
         $stmt->execute($params);
     }
 
-    jsonResponse(['success' => true, 'message' => 'Venda atualizada com sucesso.']);
+    $stmtAfter = $db->prepare("SELECT * FROM megaprint_sales WHERE id = ? LIMIT 1");
+    $stmtAfter->execute([$id]);
+    $updatedSale = $stmtAfter->fetch(PDO::FETCH_ASSOC);
+    if ($updatedSale) {
+        $updatedSale['items'] = json_decode($updatedSale['items_json'] ?? '[]', true) ?: [];
+        $updatedSale['stage_history'] = json_decode($updatedSale['stage_history'] ?? '[]', true) ?: [];
+        $updatedSale['payment_history'] = json_decode($updatedSale['payment_history'] ?? '[]', true) ?: [];
+        $updatedSale['total'] = (float) $updatedSale['total'];
+        $updatedSale['paid_amount'] = (float) $updatedSale['paid_amount'];
+    }
+
+    jsonResponse([
+        'success' => true,
+        'sale' => $updatedSale,
+        'message' => 'Ordem de Serviço atualizada com sucesso.'
+    ]);
 }
 
 // 7. EXCLUIR VENDA (POST ?action=delete_sale)

@@ -1,0 +1,198 @@
+/* ============================================================================
+ * BARRA UNIVERSAL DE PAGINAÇÃO (50 / 75 / 100 ITENS + NAVEGAÇÃO 1, 2, 3...)
+ * ============================================================================ */
+
+.gmf-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.gmf-pagination-bar.is-compact {
+  padding: 9px 12px;
+  margin-top: 8px;
+}
+
+.gmf-pag-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.gmf-pag-summary {
+  font-size: 0.8rem;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.gmf-pag-summary strong {
+  color: #f8fafc;
+  font-weight: 700;
+}
+
+.gmf-pag-size-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 9px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.gmf-pag-size-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #94a3b8;
+  margin: 0 4px 0 2px;
+}
+
+.gmf-pag-size-btn {
+  min-width: 34px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.gmf-pag-size-btn:hover {
+  background: rgba(148, 163, 184, 0.16);
+  color: #ffffff;
+}
+
+.gmf-pag-size-btn.is-active {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35);
+}
+
+.gmf-pag-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gmf-pag-numbers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px;
+}
+
+.gmf-pag-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.gmf-pag-btn:hover:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #ffffff;
+}
+
+.gmf-pag-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gmf-pag-btn.gmf-pag-num.is-active {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #ffffff;
+  box-shadow: 0 3px 12px rgba(37, 99, 235, 0.4);
+}
+
+.gmf-pag-ellipsis {
+  padding: 0 4px;
+  color: #64748b;
+  font-size: 0.82rem;
+  font-weight: 700;
+  user-select: none;
+}
+
+/* Tema claro */
+[data-theme='light'] .gmf-pagination-bar,
+.light-theme .gmf-pagination-bar {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme='light'] .gmf-pag-summary,
+.light-theme .gmf-pag-summary,
+[data-theme='light'] .gmf-pag-size-label,
+.light-theme .gmf-pag-size-label {
+  color: #475569;
+}
+
+[data-theme='light'] .gmf-pag-summary strong,
+.light-theme .gmf-pag-summary strong {
+  color: #0f172a;
+}
+
+[data-theme='light'] .gmf-pag-size-group,
+.light-theme .gmf-pag-size-group {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+[data-theme='light'] .gmf-pag-size-btn,
+.light-theme .gmf-pag-size-btn {
+  color: #334155;
+}
+
+[data-theme='light'] .gmf-pag-size-btn.is-active,
+.light-theme .gmf-pag-size-btn.is-active {
+  color: #ffffff;
+}
+
+[data-theme='light'] .gmf-pag-btn,
+.light-theme .gmf-pag-btn {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+[data-theme='light'] .gmf-pag-btn.gmf-pag-num.is-active,
+.light-theme .gmf-pag-btn.gmf-pag-num.is-active {
+  color: #ffffff;
+}
+
+@media (max-width: 720px) {
+  .gmf-pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gmf-pag-left,
+  .gmf-pag-nav {
+    justify-content: space-between;
+  }
+}

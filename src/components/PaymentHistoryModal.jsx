@@ -16,6 +16,7 @@ import {
 import { apiGetPayoutHistory, apiDeletePayoutPayment, apiUpdatePayoutPayment } from '../utils/api';
 import { formatFinancialMonthLabel } from '../utils/collaboratorFinance';
 import { confirmDialog, alertDialog } from '../utils/dialog';
+import PaginationBar, { usePagination } from './PaginationBar';
 
 function formatBRL(v) {
   return (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -98,6 +99,11 @@ export default function PaymentHistoryModal({
       return true;
     });
   }, [records, monthFilter, companyFilter, searchTerm, isAdminMode]);
+
+  const historyPagination = usePagination(filteredRecords, {
+    defaultPageSize: 50,
+    storageKey: 'payout_history_modal',
+  });
 
   const filteredSummary = useMemo(() => {
     const totalPaid = filteredRecords.reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
@@ -226,7 +232,7 @@ export default function PaymentHistoryModal({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1360 }}>
+    <div className="modal-overlay" style={{ zIndex: 1360 }}>
       <div className="phm-modal" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="phm-header">
@@ -317,8 +323,9 @@ export default function PaymentHistoryModal({
               <p>Nenhum pagamento registrado encontrado para os filtros selecionados.</p>
             </div>
           ) : (
+            <>
             <div className="phm-list">
-              {filteredRecords.map((rec) => {
+              {historyPagination.paginatedItems.map((rec) => {
                 const isPrint = String(rec.memberCompany || '').toLowerCase().includes('print');
                 return (
                   <div key={rec.id} className="phm-row">
@@ -531,6 +538,19 @@ export default function PaymentHistoryModal({
                 );
               })}
             </div>
+            <PaginationBar
+              page={historyPagination.page}
+              totalPages={historyPagination.totalPages}
+              totalItems={historyPagination.totalItems}
+              pageSize={historyPagination.pageSize}
+              startIndex={historyPagination.startIndex}
+              endIndex={historyPagination.endIndex}
+              onPageChange={historyPagination.setPage}
+              onPageSizeChange={historyPagination.setPageSize}
+              itemLabel="pagamentos"
+              compact
+            />
+            </>
           )}
         </div>
       </div>
